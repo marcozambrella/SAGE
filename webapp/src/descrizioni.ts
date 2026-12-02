@@ -1,6 +1,7 @@
 // Come si racconta un evento a una famiglia: icona, titolo, dettaglio e gravità (per il colore e l'etichetta).
 import type { NomeIcona } from "./componenti/Icona";
-import type { DoseFarmaco, Evento, Personalizzazione, QuantoMangiato, TipoContenitore } from "./contratti";
+import type { DoseFarmaco, Evento, Personalizzazione, TipoContenitore } from "./contratti";
+import type { QuantoMangiatoAMano } from "./inserimenti";
 import { durata, maiuscola, millilitri, oraDellaCasa } from "./formato";
 
 export type Gravita = "critico" | "attenzione" | "buono" | "neutro";
@@ -28,6 +29,16 @@ function nomeFarmaco(farmacoId: string, personalizzazione: Personalizzazione): s
 }
 
 // Minuti tra inizio e fine dell'evento (0 se non c'è la fine).
+// La stanza di una telecamera della personalizzazione; se non c'è, quella scritta nell'evento.
+function stanzaDellaTelecamera(telecameraId: string, personalizzazione: Personalizzazione, riserva: string): string {
+  for (const telecamera of personalizzazione.telecamere) {
+    if (telecamera.id === telecameraId && telecamera.stanza !== "") {
+      return telecamera.stanza;
+    }
+  }
+  return riserva;
+}
+
 function minutiTra(inizio: string, fine: string | null): number {
   if (fine === null) {
     return 0;
@@ -36,7 +47,11 @@ function minutiTra(inizio: string, fine: string | null): number {
 }
 
 // Quanto ha mangiato, a parole: niente numeri, il modello del piatto non è abbastanza preciso per una percentuale.
-export function testoQuantoMangiato(quanto: QuantoMangiato | null): string {
+export function testoQuantoMangiato(quanto: QuantoMangiatoAMano | null): string {
+  // Solo un familiare può segnare un pasto saltato (inserimenti a mano).
+  if (quanto === "niente") {
+    return "Skipped the meal";
+  }
   if (quanto === "meno_di_meta") {
     return "Ate less than half";
   }
@@ -116,10 +131,77 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
       gravita: "neutro",
     };
   }
+  if (evento.tipo === "sonno") {
+    // Un pezzo di tempo a letto (la notte può averne più d'uno, tra le alzate). Si scrive "in bed" e mai "asleep":
+    // dalle telecamere non si può sapere se dorme davvero (Marco, 02/12).
+    if (evento.fine === null) {
+      return { icona: "letto", titolo: "Went to bed", dettaglio: "Still in bed", gravita: "neutro" };
+    }
+    const sveglio = oraDellaCasa(evento.fine, personalizzazione.fuso_orario);
+    const dettaglioSonno = "In bed for " + durata(minutiTra(evento.inizio, evento.fine)) + " · got up at " + sveglio;
+    return { icona: "letto", titolo: "In bed", dettaglio: dettaglioSonno, gravita: "neutro" };
+  }
+  if (evento.tipo === "agitazione") {
+    let dettaglio = "Walking back and forth";
+    if (evento.fine !== null) {
+      dettaglio = "Walked back and forth for " + durata(minutiTra(evento.inizio, evento.fine));
+    }
+    dettaglio = dettaglio + " · turned around " + evento.valori.inversioni + " times";
+    return { icona: "passi", titolo: "Restless pacing", dettaglio: dettaglio, gravita: "attenzione" };
+  }
+  if (evento.tipo === "inattivita") {
+    // Urgente come cadute e uscite: l'inizio è l'ultima volta che si è vista una persona.
+    const ultimaVolta = oraDellaCasa(evento.inizio, personalizzazione.fuso_orario);
+    const stanza = stanzaDellaTelecamera(evento.valori.ultima_telecamera_id, personalizzazione, evento.stanza);
+    const dettaglio = "Last seen at " + ultimaVolta + " in the " + stanza.toLowerCase();
+    if (evento.fine === null) {
+      return {
+        icona: "clessidra",
+        titolo: "No one seen since " + ultimaVolta,
+        dettaglio: dettaglio,
+        gravita: "critico",
+      };
+    }
+    const titolo = "No one seen for " + durata(minutiTra(evento.inizio, evento.fine));
+    return { icona: "clessidra", titolo: titolo, dettaglio: dettaglio, gravita: "critico" };
+  }
+  if (evento.tipo === "visita_bagno") {
+    let dettaglio = "Went into the bathroom";
+    if (evento.fine !== null) {
+      dettaglio = "In the bathroom for " + durata(minutiTra(evento.inizio, evento.fine));
+    }
+    return { icona: "bagno", titolo: "Bathroom visit", dettaglio: dettaglio, gravita: "neutro" };
+  }
   // alzata_notturna
   const minuti = minutiTra(evento.inizio, evento.fine);
   const dettaglio = durata(minuti) + " out of bed · " + evento.valori.stanze.join(", ");
   return { icona: "luna", titolo: "Got up at night", dettaglio: dettaglio, gravita: "attenzione" };
+}
+
+// L'icona di un cambio di routine, secondo "cosa" è cambiato (contratti: CambiamentoRoutine).
+export function iconaCambiamento(cosa: string): NomeIcona {
+  if (cosa === "sveglia") {
+    return "sole";
+  }
+  if (cosa === "acqua") {
+    return "goccia";
+  }
+  if (cosa === "pasti") {
+    return "pasto";
+  }
+  if (cosa === "sonno") {
+    return "letto";
+  }
+  if (cosa === "agitazione") {
+    return "passi";
+  }
+  if (cosa === "bagno") {
+    return "bagno";
+  }
+  if (cosa === "uscite") {
+    return "porta";
+  }
+  return "andamento";
 }
 
 // "Planned 08:00 · taken 08:07": la riga di testo sotto il nome del farmaco.

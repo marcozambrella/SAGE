@@ -9,10 +9,20 @@ export type TipoContenitore = "bicchiere" | "bottiglia" | "tazza";
 // Quanto del piatto è stato mangiato, in tre categorie (niente percentuale: non è abbastanza precisa).
 export type QuantoMangiato = "meno_di_meta" | "meta" | "tutto";
 
-export type TipoEvento = "caduta" | "uscita" | "bevuta" | "farmaco" | "pasto" | "alzata_notturna";
+export type TipoEvento =
+  | "caduta"
+  | "uscita"
+  | "bevuta"
+  | "farmaco"
+  | "pasto"
+  | "alzata_notturna"
+  | "sonno"
+  | "agitazione"
+  | "inattivita"
+  | "visita_bagno";
 
-// Questi tipi fanno partire subito l'allarme Telegram (D10, D16).
-export const TIPI_URGENTI: TipoEvento[] = ["caduta", "uscita"];
+// Questi tipi fanno partire subito un avviso urgente nella web app (D16, D60; inattività: Marco 25/11).
+export const TIPI_URGENTI: TipoEvento[] = ["caduta", "uscita", "inattivita"];
 
 export interface Fonte {
   telecamera_id: string;
@@ -78,6 +88,32 @@ export interface ValoriAlzataNotturna {
   stanze: string[];
 }
 
+// Un pezzo di sonno a letto: inizio = si addormenta, fine = si sveglia. Una notte può averne più d'uno.
+export interface ValoriSonno {
+  // La zona "letto" dove dorme.
+  zona_id: string;
+}
+
+// Agitazione: cammina avanti e indietro a lungo senza meta, spesso nel tardo pomeriggio e la sera (sundowning).
+// inizio e fine sono quelli dell'episodio.
+export interface ValoriAgitazione {
+  // Quante volte ha invertito la direzione durante l'episodio.
+  inversioni: number;
+}
+
+// Inattività (urgente): di giorno nessuno visto per troppe ore. inizio = l'ultima volta che si è vista una persona,
+// fine = quando ricompare (null finché non ricompare).
+export interface ValoriInattivita {
+  // La telecamera dove la persona si è vista l'ultima volta.
+  ultima_telecamera_id: string;
+}
+
+// Visita al bagno (si accende dall'app): entra dalla porta del bagno e poi esce. Nessuna telecamera nel bagno.
+export interface ValoriVisitaBagno {
+  // La zona "bagno" (la porta del bagno vista da fuori).
+  zona_id: string;
+}
+
 export interface EventoCaduta extends EventoBase {
   tipo: "caduta";
   valori: ValoriCaduta;
@@ -108,8 +144,38 @@ export interface EventoAlzataNotturna extends EventoBase {
   valori: ValoriAlzataNotturna;
 }
 
+export interface EventoSonno extends EventoBase {
+  tipo: "sonno";
+  valori: ValoriSonno;
+}
+
+export interface EventoAgitazione extends EventoBase {
+  tipo: "agitazione";
+  valori: ValoriAgitazione;
+}
+
+export interface EventoInattivita extends EventoBase {
+  tipo: "inattivita";
+  valori: ValoriInattivita;
+}
+
+export interface EventoVisitaBagno extends EventoBase {
+  tipo: "visita_bagno";
+  valori: ValoriVisitaBagno;
+}
+
 // Il campo "tipo" dice quale evento è (e quindi che "valori" aspettarsi).
-export type Evento = EventoCaduta | EventoUscita | EventoBevuta | EventoFarmaco | EventoPasto | EventoAlzataNotturna;
+export type Evento =
+  | EventoCaduta
+  | EventoUscita
+  | EventoBevuta
+  | EventoFarmaco
+  | EventoPasto
+  | EventoAlzataNotturna
+  | EventoSonno
+  | EventoAgitazione
+  | EventoInattivita
+  | EventoVisitaBagno;
 
 // ---------- configurazione.py (solo la parte che vede la web app) ----------
 
@@ -160,6 +226,12 @@ export interface RegoleAllarmi {
   // Id della zona "porta" che è il portone di casa: l'uscita si conta solo lì. null: valgono tutte le zone porta.
   // Si sceglierà nell'app quando le telecamere si potranno collegare: per ora la web app non lo imposta.
   portone_zona_id: string | null;
+  // Ore di giorno (fuori da orari_notte) senza vedere nessuno prima dell'allarme di inattività. Di base 3.
+  ore_inattivita: number;
+  // Visite al bagno: spente finché la famiglia non le accende dall'app.
+  visite_bagno_attive: boolean;
+  // Al massimo un avviso al giorno nella web app, tra le 16:00 e le 17:00, se ha bevuto meno di metà dell'obiettivo.
+  promemoria_acqua_attivo: boolean;
 }
 
 export interface Personalizzazione {
@@ -173,6 +245,23 @@ export interface Personalizzazione {
 
 // ---------- report.py ----------
 
+// Urgenti (caduta, uscita, inattività) e promemoria (dose saltata, poca acqua): li decide il backend (D60).
+export type TipoAvviso = "caduta" | "uscita" | "inattivita" | "farmaco_saltato" | "acqua_poca";
+
+// Allarme o promemoria per la famiglia, mostrato nella web app (Telegram tolto: Marco, 02/12).
+export interface Avviso {
+  // Stabile: la web app ricorda nel browser quelli già notificati e non rifà la notifica.
+  id: string;
+  tipo: TipoAvviso;
+  // True per caduta, uscita e inattività: riquadro rosso e notifica del browser.
+  urgente: boolean;
+  ora: string;
+  // Frase in inglese pronta per la web app, es. "Possible fall in the kitchen at 10:05".
+  testo: string;
+  // L'evento coordinato da aprire in History (con la foto); null per i promemoria.
+  evento_id: string | null;
+}
+
 export type StatoDose = "in_orario" | "in_ritardo" | "saltata" | "in_attesa";
 
 export interface DoseFarmaco {
@@ -184,6 +273,14 @@ export interface DoseFarmaco {
   minuti_ritardo: number | null;
   // false: gesto visto ma farmaco non riconosciuto dalle foto. null: dose non presa.
   farmaco_riconosciuto: boolean | null;
+}
+
+// Cosa è cambiato nel periodo rispetto al solito (le 4 settimane prima), per il report.
+export interface CambiamentoRoutine {
+  // Che cosa: "sveglia", "acqua", "pasti", "sonno", "agitazione", "bagno", "uscite".
+  cosa: string;
+  // Frase in inglese pronta per la web app, es. "Gets up about 1 hour later than usual".
+  testo: string;
 }
 
 export interface PastoDelGiorno {
@@ -201,6 +298,16 @@ export interface ReportGiornaliero {
   pasti: PastoDelGiorno[];
   alzate_notturne: number;
   minuti_fuori_letto_notte: number;
+  // Sonno della notte che finisce la mattina di questo giorno. null se non si è visto dormire.
+  sonno_minuti: number | null;
+  // Inizio del primo pezzo di sonno e fine dell'ultimo (ISO con fuso).
+  addormentato_alle: string | null;
+  sveglio_alle: string | null;
+  agitazione_minuti: number;
+  allarmi_inattivita: number;
+  // Contate solo se regole.visite_bagno_attive: la web app le mostra solo allora.
+  visite_bagno: number;
+  visite_bagno_notte: number;
   cadute: number;
   uscite: number;
   uscite_in_orario_vietato: number;
@@ -218,6 +325,10 @@ export interface RiassuntoGiorno {
   // Pasti con meno di metà del piatto mangiato: il segnale che conta per la famiglia.
   pasti_meno_di_meta: number;
   alzate_notturne: number;
+  // Come nel report giornaliero: null se quella notte non si è visto dormire.
+  sonno_minuti: number | null;
+  agitazione_minuti: number;
+  visite_bagno: number;
   cadute: number;
   uscite_in_orario_vietato: number;
   simulato: boolean;
@@ -235,6 +346,10 @@ export interface ReportPeriodo {
   cadute: number;
   uscite_in_orario_vietato: number;
   alzate_notturne_medie: number;
+  // Media sulle notti in cui si è visto dormire; null se nessuna.
+  sonno_medio_minuti: number | null;
+  // Solo quello che è cambiato davvero: lista vuota = "No big changes".
+  cambiamenti: CambiamentoRoutine[];
 }
 
 // ---------- API.md: GET /demo/periodo ----------

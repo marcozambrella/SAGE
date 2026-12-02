@@ -1,8 +1,17 @@
 // Chiamate al backend per la casa demo (D22), vedi contratti/API.md: sola lettura, senza login (D27).
 // Se VITE_API_URL non è impostato (file .env.local) si usano i dati finti di dati-sviluppo.ts.
-import type { Evento, PeriodoDemo, Personalizzazione, ReportGiornaliero, ReportPeriodo, TipoEvento } from "./contratti";
+import type {
+  Avviso,
+  Evento,
+  PeriodoDemo,
+  Personalizzazione,
+  ReportGiornaliero,
+  ReportPeriodo,
+  TipoEvento,
+} from "./contratti";
 import {
   PERSONALIZZAZIONE_DEMO,
+  avvisiSviluppo,
   eventiSviluppo,
   periodoSviluppo,
   reportGiornalieroSviluppo,
@@ -95,6 +104,14 @@ export async function leggiReportGiornaliero(giorno: string): Promise<ReportGior
     return report;
   }
   return leggiJson<ReportGiornaliero>("/demo/report/giornaliero?data=" + giorno);
+}
+
+// Avvisi (urgenti e promemoria) di un giorno della casa demo, in ordine di ora (D60).
+export async function leggiAvvisiDemo(giorno: string): Promise<Avviso[]> {
+  if (USA_DATI_SVILUPPO) {
+    return avvisiSviluppo(giorno);
+  }
+  return leggiJson<Avviso[]>("/demo/avvisi?data=" + giorno);
 }
 
 // I 7 giorni da "dal".

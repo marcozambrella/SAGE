@@ -7,6 +7,7 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -14,7 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import type { RiassuntoGiorno } from "../contratti";
-import { giornoBreve, giornoDelMese, giornoLungo, millilitri } from "../formato";
+import { durata, giornoBreve, giornoDelMese, giornoLungo, millilitri } from "../formato";
 
 // Gli stessi colori di stile/variabili.css: gli attributi dei disegni SVG non leggono le variabili CSS.
 const ACCENTO = "#c0512f";
@@ -192,6 +193,88 @@ export function GraficoDosi({ giorni }: { giorni: RiassuntoGiorno[] }) {
   );
 }
 
+// Ore di sonno ogni notte, con la media del periodo. Le notti in cui non si è visto dormire restano vuote.
+function oreDiSonno(riga: RiassuntoGiorno): number | null {
+  if (riga.sonno_minuti === null) {
+    return null;
+  }
+  return riga.sonno_minuti / 60;
+}
+
+function formattaOre(valore: unknown): string {
+  return durata(Number(valore) * 60);
+}
+
+function formattaOreAsse(valore: number): string {
+  return valore + " h";
+}
+
+type ProprietaSonno = {
+  giorni: RiassuntoGiorno[];
+  mediaMinuti: number;
+};
+
+export function GraficoSonno({ giorni, mediaMinuti }: ProprietaSonno) {
+  // L'asse arriva almeno a 10 ore, a un numero pari, così la notte più lunga sta sotto la cima.
+  let massimo = 10;
+  for (const riga of giorni) {
+    const ore = oreDiSonno(riga);
+    if (ore !== null) {
+      massimo = Math.max(massimo, ore);
+    }
+  }
+  const cima = Math.ceil(massimo / 2) * 2;
+  return (
+    <figure className="grafico" aria-label={"Hours in bed each night, average " + durata(mediaMinuti)}>
+      <ResponsiveContainer width="100%" height={ALTEZZA}>
+        {/* Spazio a destra per la scritta "Average", fuori dalle barre */}
+        <BarChart data={giorni} margin={{ top: 16, right: 64, left: 0, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRIGLIA} />
+          <XAxis
+            dataKey="data"
+            tickFormatter={formatoAsse(giorni)}
+            tick={TESTO_ASSI}
+            tickLine={false}
+            axisLine={false}
+            interval="preserveStartEnd"
+            minTickGap={10}
+          />
+          <YAxis
+            domain={[0, cima]}
+            tickCount={cima / 2 + 1}
+            tickFormatter={formattaOreAsse}
+            tick={TESTO_ASSI}
+            tickLine={false}
+            axisLine={false}
+            width={48}
+          />
+          <Tooltip
+            cursor={CURSORE_BARRE}
+            contentStyle={STILE_SUGGERIMENTO}
+            labelFormatter={titoloSuggerimento}
+            formatter={formattaOre}
+          />
+          <ReferenceLine
+            y={mediaMinuti / 60}
+            stroke={TESTO_SECONDARIO}
+            strokeWidth={2}
+            strokeDasharray="6 4"
+            label={{ value: "Average", position: "right", fill: TESTO_SECONDARIO, fontSize: 13 }}
+          />
+          <Bar
+            dataKey={oreDiSonno}
+            name="In bed"
+            fill={ACCENTO}
+            radius={[4, 4, 0, 0]}
+            maxBarSize={24}
+            isAnimationActive={false}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+    </figure>
+  );
+}
+
 // Quante volte si è alzato dal letto ogni notte.
 export function GraficoNotti({ giorni }: { giorni: RiassuntoGiorno[] }) {
   return (
@@ -213,6 +296,101 @@ export function GraficoNotti({ giorni }: { giorni: RiassuntoGiorno[] }) {
           <Bar
             dataKey="alzate_notturne"
             name="Rises"
+            fill={ACCENTO}
+            radius={[4, 4, 0, 0]}
+            maxBarSize={24}
+            isAnimationActive={false}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+    </figure>
+  );
+}
+
+// Agitazione per ora del giorno, sommata su tutto il periodo: si vede quando succede. La fascia chiara dalle 16
+// alle 21 è il tardo pomeriggio e la sera, quando nella demenza l'agitazione spesso cresce (sundowning).
+type OraConMinuti = {
+  ora: string;
+  minuti: number;
+};
+
+function formattaMinuti(valore: unknown): string {
+  return durata(Number(valore));
+}
+
+function titoloOra(etichetta: ReactNode): string {
+  const ora = Number(etichetta);
+  return String(ora).padStart(2, "0") + ":00 – " + String(ora + 1).padStart(2, "0") + ":00";
+}
+
+function formattaOraAsse(ora: string): string {
+  return ora.padStart(2, "0") + ":00";
+}
+
+export function GraficoAgitazione({ minutiPerOra }: { minutiPerOra: number[] }) {
+  const righe: OraConMinuti[] = [];
+  for (let ora = 0; ora < minutiPerOra.length; ora++) {
+    righe.push({ ora: String(ora), minuti: minutiPerOra[ora] });
+  }
+  return (
+    <figure className="grafico" aria-label="Minutes of restless pacing by hour of the day, over the whole period">
+      <ResponsiveContainer width="100%" height={ALTEZZA}>
+        <BarChart data={righe} margin={{ top: 16, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRIGLIA} />
+          <ReferenceArea x1="16" x2="20" fill={ACCENTO} fillOpacity={0.08} />
+          <XAxis
+            dataKey="ora"
+            tickFormatter={formattaOraAsse}
+            tick={TESTO_ASSI}
+            tickLine={false}
+            axisLine={false}
+            interval={5}
+          />
+          <YAxis allowDecimals={false} tick={TESTO_ASSI} tickLine={false} axisLine={false} width={48} />
+          <Tooltip
+            cursor={CURSORE_BARRE}
+            contentStyle={STILE_SUGGERIMENTO}
+            labelFormatter={titoloOra}
+            formatter={formattaMinuti}
+          />
+          <Bar
+            dataKey="minuti"
+            name="Pacing"
+            fill={ACCENTO}
+            radius={[4, 4, 0, 0]}
+            maxBarSize={24}
+            isAnimationActive={false}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+      <figcaption className="testo-secondario testo-piccolo">
+        Minutes in the whole period, by hour. Shaded: late afternoon and evening (4 to 9 pm).
+      </figcaption>
+    </figure>
+  );
+}
+
+// Visite al bagno ogni giorno (solo se la famiglia le ha accese).
+export function GraficoBagno({ giorni }: { giorni: RiassuntoGiorno[] }) {
+  return (
+    <figure className="grafico" aria-label="Bathroom visits each day">
+      <ResponsiveContainer width="100%" height={ALTEZZA}>
+        <BarChart data={giorni} margin={{ top: 16, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRIGLIA} />
+          <XAxis
+            dataKey="data"
+            tickFormatter={formatoAsse(giorni)}
+            tick={TESTO_ASSI}
+            tickLine={false}
+            axisLine={false}
+            interval="preserveStartEnd"
+            minTickGap={10}
+          />
+          <YAxis allowDecimals={false} tick={TESTO_ASSI} tickLine={false} axisLine={false} width={48} />
+          <Tooltip cursor={CURSORE_BARRE} contentStyle={STILE_SUGGERIMENTO} labelFormatter={titoloSuggerimento} />
+          <Bar
+            dataKey="visite_bagno"
+            name="Visits"
             fill={ACCENTO}
             radius={[4, 4, 0, 0]}
             maxBarSize={24}

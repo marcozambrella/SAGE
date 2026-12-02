@@ -1,6 +1,6 @@
 // Reports: giornaliero, settimanale e mensile. Casa dell'utente: in attesa. Casa demo: /demo/report/*.
 import { useEffect, useState } from "react";
-import type { Personalizzazione, ReportGiornaliero, ReportPeriodo } from "../contratti";
+import type { CambiamentoRoutine, Personalizzazione, ReportGiornaliero, ReportPeriodo } from "../contratti";
 import {
   leggiEventiDemo,
   leggiPeriodoDemo,
@@ -11,28 +11,23 @@ import {
   messaggioErrore,
   type GiorniDemo,
 } from "../api";
-import {
-  durata,
-  giornoEMese,
-  giornoLungo,
-  maiuscola,
-  meseLungo,
-  millilitri,
-  oraDellaCasa,
-  percentuale,
-  spostaGiorno,
-} from "../formato";
+import { durata, giornoEMese, giornoLungo, meseLungo, millilitri, percentuale, spostaGiorno } from "../formato";
+import AgitazioneDelGiorno from "../componenti/AgitazioneDelGiorno";
+import BagnoDelGiorno from "../componenti/BagnoDelGiorno";
 import Caricamento from "../componenti/Caricamento";
-import { bevuteNonMisurate, orariDose, testoNonMisurate } from "../descrizioni";
+import { bevuteNonMisurate, iconaCambiamento, orariDose, testoNonMisurate } from "../descrizioni";
 import EtichettaDose from "../componenti/EtichettaDose";
-import EtichettaPasto from "../componenti/EtichettaPasto";
 import EtichettaSimulato from "../componenti/EtichettaSimulato";
 import Icona from "../componenti/Icona";
 import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
+import ListaBevuteAMano from "../componenti/ListaBevuteAMano";
+import ListaPasti from "../componenti/ListaPasti";
+import { aggiungiAlPeriodo, bevuteAMano, leggiInserimenti, pastiAMano, sommaMl } from "../inserimenti";
 import Misuratore from "../componenti/Misuratore";
+import SonnoDellaNotte from "../componenti/SonnoDellaNotte";
 import TabellaGiorni from "../componenti/TabellaGiorni";
 import TitoloPagina from "../componenti/TitoloPagina";
-import { GraficoAcqua, GraficoDosi } from "../componenti/Grafici";
+import { GraficoAcqua, GraficoDosi, GraficoSonno } from "../componenti/Grafici";
 
 type Proprieta = {
   demo: boolean;
@@ -196,7 +191,12 @@ function ReportDelGiorno({ periodo, personalizzazione }: ProprietaGiorno) {
   }
 
   const fuso = personalizzazione.fuso_orario;
-  const percentualeAcqua = (report.acqua_ml / report.obiettivo_acqua_ml) * 100;
+  // Gli inserimenti a mano della casa demo si sommano ai dati delle telecamere (qui si leggono soltanto).
+  const inserimenti = leggiInserimenti(true);
+  const bevute = bevuteAMano(inserimenti, report.data);
+  const pasti = pastiAMano(inserimenti, report.data);
+  const acqua = report.acqua_ml + sommaMl(bevute);
+  const percentualeAcqua = (acqua / report.obiettivo_acqua_ml) * 100;
   let origine = "from the recorded videos";
   if (report.simulato) {
     origine = "simulated day";
@@ -221,13 +221,14 @@ function ReportDelGiorno({ periodo, personalizzazione }: ProprietaGiorno) {
             <Icona nome="goccia" /> Water
           </h3>
           <p>
-            <span className="numero-medio">{millilitri(report.acqua_ml)}</span>{" "}
+            <span className="numero-medio">{millilitri(acqua)}</span>{" "}
             <span className="testo-secondario">
-              of {millilitri(report.obiettivo_acqua_ml)} · {report.bevute} drinks
+              of {millilitri(report.obiettivo_acqua_ml)} · {report.bevute + bevute.length} drinks
               {nonMisurate > 0 && <> · {testoNonMisurate(nonMisurate)}</>}
             </span>
           </p>
           <Misuratore percentuale={percentualeAcqua} etichetta="Water goal reached" />
+          <ListaBevuteAMano bevute={bevute} contenitori={personalizzazione.contenitori} onCancella={null} />
         </section>
 
         <section className="pila">
@@ -249,34 +250,21 @@ function ReportDelGiorno({ periodo, personalizzazione }: ProprietaGiorno) {
           <h3 className="titolo-sezione">
             <Icona nome="pasto" /> Meals
           </h3>
-          <ul className="lista-semplice">
-            {report.pasti.map((pasto) => (
-              <li key={pasto.ora} className="pila riga-lista" style={{ gap: 8 }}>
-                <div className="riga-spaziata">
-                  <strong>{maiuscola(pasto.cibi.join(", "))}</strong>
-                  <span className="testo-secondario testo-piccolo">{oraDellaCasa(pasto.ora, fuso)}</span>
-                </div>
-                <div>
-                  <EtichettaPasto quanto={pasto.quanto_mangiato} />
-                </div>
-              </li>
-            ))}
-          </ul>
+          <ListaPasti pasti={report.pasti} pastiAMano={pasti} fusoOrario={fuso} onCancella={null} />
         </section>
 
         <section className="pila">
           <h3 className="titolo-sezione">
-            <Icona nome="luna" /> Night and safety
+            <Icona nome="letto" /> Last night
+          </h3>
+          <SonnoDellaNotte report={report} fusoOrario={fuso} />
+        </section>
+
+        <section className="pila">
+          <h3 className="titolo-sezione">
+            <Icona nome="scudo" /> Safety
           </h3>
           <div className="tessere">
-            <div className="tessera">
-              <span className="numero-medio">{report.alzate_notturne}</span>
-              <span className="testo-secondario">night-time rises</span>
-            </div>
-            <div className="tessera">
-              <span className="numero-medio">{durata(report.minuti_fuori_letto_notte)}</span>
-              <span className="testo-secondario">out of bed at night</span>
-            </div>
             <div className="tessera">
               <span className="numero-medio">{report.cadute}</span>
               <span className="testo-secondario">falls</span>
@@ -285,8 +273,28 @@ function ReportDelGiorno({ periodo, personalizzazione }: ProprietaGiorno) {
               <span className="numero-medio">{report.uscite_in_orario_vietato}</span>
               <span className="testo-secondario">exits in no-exit hours</span>
             </div>
+            <div className="tessera">
+              <span className="numero-medio">{report.allarmi_inattivita}</span>
+              <span className="testo-secondario">inactivity alerts</span>
+            </div>
           </div>
         </section>
+
+        <section className="pila">
+          <h3 className="titolo-sezione">
+            <Icona nome="passi" /> Agitation
+          </h3>
+          <AgitazioneDelGiorno minuti={report.agitazione_minuti} />
+        </section>
+
+        {personalizzazione.regole.visite_bagno_attive && (
+          <section className="pila">
+            <h3 className="titolo-sezione">
+              <Icona nome="bagno" /> Bathroom
+            </h3>
+            <BagnoDelGiorno visite={report.visite_bagno} notte={report.visite_bagno_notte} />
+          </section>
+        )}
       </article>
     </>
   );
@@ -310,11 +318,14 @@ function ReportDelPeriodo({ tipo, periodo, personalizzazione }: ProprietaPeriodo
       setReport(null);
       setErrore("");
       try {
+        let nuovo: ReportPeriodo;
         if (tipo === "settimanale") {
-          setReport(await leggiReportSettimanale(dal));
+          nuovo = await leggiReportSettimanale(dal);
         } else {
-          setReport(await leggiReportMensile(mese));
+          nuovo = await leggiReportMensile(mese);
         }
+        // Il backend non conosce gli inserimenti a mano: si aggiungono ai giorni qui nel browser.
+        setReport(aggiungiAlPeriodo(nuovo, leggiInserimenti(true)));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
@@ -365,6 +376,22 @@ function ReportDelPeriodo({ tipo, periodo, personalizzazione }: ProprietaPeriodo
     }
   }
 
+  // Medie al giorno di agitazione e visite al bagno, sui giorni del report.
+  let minutiAgitazione = 0;
+  let visiteBagno = 0;
+  for (const riga of report.giorni) {
+    minutiAgitazione = minutiAgitazione + riga.agitazione_minuti;
+    visiteBagno = visiteBagno + riga.visite_bagno;
+  }
+  const numeroGiorni = Math.max(1, report.giorni.length);
+  const bagnoAcceso = personalizzazione.regole.visite_bagno_attive;
+
+  // Senza notti viste il backend manda null: "No data", come per l'aderenza.
+  let testoSonnoMedio = "No data";
+  if (report.sonno_medio_minuti !== null) {
+    testoSonnoMedio = durata(report.sonno_medio_minuti);
+  }
+
   let titolo = "Weekly report";
   if (tipo === "mensile") {
     titolo = "Monthly report";
@@ -385,6 +412,8 @@ function ReportDelPeriodo({ tipo, periodo, personalizzazione }: ProprietaPeriodo
           {giorniSimulati > 0 && <EtichettaSimulato />}
         </header>
 
+        <CambiamentiRoutine report={report} bagnoAcceso={bagnoAcceso} />
+
         <div className="tessere">
           <div className="tessera">
             <span className="numero-medio">{millilitri(report.acqua_media_ml)}</span>
@@ -395,9 +424,23 @@ function ReportDelPeriodo({ tipo, periodo, personalizzazione }: ProprietaPeriodo
             <span className="testo-secondario">doses taken</span>
           </div>
           <div className="tessera">
+            <span className="numero-medio">{testoSonnoMedio}</span>
+            <span className="testo-secondario">in bed per night</span>
+          </div>
+          <div className="tessera">
             <span className="numero-medio">{report.alzate_notturne_medie.toFixed(1)}</span>
             <span className="testo-secondario">night rises per night</span>
           </div>
+          <div className="tessera">
+            <span className="numero-medio">{durata(minutiAgitazione / numeroGiorni)}</span>
+            <span className="testo-secondario">restless pacing per day</span>
+          </div>
+          {bagnoAcceso && (
+            <div className="tessera">
+              <span className="numero-medio">{(visiteBagno / numeroGiorni).toFixed(1)}</span>
+              <span className="testo-secondario">bathroom visits per day</span>
+            </div>
+          )}
           <div className="tessera">
             <span className="numero-medio">{report.cadute}</span>
             <span className="testo-secondario">falls</span>
@@ -420,13 +463,57 @@ function ReportDelPeriodo({ tipo, periodo, personalizzazione }: ProprietaPeriodo
           </h3>
           <GraficoDosi giorni={report.giorni} />
         </section>
+        {report.sonno_medio_minuti !== null && (
+          <section className="pila">
+            <h3 className="titolo-sezione">
+              <Icona nome="letto" /> Time in bed each night
+            </h3>
+            <GraficoSonno giorni={report.giorni} mediaMinuti={report.sonno_medio_minuti} />
+          </section>
+        )}
         <section className="pila">
           <h3 className="titolo-sezione">
             <Icona nome="calendario" /> Day by day
           </h3>
-          <TabellaGiorni giorni={report.giorni} />
+          <TabellaGiorni giorni={report.giorni} mostraBagno={bagnoAcceso} />
         </section>
       </article>
     </>
+  );
+}
+
+// "What changed this week": le frasi del backend su cosa è cambiato rispetto alle 4 settimane prima.
+// Le visite al bagno si nascondono se la famiglia le ha spente.
+function CambiamentiRoutine({ report, bagnoAcceso }: { report: ReportPeriodo; bagnoAcceso: boolean }) {
+  const cambiamenti: CambiamentoRoutine[] = [];
+  for (const cambiamento of report.cambiamenti) {
+    if (cambiamento.cosa !== "bagno" || bagnoAcceso) {
+      cambiamenti.push(cambiamento);
+    }
+  }
+  let titolo = "What changed this week";
+  if (report.tipo === "mensile") {
+    titolo = "What changed this month";
+  }
+  return (
+    <section className="riquadro pila">
+      <h3 className="titolo-sezione">
+        <Icona nome="andamento" /> {titolo}
+      </h3>
+      {cambiamenti.length === 0 && <p className="testo-secondario">No big changes compared with the weeks before.</p>}
+      {cambiamenti.length > 0 && (
+        <ul className="lista-semplice">
+          {cambiamenti.map((cambiamento) => (
+            <li key={cambiamento.cosa} className="riga-cambiamento">
+              <span className="bolla-icona bolla-piccola" aria-hidden="true">
+                <Icona nome={iconaCambiamento(cambiamento.cosa)} dimensione={18} />
+              </span>
+              <span>{cambiamento.testo}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="testo-secondario testo-piccolo">Compared with the 4 weeks before.</p>
+    </section>
   );
 }

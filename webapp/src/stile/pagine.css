@@ -389,9 +389,10 @@
   background: radial-gradient(circle at 30% 25%, var(--bianco), var(--critico-fondo) 75%);
 }
 
+/* L'ora a sinistra resta in alto, accanto alla prima riga del testo anche quando il testo va a capo */
 .riga-attenzione {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--spazio-3);
 }
 
@@ -575,6 +576,12 @@
 
 .evento-critico .evento-testi {
   background: #fbefeb;
+}
+
+/* L'evento aperto da un avviso ("See it in History") */
+.evento-evidenziato .evento-testi {
+  outline: 3px solid var(--accento);
+  outline-offset: 2px;
 }
 
 .evento-foto {

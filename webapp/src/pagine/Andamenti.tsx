@@ -9,10 +9,28 @@ import {
   leggiReportSettimanale,
   messaggioErrore,
 } from "../api";
-import { giornoBreve, giornoDellaCasa, giornoEMese, millilitri, percentuale, quanti, spostaGiorno } from "../formato";
+import {
+  durata,
+  giornoBreve,
+  giornoDellaCasa,
+  giornoEMese,
+  millilitri,
+  oraDellaCasa,
+  percentuale,
+  quanti,
+  spostaGiorno,
+} from "../formato";
 import Caricamento from "../componenti/Caricamento";
-import { GraficoAcqua, GraficoDosi, GraficoNotti } from "../componenti/Grafici";
+import {
+  GraficoAcqua,
+  GraficoAgitazione,
+  GraficoBagno,
+  GraficoDosi,
+  GraficoNotti,
+  GraficoSonno,
+} from "../componenti/Grafici";
 import GraficoPasti, { type PastiDelGiorno } from "../componenti/GraficoPasti";
+import { aggiungiAlPeriodo, leggiInserimenti, pastiAMano, type QuantoMangiatoAMano } from "../inserimenti";
 import Icona from "../componenti/Icona";
 import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import Scheda from "../componenti/Scheda";
@@ -55,19 +73,79 @@ function contaPasti(giorni: RiassuntoGiorno[]): { pasti: number; menoDiMeta: num
 }
 
 // Per il grafico dei pasti serve quanto ha mangiato a ogni pasto: il riassunto del giorno ha solo i conti,
-// perciò si prendono gli eventi "pasto" del periodo e si mettono sotto il loro giorno (nel fuso della casa).
+// perciò si prendono gli eventi "pasto" del periodo e si mettono sotto il loro giorno (nel fuso della casa),
+// insieme ai pasti segnati a mano, tutti in ordine di ora.
+type PastoConOra = {
+  ora: string;
+  quanto: QuantoMangiatoAMano | null;
+};
+
+function confrontaOra(a: PastoConOra, b: PastoConOra): number {
+  if (a.ora < b.ora) {
+    return -1;
+  }
+  if (a.ora > b.ora) {
+    return 1;
+  }
+  return 0;
+}
+
 function pastiPerGiorno(giorni: RiassuntoGiorno[], eventiPasti: Evento[], fusoOrario: string): PastiDelGiorno[] {
+  const inserimenti = leggiInserimenti(true);
   const risultato: PastiDelGiorno[] = [];
   for (const riga of giorni) {
-    const pastiDelGiorno: PastiDelGiorno = { data: riga.data, pasti: [] };
+    const conOra: PastoConOra[] = [];
     for (const evento of eventiPasti) {
       if (evento.tipo === "pasto" && giornoDellaCasa(evento.inizio, fusoOrario) === riga.data) {
-        pastiDelGiorno.pasti.push(evento.valori.quanto_mangiato);
+        conOra.push({ ora: oraDellaCasa(evento.inizio, fusoOrario), quanto: evento.valori.quanto_mangiato });
       }
+    }
+    for (const pasto of pastiAMano(inserimenti, riga.data)) {
+      conOra.push({ ora: pasto.ora, quanto: pasto.quanto });
+    }
+    conOra.sort(confrontaOra);
+    const pastiDelGiorno: PastiDelGiorno = { data: riga.data, pasti: [] };
+    for (const pasto of conOra) {
+      pastiDelGiorno.pasti.push(pasto.quanto);
     }
     risultato.push(pastiDelGiorno);
   }
   return risultato;
+}
+
+// Minuti di agitazione per ogni ora del giorno (0-23), sommati su tutti gli episodi del periodo. Un episodio che
+// passa da un'ora all'altra si divide minuto per minuto.
+function minutiPerOra(eventiAgitazione: Evento[], fusoOrario: string): number[] {
+  const minuti: number[] = [];
+  for (let ora = 0; ora < 24; ora++) {
+    minuti.push(0);
+  }
+  for (const evento of eventiAgitazione) {
+    if (evento.fine === null) {
+      continue;
+    }
+    const fine = new Date(evento.fine).getTime();
+    let istante = new Date(evento.inizio).getTime();
+    while (istante < fine) {
+      const ora = Number(oraDellaCasa(new Date(istante).toISOString(), fusoOrario).slice(0, 2));
+      minuti[ora] = minuti[ora] + 1;
+      istante = istante + 60000;
+    }
+  }
+  return minuti;
+}
+
+// "Mostly between 17:00 and 19:00": le due ore di fila con più agitazione.
+function quandoAgitazione(minuti: number[]): string {
+  let migliore = 0;
+  for (let ora = 1; ora < 23; ora++) {
+    if (minuti[ora] + minuti[ora + 1] > minuti[migliore] + minuti[migliore + 1]) {
+      migliore = ora;
+    }
+  }
+  const dalle = String(migliore).padStart(2, "0") + ":00";
+  const alle = String(migliore + 2).padStart(2, "0") + ":00";
+  return "Mostly between " + dalle + " and " + alle + ".";
 }
 
 function AndamentiCasaDemo() {
@@ -75,12 +153,14 @@ function AndamentiCasaDemo() {
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [report, setReport] = useState<ReportPeriodo | null>(null);
   const [eventiPasti, setEventiPasti] = useState<Evento[] | null>(null);
+  const [eventiAgitazione, setEventiAgitazione] = useState<Evento[] | null>(null);
   const [errore, setErrore] = useState("");
 
   useEffect(() => {
     async function carica() {
       setReport(null);
       setEventiPasti(null);
+      setEventiAgitazione(null);
       setErrore("");
       try {
         const ultimo = (await leggiPeriodoDemo()).al;
@@ -92,7 +172,9 @@ function AndamentiCasaDemo() {
           nuovoReport = await leggiReportSettimanale(spostaGiorno(ultimo, -6));
         }
         setEventiPasti(await leggiEventiDemo(nuovoReport.dal, nuovoReport.al, "pasto"));
-        setReport(nuovoReport);
+        setEventiAgitazione(await leggiEventiDemo(nuovoReport.dal, nuovoReport.al, "agitazione"));
+        // Il backend non conosce gli inserimenti a mano: si aggiungono ai giorni qui nel browser.
+        setReport(aggiungiAlPeriodo(nuovoReport, leggiInserimenti(true)));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
@@ -101,8 +183,15 @@ function AndamentiCasaDemo() {
   }, [mensile]);
 
   let corpo = <Caricamento errore={errore} />;
-  if (personalizzazione !== null && report !== null && eventiPasti !== null) {
-    corpo = <GraficiDelPeriodo report={report} eventiPasti={eventiPasti} personalizzazione={personalizzazione} />;
+  if (personalizzazione !== null && report !== null && eventiPasti !== null && eventiAgitazione !== null) {
+    corpo = (
+      <GraficiDelPeriodo
+        report={report}
+        eventiPasti={eventiPasti}
+        eventiAgitazione={eventiAgitazione}
+        personalizzazione={personalizzazione}
+      />
+    );
   }
 
   return (
@@ -124,10 +213,11 @@ function AndamentiCasaDemo() {
 type ProprietaGrafici = {
   report: ReportPeriodo;
   eventiPasti: Evento[];
+  eventiAgitazione: Evento[];
   personalizzazione: Personalizzazione;
 };
 
-function GraficiDelPeriodo({ report, eventiPasti, personalizzazione }: ProprietaGrafici) {
+function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizzazione }: ProprietaGrafici) {
   // Quali giorni vengono dai video registrati: tutti gli altri sono simulati (va sempre detto).
   const giorniVeri: string[] = [];
   let giorniSimulati = 0;
@@ -141,6 +231,15 @@ function GraficiDelPeriodo({ report, eventiPasti, personalizzazione }: Proprieta
 
   const pastiDelPeriodo = contaPasti(report.giorni);
   const pastiDeiGiorni = pastiPerGiorno(report.giorni, eventiPasti, personalizzazione.fuso_orario);
+  const agitazionePerOra = minutiPerOra(eventiAgitazione, personalizzazione.fuso_orario);
+  const bagnoAcceso = personalizzazione.regole.visite_bagno_attive;
+  let minutiAgitazione = 0;
+  let visiteBagno = 0;
+  for (const riga of report.giorni) {
+    minutiAgitazione = minutiAgitazione + riga.agitazione_minuti;
+    visiteBagno = visiteBagno + riga.visite_bagno;
+  }
+  const numeroGiorni = Math.max(1, report.giorni.length);
 
   // Cadute e uscite sono poche: invece di un grafico quasi vuoto, l'elenco dei giorni in cui sono successe.
   const giorniDaRicordare: { data: string; testo: string }[] = [];
@@ -190,13 +289,49 @@ function GraficiDelPeriodo({ report, eventiPasti, personalizzazione }: Proprieta
           </p>
           <GraficoPasti giorni={pastiDeiGiorni} />
         </Scheda>
-        <Scheda titolo="Nights" icona="luna">
+        <Scheda titolo="Time in bed" icona="letto">
+          {report.sonno_medio_minuti === null && (
+            <p className="testo-secondario">No time in bed has been seen on these days yet.</p>
+          )}
+          {report.sonno_medio_minuti !== null && (
+            <>
+              <p>
+                <span className="numero-medio">{durata(report.sonno_medio_minuti)}</span>{" "}
+                <span className="testo-secondario">in bed a night on average</span>
+              </p>
+              <GraficoSonno giorni={report.giorni} mediaMinuti={report.sonno_medio_minuti} />
+            </>
+          )}
+        </Scheda>
+        <Scheda titolo="Night rises" icona="luna">
           <p>
             <span className="numero-medio">{report.alzate_notturne_medie.toFixed(1)}</span>{" "}
             <span className="testo-secondario">rises per night on average</span>
           </p>
           <GraficoNotti giorni={report.giorni} />
         </Scheda>
+        <Scheda titolo="Agitation" icona="passi">
+          {minutiAgitazione === 0 && <p className="testo-secondario">No restless pacing on these days.</p>}
+          {minutiAgitazione > 0 && (
+            <>
+              <p>
+                <span className="numero-medio">{durata(minutiAgitazione / numeroGiorni)}</span>{" "}
+                <span className="testo-secondario">of restless pacing a day on average</span>
+              </p>
+              <p className="testo-secondario">{quandoAgitazione(agitazionePerOra)}</p>
+              <GraficoAgitazione minutiPerOra={agitazionePerOra} />
+            </>
+          )}
+        </Scheda>
+        {bagnoAcceso && (
+          <Scheda titolo="Bathroom" icona="bagno">
+            <p>
+              <span className="numero-medio">{(visiteBagno / numeroGiorni).toFixed(1)}</span>{" "}
+              <span className="testo-secondario">visits a day on average</span>
+            </p>
+            <GraficoBagno giorni={report.giorni} />
+          </Scheda>
+        )}
         <Scheda titolo="Falls and exits" icona="avviso">
           <div className="pila">
             <p className="testo-secondario">
@@ -220,7 +355,7 @@ function GraficiDelPeriodo({ report, eventiPasti, personalizzazione }: Proprieta
 
       <details className="scheda dettagli">
         <summary>See every day as a table</summary>
-        <TabellaGiorni giorni={report.giorni} />
+        <TabellaGiorni giorni={report.giorni} mostraBagno={bagnoAcceso} />
       </details>
     </div>
   );

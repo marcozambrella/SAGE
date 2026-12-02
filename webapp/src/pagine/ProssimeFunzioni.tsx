@@ -6,7 +6,7 @@ const FUNZIONI: { icona: NomeIcona; titolo: string; testo: string }[] = [
   {
     icona: "famiglia",
     titolo: "Family accounts and login",
-    testo: "Invite the whole family with a code. Everyone gets their own login and their own Telegram alerts.",
+    testo: "Invite the whole family with a code. Everyone gets their own login and their own alerts.",
   },
   {
     icona: "telecamera",
@@ -20,8 +20,8 @@ const FUNZIONI: { icona: NomeIcona; titolo: string; testo: string }[] = [
   },
   {
     icona: "campanella",
-    titolo: "Alerts inside the app",
-    testo: "Phone notifications from SAGE itself, for families who don't use Telegram.",
+    titolo: "Alerts with the app closed",
+    testo: "Notifications that reach the phone even when SAGE isn't open in a browser tab.",
   },
 ];
 

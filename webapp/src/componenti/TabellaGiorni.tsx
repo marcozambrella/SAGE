@@ -1,8 +1,22 @@
 // Tabella con una riga per giorno: tutti i numeri dei grafici, leggibili anche senza passare il dito sui grafici.
 import type { RiassuntoGiorno } from "../contratti";
-import { giornoBreve, millilitri } from "../formato";
+import { durata, giornoBreve, millilitri } from "../formato";
 
-export default function TabellaGiorni({ giorni }: { giorni: RiassuntoGiorno[] }) {
+// "—" per le notti in cui non si è visto dormire.
+function testoSonno(riga: RiassuntoGiorno): string {
+  if (riga.sonno_minuti === null) {
+    return "—";
+  }
+  return durata(riga.sonno_minuti);
+}
+
+type Proprieta = {
+  giorni: RiassuntoGiorno[];
+  // Le visite al bagno si mostrano solo se la famiglia le ha accese.
+  mostraBagno: boolean;
+};
+
+export default function TabellaGiorni({ giorni, mostraBagno }: Proprieta) {
   let giorniSimulati = 0;
   for (const riga of giorni) {
     if (riga.simulato) {
@@ -19,7 +33,10 @@ export default function TabellaGiorni({ giorni }: { giorni: RiassuntoGiorno[] })
               <th scope="col">Water</th>
               <th scope="col">Doses</th>
               <th scope="col">Meals</th>
+              <th scope="col">In bed</th>
               <th scope="col">Night</th>
+              <th scope="col">Agitation</th>
+              {mostraBagno && <th scope="col">Bathroom</th>}
               <th scope="col">Falls</th>
               <th scope="col">Exits</th>
             </tr>
@@ -42,7 +59,10 @@ export default function TabellaGiorni({ giorni }: { giorni: RiassuntoGiorno[] })
                 <td>
                   {riga.pasti} · {riga.pasti_meno_di_meta}
                 </td>
+                <td>{testoSonno(riga)}</td>
                 <td>{riga.alzate_notturne}</td>
+                <td>{durata(riga.agitazione_minuti)}</td>
+                {mostraBagno && <td>{riga.visite_bagno}</td>}
                 <td>{riga.cadute}</td>
                 <td>{riga.uscite_in_orario_vietato}</td>
               </tr>
@@ -51,8 +71,8 @@ export default function TabellaGiorni({ giorni }: { giorni: RiassuntoGiorno[] })
         </table>
       </div>
       <p className="testo-secondario testo-piccolo">
-        Doses: on time · late · missed. Meals: seen · less than half eaten. Night: times out of bed. Exits: during
-        no-exit hours.
+        Doses: on time · late · missed. Meals: seen · less than half eaten. In bed: the night before. Night: times out of
+        bed. Agitation: restless pacing. Exits: during no-exit hours.
         {giorniSimulati > 0 && <> * Simulated day.</>}
       </p>
     </div>

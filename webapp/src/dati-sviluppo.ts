@@ -3,9 +3,12 @@
 //  Servono solo finché il backend non è pronto: api.ts li usa quando VITE_API_URL non è impostato.
 //  Rispettano esattamente i tipi di contratti.ts (copia di contratti/contratti/*.py).
 //  Il "giorno vero" (GIORNO_DEMO) imita i risultati dei video registrati; gli altri giorni imitano lo storico
-//  simulato (simulato: true), con una piccola storia: nell'ultima settimana si beve meno e ci si alza più di notte.
+//  simulato (simulato: true), con una piccola storia: nell'ultima settimana si beve meno, ci si alza più di notte
+//  e si dorme meno.
 // ==========================================================================================================
 import type {
+  Avviso,
+  CambiamentoRoutine,
   DoseFarmaco,
   QuantoMangiato,
   Evento,
@@ -18,9 +21,10 @@ import type {
   RiassuntoGiorno,
   StatoDose,
   TipoContenitore,
+  TipoAvviso,
   TipoEvento,
 } from "./contratti";
-import { spostaGiorno } from "./formato";
+import { millilitri, spostaGiorno } from "./formato";
 
 // Il giorno dei video registrati (finto) e il primo giorno dello storico simulato.
 export const GIORNO_VERO = "2026-12-14";
@@ -62,6 +66,10 @@ export const PERSONALIZZAZIONE_DEMO: Personalizzazione = {
     allarme_uscita_attivo: true,
     pausa_fino_a: null,
     portone_zona_id: null,
+    ore_inattivita: 3,
+    // Nella casa demo le visite al bagno sono accese, così la sezione si vede.
+    visite_bagno_attive: true,
+    promemoria_acqua_attivo: true,
   },
   fuso_orario: "Europe/Rome",
 };
@@ -88,6 +96,45 @@ function base(
     ha_foto: false,
     simulato: simulato,
   };
+}
+
+// ---------- Sonno (API.md, Marco 25/11) ----------
+// Una notte è fatta di pezzi di sonno: il primo inizia quando si addormenta la sera, l'ultimo finisce quando si
+// sveglia al mattino, i buchi in mezzo sono le alzate notturne. La notte conta nel giorno in cui finisce.
+
+type PezzoDiSonno = {
+  inizio: string;
+  fine: string;
+};
+
+// Minuti in tutto di una lista di pezzi con inizio e fine (sonno, episodi di agitazione...).
+function minutiDeiPezzi(pezzi: PezzoDiSonno[]): number {
+  let minuti = 0;
+  for (const pezzo of pezzi) {
+    minuti = minuti + (new Date(pezzo.fine).getTime() - new Date(pezzo.inizio).getTime()) / 60000;
+  }
+  return minuti;
+}
+
+function eventiSonno(pezzi: PezzoDiSonno[], prefissoId: string, simulato: boolean): Evento[] {
+  const eventi: Evento[] = [];
+  for (let i = 0; i < pezzi.length; i++) {
+    eventi.push({
+      ...base(
+        prefissoId + "-sonno-" + i,
+        pezzi[i].inizio,
+        pezzi[i].fine,
+        "Bedroom",
+        "t-camera",
+        "sonno",
+        0.9,
+        simulato,
+      ),
+      tipo: "sonno",
+      valori: { zona_id: "z-letto" },
+    });
+  }
+  return eventi;
 }
 
 // Bevuta calcolata come in D9: ml = livello sceso / altezza del contenitore × capienza.
@@ -148,6 +195,147 @@ function bevutaNonMisurata(
     },
   };
 }
+
+// ---------- Agitazione, inattività, visite al bagno (Marco, 25/11) ----------
+
+// Numero da usare come seme di caso(): sempre uguale per lo stesso giorno.
+function semeDelGiorno(giorno: string): number {
+  return Number(giorno.slice(5, 7)) * 31 + Number(giorno.slice(8, 10));
+}
+
+type Episodio = {
+  inizio: string;
+  fine: string;
+  inversioni: number;
+};
+
+// Episodi di agitazione (cammina avanti e indietro): nel tardo pomeriggio e la sera (sundowning), più spesso
+// nell'ultima settimana. Ogni tanto anche uno breve nel primo pomeriggio.
+function episodiAgitazione(giorno: string): Episodio[] {
+  if (giorno === GIORNO_VERO) {
+    return [
+      { inizio: ora(giorno, "17:05"), fine: ora(giorno, "17:32"), inversioni: 18 },
+      { inizio: ora(giorno, "18:45"), fine: ora(giorno, "19:02"), inversioni: 11 },
+    ];
+  }
+  const seme = semeDelGiorno(giorno);
+  let probabilita = 0.35;
+  if (giorno >= spostaGiorno(GIORNO_VERO, -7)) {
+    probabilita = 0.8;
+  }
+  const episodi: Episodio[] = [];
+  if (caso(seme, 11) < probabilita / 3) {
+    const minuti = 8 + Math.round(caso(seme, 12) * 10);
+    episodi.push({ inizio: ora(giorno, "14:20"), fine: ora(giorno, aggiungiMinuti("14:20", minuti)), inversioni: 6 });
+  }
+  if (caso(seme, 8) < probabilita) {
+    const minuti = 10 + Math.round(caso(seme, 9) * 25);
+    const inizio = aggiungiMinuti("16:30", Math.round(caso(seme, 10) * 150));
+    const fine = aggiungiMinuti(inizio, minuti);
+    episodi.push({ inizio: ora(giorno, inizio), fine: ora(giorno, fine), inversioni: Math.round(minuti * 0.6) });
+  }
+  return episodi;
+}
+
+// Un pomeriggio in cui nessuno si è visto per più di 3 ore: allarme urgente di inattività (una volta sola).
+const INATTIVITA = { giorno: "2026-12-06", ultimaVolta: "13:20", ricompare: "16:45" };
+
+// Durante l'inattività nessuna telecamera ha visto nessuno: in quelle ore restano solo l'evento di inattività
+// e niente altro (bevute, visite al bagno, agitazione...).
+function senzaEventiDuranteInattivita(eventi: Evento[]): Evento[] {
+  const rimasti: Evento[] = [];
+  for (const evento of eventi) {
+    const hhmm = evento.inizio.slice(11, 16);
+    const durante = hhmm >= INATTIVITA.ultimaVolta && hhmm < INATTIVITA.ricompare;
+    if (evento.tipo === "inattivita" || !durante) {
+      rimasti.push(evento);
+    }
+  }
+  return rimasti;
+}
+
+function allarmiInattivita(giorno: string): number {
+  if (giorno === INATTIVITA.giorno) {
+    return 1;
+  }
+  return 0;
+}
+
+// Visite al bagno: cinque di giorno e una per ogni alzata notturna (si alza per andare in bagno), 4 minuti l'una.
+const ORE_BAGNO_GIORNO = ["07:20", "10:45", "13:35", "16:55", "21:25"];
+
+function visiteBagno(giorno: string, oreAlzate: string[]): PezzoDiSonno[] {
+  const visite: PezzoDiSonno[] = [];
+  for (const alzata of oreAlzate) {
+    const inizio = aggiungiMinuti(alzata, 2);
+    visite.push({ inizio: ora(giorno, inizio), fine: ora(giorno, aggiungiMinuti(inizio, 4)) });
+  }
+  for (const inizio of ORE_BAGNO_GIORNO) {
+    visite.push({ inizio: ora(giorno, inizio), fine: ora(giorno, aggiungiMinuti(inizio, 4)) });
+  }
+  return visite;
+}
+
+function eventiRicercaAlzheimer(giorno: string, oreAlzate: string[], simulato: boolean): Evento[] {
+  const eventi: Evento[] = [];
+  const prefisso = "dev-" + giorno;
+  const episodi = episodiAgitazione(giorno);
+  for (let i = 0; i < episodi.length; i++) {
+    const episodio = episodi[i];
+    eventi.push({
+      ...base(
+        prefisso + "-agitazione-" + i,
+        episodio.inizio,
+        episodio.fine,
+        "Living room",
+        "t-soggiorno",
+        "agitazione",
+        0.82,
+        simulato,
+      ),
+      tipo: "agitazione",
+      valori: { inversioni: episodio.inversioni },
+    });
+  }
+  const visite = visiteBagno(giorno, oreAlzate);
+  for (let i = 0; i < visite.length; i++) {
+    eventi.push({
+      ...base(
+        prefisso + "-bagno-" + i,
+        visite[i].inizio,
+        visite[i].fine,
+        "Hallway",
+        "t-ingresso",
+        "bagno",
+        0.88,
+        simulato,
+      ),
+      tipo: "visita_bagno",
+      valori: { zona_id: "z-bagno" },
+    });
+  }
+  if (allarmiInattivita(giorno) > 0) {
+    const inizio = ora(giorno, INATTIVITA.ultimaVolta);
+    const fine = ora(giorno, INATTIVITA.ricompare);
+    eventi.push({
+      ...base(prefisso + "-inattivita", inizio, fine, "Living room", "t-soggiorno", "inattivita", 0.95, simulato),
+      tipo: "inattivita",
+      valori: { ultima_telecamera_id: "t-soggiorno" },
+    });
+  }
+  return eventi;
+}
+
+// Cambi di routine rispetto alle 4 settimane prima. Nei dati finti solo i periodi che toccano l'ultima settimana,
+// quella della piccola storia; negli altri non è cambiato niente ("No big changes").
+const CAMBIAMENTI_ULTIMA_SETTIMANA: CambiamentoRoutine[] = [
+  { cosa: "sonno", testo: "Spends about 1 hour less in bed than usual" },
+  { cosa: "sveglia", testo: "Gets up about 20 minutes earlier than usual" },
+  { cosa: "acqua", testo: "Drinks about 200 ml less water a day than usual" },
+  { cosa: "pasti", testo: "More meals with less than half eaten" },
+  { cosa: "agitazione", testo: "More restless pacing in the late afternoon and evening" },
+  { cosa: "bagno", testo: "Goes to the bathroom more often at night" },
+];
 
 // ---------- Il giorno "vero" (imita i risultati dei modelli sui video registrati) ----------
 
@@ -232,8 +420,25 @@ function eventiGiornoVero(): Evento[] {
     tipo: "uscita",
     valori: { zona_id: "porta-ingresso", in_orario_vietato: true },
   });
+  for (const evento of eventiSonno(NOTTE_GIORNO_VERO, "ev", false)) {
+    eventi.push(evento);
+  }
+  for (const evento of eventiRicercaAlzheimer(G, ORE_ALZATE_GIORNO_VERO, false)) {
+    eventi.push(evento);
+  }
+  eventi.sort(confrontaInizio);
   return eventi;
 }
+
+// Le due alzate della notte vera: ogni volta anche una visita al bagno.
+const ORE_ALZATE_GIORNO_VERO = ["02:14", "05:40"];
+
+// La notte tra il 13 e il 14: a letto alle 22:40, due alzate (02:14 e 05:40), sveglia alle 06:55.
+const NOTTE_GIORNO_VERO: PezzoDiSonno[] = [
+  { inizio: ora("2026-12-13", "22:40"), fine: ora(G, "02:14") },
+  { inizio: ora(G, "02:26"), fine: ora(G, "05:40") },
+  { inizio: ora(G, "05:46"), fine: ora(G, "06:55") },
+];
 
 const REPORT_GIORNO_VERO: ReportGiornaliero = {
   data: G,
@@ -285,6 +490,13 @@ const REPORT_GIORNO_VERO: ReportGiornaliero = {
   ],
   alzate_notturne: 2,
   minuti_fuori_letto_notte: 18,
+  sonno_minuti: minutiDeiPezzi(NOTTE_GIORNO_VERO),
+  addormentato_alle: NOTTE_GIORNO_VERO[0].inizio,
+  sveglio_alle: NOTTE_GIORNO_VERO[2].fine,
+  agitazione_minuti: minutiDeiPezzi(episodiAgitazione(G)),
+  allarmi_inattivita: 0,
+  visite_bagno: visiteBagno(G, ORE_ALZATE_GIORNO_VERO).length,
+  visite_bagno_notte: ORE_ALZATE_GIORNO_VERO.length,
   cadute: 1,
   uscite: 1,
   uscite_in_orario_vietato: 1,
@@ -302,6 +514,41 @@ function caso(indice: number, seme: number): number {
 // Giorni con un evento particolare nello storico simulato.
 const GIORNI_CON_CADUTA = ["2026-11-27"];
 const GIORNI_CON_USCITA_VIETATA = ["2026-12-03", "2026-12-11"];
+// Una notte in cui la telecamera della camera da letto era spenta: sonno non visto (null).
+const NOTTI_NON_VISTE = ["2026-11-19"];
+// Le alzate notturne simulate: le prime N di queste ore, 9 minuti l'una.
+const ORE_ALZATE = ["02:30", "04:45", "05:50"];
+
+// La notte che finisce la mattina di "giorno", con le sue alzate. null se quella notte non si è vista.
+function notteSimulata(giorno: string, alzate: number): PezzoDiSonno[] | null {
+  if (NOTTI_NON_VISTE.includes(giorno)) {
+    return null;
+  }
+  const seme = semeDelGiorno(giorno);
+  // A letto tra le 22:20 e le 23:00, sveglia tra le 06:30 e le 07:10.
+  let minutiDopoLe22 = 20 + Math.round(caso(seme, 6) * 40);
+  let minutiDopoLe6 = 30 + Math.round(caso(seme, 7) * 40);
+  // Nell'ultima settimana va a letto più tardi e si sveglia prima.
+  if (giorno >= spostaGiorno(G, -7)) {
+    minutiDopoLe22 = minutiDopoLe22 + 30;
+    minutiDopoLe6 = minutiDopoLe6 - 20;
+  }
+  const pezzi: PezzoDiSonno[] = [];
+  let inizio = ora(spostaGiorno(giorno, -1), aggiungiMinuti("22:00", minutiDopoLe22));
+  for (let i = 0; i < alzate; i++) {
+    pezzi.push({ inizio: inizio, fine: ora(giorno, ORE_ALZATE[i]) });
+    inizio = ora(giorno, aggiungiMinuti(ORE_ALZATE[i], 9));
+  }
+  pezzi.push({ inizio: inizio, fine: ora(giorno, aggiungiMinuti("06:00", minutiDopoLe6)) });
+  return pezzi;
+}
+
+function sonnoDellaNotte(notte: PezzoDiSonno[] | null): number | null {
+  if (notte === null) {
+    return null;
+  }
+  return minutiDeiPezzi(notte);
+}
 
 function riassuntoSimulato(giorno: string, indice: number): RiassuntoGiorno {
   // indice = quanti giorni prima del giorno vero.
@@ -347,6 +594,9 @@ function riassuntoSimulato(giorno: string, indice: number): RiassuntoGiorno {
     pasti: 3,
     pasti_meno_di_meta: pastiMenoDiMeta,
     alzate_notturne: alzate,
+    sonno_minuti: sonnoDellaNotte(notteSimulata(giorno, alzate)),
+    agitazione_minuti: minutiDeiPezzi(episodiAgitazione(giorno)),
+    visite_bagno: visiteBagno(giorno, ORE_ALZATE.slice(0, alzate)).length,
     cadute: cadute,
     uscite_in_orario_vietato: usciteVietate,
     simulato: true,
@@ -364,6 +614,9 @@ function riassuntoGiornoVero(): RiassuntoGiorno {
     pasti: 3,
     pasti_meno_di_meta: 1,
     alzate_notturne: 2,
+    sonno_minuti: minutiDeiPezzi(NOTTE_GIORNO_VERO),
+    agitazione_minuti: REPORT_GIORNO_VERO.agitazione_minuti,
+    visite_bagno: REPORT_GIORNO_VERO.visite_bagno,
     cadute: 1,
     uscite_in_orario_vietato: 1,
     simulato: false,
@@ -461,6 +714,14 @@ function reportSimulato(riassunto: RiassuntoGiorno): ReportGiornaliero {
   if (riassunto.pasti_meno_di_meta > 0) {
     cena = "meno_di_meta";
   }
+  // A che ora si è addormentato e svegliato: inizio del primo pezzo di sonno e fine dell'ultimo.
+  const notte = notteSimulata(giorno, riassunto.alzate_notturne);
+  let addormentato: string | null = null;
+  let sveglio: string | null = null;
+  if (notte !== null) {
+    addormentato = notte[0].inizio;
+    sveglio = notte[notte.length - 1].fine;
+  }
   const pasti: PastoDelGiorno[] = [
     { ora: ora(giorno, "08:20"), cibi: MENU[numeroGiorno % 6], quanto_mangiato: "tutto" },
     { ora: ora(giorno, "12:45"), cibi: MENU[(numeroGiorno + 1) % 6], quanto_mangiato: pranzo },
@@ -475,6 +736,13 @@ function reportSimulato(riassunto: RiassuntoGiorno): ReportGiornaliero {
     pasti: pasti,
     alzate_notturne: riassunto.alzate_notturne,
     minuti_fuori_letto_notte: riassunto.alzate_notturne * 9,
+    sonno_minuti: riassunto.sonno_minuti,
+    addormentato_alle: addormentato,
+    sveglio_alle: sveglio,
+    agitazione_minuti: riassunto.agitazione_minuti,
+    allarmi_inattivita: allarmiInattivita(giorno),
+    visite_bagno: riassunto.visite_bagno,
+    visite_bagno_notte: riassunto.alzate_notturne,
     cadute: riassunto.cadute,
     uscite: riassunto.uscite_in_orario_vietato,
     uscite_in_orario_vietato: riassunto.uscite_in_orario_vietato,
@@ -485,9 +753,8 @@ function reportSimulato(riassunto: RiassuntoGiorno): ReportGiornaliero {
 function eventiSimulati(report: ReportGiornaliero): Evento[] {
   const giorno = report.data;
   const eventi: Evento[] = [];
-  const oreAlzate = ["02:30", "04:45", "05:50"];
   for (let i = 0; i < report.alzate_notturne; i++) {
-    const inizio = oreAlzate[i];
+    const inizio = ORE_ALZATE[i];
     eventi.push({
       ...base(
         "sim-" + giorno + "-alzata-" + i,
@@ -582,6 +849,15 @@ function eventiSimulati(report: ReportGiornaliero): Evento[] {
       valori: { zona_id: "porta-ingresso", in_orario_vietato: true },
     });
   }
+  const notte = notteSimulata(giorno, report.alzate_notturne);
+  if (notte !== null) {
+    for (const evento of eventiSonno(notte, "sim-" + giorno, true)) {
+      eventi.push(evento);
+    }
+  }
+  for (const evento of eventiRicercaAlzheimer(giorno, ORE_ALZATE.slice(0, report.alzate_notturne), true)) {
+    eventi.push(evento);
+  }
   // In ordine di inizio, come risponde il backend.
   eventi.sort(confrontaInizio);
   return eventi;
@@ -616,8 +892,11 @@ export function reportGiornalieroSviluppo(giorno: string): ReportGiornaliero | n
 
 export function eventiSviluppo(dal: string, al: string, tipo: TipoEvento | null): Evento[] {
   const eventi: Evento[] = [];
+  // Si guarda anche il giorno dopo "al": la sua notte inizia la sera di "al". Poi si tengono solo gli eventi
+  // che iniziano tra "dal" e "al", come fa il backend.
+  const dopo = spostaGiorno(al, 1);
   let giorno = dal;
-  while (giorno <= al) {
+  while (giorno <= dopo) {
     let delGiorno: Evento[] = [];
     if (giorno === G) {
       delGiorno = eventiGiornoVero();
@@ -627,8 +906,13 @@ export function eventiSviluppo(dal: string, al: string, tipo: TipoEvento | null)
         delGiorno = eventiSimulati(report);
       }
     }
+    if (giorno === INATTIVITA.giorno) {
+      delGiorno = senzaEventiDuranteInattivita(delGiorno);
+    }
     for (const evento of delGiorno) {
-      if (tipo === null || evento.tipo === tipo) {
+      const giornoEvento = evento.inizio.slice(0, 10);
+      const nelPeriodo = giornoEvento >= dal && giornoEvento <= al;
+      if (nelPeriodo && (tipo === null || evento.tipo === tipo)) {
         eventi.push(evento);
       }
     }
@@ -653,6 +937,8 @@ function reportPeriodo(tipo: "settimanale" | "mensile", dal: string, al: string)
   let cadute = 0;
   let usciteVietate = 0;
   let alzate = 0;
+  let minutiSonno = 0;
+  let nottiConSonno = 0;
   for (const riga of giorni) {
     acqua = acqua + riga.acqua_ml;
     previste = previste + riga.dosi_previste;
@@ -660,6 +946,19 @@ function reportPeriodo(tipo: "settimanale" | "mensile", dal: string, al: string)
     cadute = cadute + riga.cadute;
     usciteVietate = usciteVietate + riga.uscite_in_orario_vietato;
     alzate = alzate + riga.alzate_notturne;
+    if (riga.sonno_minuti !== null) {
+      minutiSonno = minutiSonno + riga.sonno_minuti;
+      nottiConSonno = nottiConSonno + 1;
+    }
+  }
+  let cambiamenti: CambiamentoRoutine[] = [];
+  if (al >= spostaGiorno(G, -6) && dal <= G) {
+    cambiamenti = CAMBIAMENTI_ULTIMA_SETTIMANA;
+  }
+  // Media sulle notti in cui si è visto dormire (API.md).
+  let sonnoMedio: number | null = null;
+  if (nottiConSonno > 0) {
+    sonnoMedio = minutiSonno / nottiConSonno;
   }
   const numeroGiorni = Math.max(1, giorni.length);
   // Senza dosi valutate l'aderenza è null (API.md): la web app scrive "No data".
@@ -677,6 +976,8 @@ function reportPeriodo(tipo: "settimanale" | "mensile", dal: string, al: string)
     cadute: cadute,
     uscite_in_orario_vietato: usciteVietate,
     alzate_notturne_medie: alzate / numeroGiorni,
+    sonno_medio_minuti: sonnoMedio,
+    cambiamenti: cambiamenti,
   };
 }
 
@@ -692,4 +993,73 @@ export function reportMensileSviluppo(mese: string): ReportPeriodo {
     ultimo = spostaGiorno(ultimo, 1);
   }
   return reportPeriodo("mensile", primo, ultimo);
+}
+
+// ---------- Avvisi (D60): come li scrive il backend, dagli eventi e dal report del giorno ----------
+
+function avviso(id: string, tipo: TipoAvviso, ora: string, testo: string, eventoId: string | null): Avviso {
+  const urgente = tipo === "caduta" || tipo === "uscita" || tipo === "inattivita";
+  return { id: id, tipo: tipo, urgente: urgente, ora: ora, testo: testo, evento_id: eventoId };
+}
+
+export function avvisiSviluppo(giorno: string): Avviso[] {
+  const report = reportGiornalieroSviluppo(giorno);
+  if (report === null) {
+    return [];
+  }
+  const regole = PERSONALIZZAZIONE_DEMO.regole;
+  const avvisi: Avviso[] = [];
+  let mlPrimaDelle16 = 0;
+  for (const evento of eventiSviluppo(giorno, giorno, null)) {
+    const hhmm = evento.inizio.slice(11, 16);
+    const id = "avv-" + evento.id;
+    if (evento.tipo === "caduta") {
+      const testo = "Possible fall in the " + evento.stanza.toLowerCase() + " at " + hhmm;
+      avvisi.push(avviso(id, "caduta", evento.inizio, testo, evento.id));
+    }
+    if (evento.tipo === "uscita" && evento.valori.in_orario_vietato === true) {
+      avvisi.push(avviso(id, "uscita", evento.inizio, "Went out at " + hhmm + ", during no-exit hours", evento.id));
+    }
+    // L'avviso parte quando sono passate le ore di inattività e la persona non si è ancora rivista.
+    if (evento.tipo === "inattivita") {
+      const quando = ora(giorno, aggiungiMinuti(hhmm, regole.ore_inattivita * 60));
+      const testo = "No one seen since " + hhmm + " (last seen in the " + evento.stanza.toLowerCase() + ")";
+      avvisi.push(avviso(id, "inattivita", quando, testo, evento.id));
+    }
+    if (evento.tipo === "bevuta" && evento.valori.livello_visibile && hhmm < "16:00") {
+      mlPrimaDelle16 = mlPrimaDelle16 + evento.valori.ml;
+    }
+  }
+  // Promemoria: una dose saltata quando finisce la sua finestra (2 ore dopo l'orario previsto).
+  for (const dose of report.dosi) {
+    if (dose.stato === "saltata") {
+      const quando = ora(giorno, aggiungiMinuti(dose.orario_previsto, 120));
+      const id = "avv-dose-" + giorno + "-" + dose.farmaco_id + "-" + dose.orario_previsto;
+      const testo = dose.nome + " (planned " + dose.orario_previsto + ") was not taken";
+      avvisi.push(avviso(id, "farmaco_saltato", quando, testo, null));
+    }
+  }
+  // Promemoria dell'acqua alle 16: se fino ad allora ha bevuto meno di metà dell'obiettivo.
+  const obiettivo = PERSONALIZZAZIONE_DEMO.anziano.obiettivo_acqua_ml;
+  if (regole.promemoria_acqua_attivo && mlPrimaDelle16 < obiettivo / 2) {
+    const testo =
+      "Only " +
+      millilitri(Math.round(mlPrimaDelle16 / 10) * 10) +
+      " of water so far today: less than half of the " +
+      millilitri(obiettivo) +
+      " goal";
+    avvisi.push(avviso("avv-acqua-" + giorno, "acqua_poca", ora(giorno, "16:00"), testo, null));
+  }
+  avvisi.sort(confrontaOraAvvisi);
+  return avvisi;
+}
+
+function confrontaOraAvvisi(a: Avviso, b: Avviso): number {
+  if (a.ora < b.ora) {
+    return -1;
+  }
+  if (a.ora > b.ora) {
+    return 1;
+  }
+  return 0;
 }
