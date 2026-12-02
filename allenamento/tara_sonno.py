@@ -49,6 +49,10 @@ AZIONI_COMPATIBILI_CON_SONNO = ["c070", "c072", "c076", "c078"]
 SOGLIE_ANGOLO = [40, 45, 50, 55, 60, 65, 70]
 SOGLIE_MOVIMENTO = [0.02, 0.03, 0.05, 0.08, 0.12, 0.2, float("inf")]
 SOGLIE_COSCIA = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+# soglie provvisorie di casa/casa/sonno.py (commit fb4dc7e), per il confronto
+ANGOLO_SDRAIATO_CASA = 60.0
+ANGOLO_SEDUTO_CASA = 30.0
+VELOCITA_MOSSO_CASA = 0.15
 
 
 def divisioni_charades() -> dict:
@@ -284,6 +288,7 @@ def misure_finestra(persona: dict, fine: int, lunghezza: int):
     cosce = []
     rapporti = []
     movimenti = []
+    velocita_casa = []
     presenti = 0
     for posizione in range(inizio, fine + 1):
         if not persona["presente"][posizione]:
@@ -306,9 +311,15 @@ def misure_finestra(persona: dict, fine: int, lunghezza: int):
             if visibili.any():
                 spostamento = np.linalg.norm(punti[visibili, :2] - prima[visibili, :2], axis=1).mean()
                 movimenti.append(float(spostamento) / altezza * FPS_CASA)
+                # come la velocità di casa/sonno.py: mediana dei punti invece della media
+                mediana = np.median(np.linalg.norm(punti[visibili, :2] - prima[visibili, :2], axis=1))
+                velocita_casa.append(float(mediana) / altezza * FPS_CASA)
     if presenti < lunghezza / 2:
         return None
-    misure = {"angolo": None, "coscia": None, "rapporto": float(np.median(rapporti)), "movimento": float("inf")}
+    misure = {"angolo": None, "coscia": None, "rapporto": float(np.median(rapporti)), "movimento": float("inf"),
+              "velocita_casa": None}
+    if len(velocita_casa) > 0:
+        misure["velocita_casa"] = float(np.median(velocita_casa))
     if len(angoli) > 0:
         misure["angolo"] = float(np.median(angoli))
     if len(cosce) > 0:
@@ -355,6 +366,16 @@ def stato_della_regola(misure: dict, soglia_angolo: float, soglia_movimento: flo
     return FUORI
 
 
+def stato_regole_casa(misure: dict) -> int:
+    """Le regole provvisorie di casa sulla finestra (mediane): dorme se sdraiata (o busto non visto) e quasi ferma,
+    altrimenti sveglia. "Fuori dal letto" a casa lo dice la zona letto, che qui non c'è: non esce mai."""
+    sdraiata = misure["angolo"] is None or misure["angolo"] >= ANGOLO_SDRAIATO_CASA
+    mossa = misure["velocita_casa"] is not None and misure["velocita_casa"] > VELOCITA_MOSSO_CASA
+    if sdraiata and not mossa:
+        return DORME
+    return SVEGLIA
+
+
 def postura_della_regola(misure: dict, soglia_angolo: float, soglia_coscia: float) -> int:
     sdraiata = misure["rapporto"] >= 1.5
     if misure["angolo"] is not None:
@@ -382,33 +403,41 @@ def valuta(elenco: list, soglia_angolo: float, soglia_movimento: float, soglia_c
     return {"accuratezza": round(accuratezza, 4), "finestre": int(confusione.sum()), "confusione": confusione.tolist()}
 
 
-video = carica_video()
-for chiave, nomi in [("posture", NOMI_POSTURE), ("etichette", NOMI_STATI)]:
-    elenchi = {}
-    for divisione in video:
-        elenchi[divisione] = finestre(video[divisione], chiave)
-        conteggi = [0, 0, 0]
-        for misure, stato in elenchi[divisione]:
-            conteggi[stato] += 1
-        print(f"{chiave}, {divisione}: {len(video[divisione])} video, finestre {dict(zip(nomi, conteggi))}", flush=True)
-    migliore = None
-    for soglia_angolo in SOGLIE_ANGOLO:
-        for soglia_coscia in SOGLIE_COSCIA:
-            movimenti = SOGLIE_MOVIMENTO
-            if chiave == "posture":
-                movimenti = [None]
-            for soglia_movimento in movimenti:
+if __name__ == "__main__":
+    video = carica_video()
+    for chiave, nomi in [("posture", NOMI_POSTURE), ("etichette", NOMI_STATI)]:
+        elenchi = {}
+        for divisione in video:
+            elenchi[divisione] = finestre(video[divisione], chiave)
+            conteggi = [0, 0, 0]
+            for misure, stato in elenchi[divisione]:
+                conteggi[stato] += 1
+            print(f"{chiave}, {divisione}: {len(video[divisione])} video, finestre {dict(zip(nomi, conteggi))}",
+                  flush=True)
+        migliore = None
+        for soglia_angolo in SOGLIE_ANGOLO:
+            for soglia_coscia in SOGLIE_COSCIA:
+                movimenti = SOGLIE_MOVIMENTO
                 if chiave == "posture":
-                    prova = valuta_postura(elenchi["val"], soglia_angolo, soglia_coscia)
-                else:
-                    prova = valuta(elenchi["val"], soglia_angolo, soglia_movimento, soglia_coscia)
-                if migliore is None or prova["accuratezza"] > migliore["accuratezza"]:
-                    migliore = prova
-                    migliore["soglie"] = (soglia_angolo, soglia_coscia, soglia_movimento)
-    print(f"{chiave}: regole scelte sulla validazione (angolo, coscia, movimento):", migliore, flush=True)
-    soglia_angolo, soglia_coscia, soglia_movimento = migliore["soglie"]
-    if chiave == "posture":
-        print(f"{chiave}, test:", valuta_postura(elenchi["test"], soglia_angolo, soglia_coscia), flush=True)
-    else:
-        print(f"{chiave}, test:", valuta(elenchi["test"], soglia_angolo, soglia_movimento, soglia_coscia), flush=True)
-    print("righe = vero, colonne = regola, nell'ordine", nomi, flush=True)
+                    movimenti = [None]
+                for soglia_movimento in movimenti:
+                    if chiave == "posture":
+                        prova = valuta_postura(elenchi["val"], soglia_angolo, soglia_coscia)
+                    else:
+                        prova = valuta(elenchi["val"], soglia_angolo, soglia_movimento, soglia_coscia)
+                    if migliore is None or prova["accuratezza"] > migliore["accuratezza"]:
+                        migliore = prova
+                        migliore["soglie"] = (soglia_angolo, soglia_coscia, soglia_movimento)
+        print(f"{chiave}: regole scelte sulla validazione (angolo, coscia, movimento):", migliore, flush=True)
+        soglia_angolo, soglia_coscia, soglia_movimento = migliore["soglie"]
+        if chiave == "posture":
+            print(f"{chiave}, test:", valuta_postura(elenchi["test"], soglia_angolo, soglia_coscia), flush=True)
+        else:
+            risultato = valuta(elenchi["test"], soglia_angolo, soglia_movimento, soglia_coscia)
+            print(f"{chiave}, test:", risultato, flush=True)
+            for divisione in ["val", "test"]:
+                confusione = np.zeros((3, 3), dtype=np.int64)
+                for misure, stato in elenchi[divisione]:
+                    confusione[stato, stato_regole_casa(misure)] += 1
+                print(f"{chiave}, {divisione}, regole provvisorie di casa (fb4dc7e):", confusione.tolist(), flush=True)
+        print("righe = vero, colonne = regola, nell'ordine", nomi, flush=True)
