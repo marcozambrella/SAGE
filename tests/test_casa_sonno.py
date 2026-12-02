@@ -9,7 +9,7 @@ import numpy as np
 from contratti.configurazione import Personalizzazione, TelecameraLocale
 from contratti.eventi import LETTORE_EVENTO, leggi_evento
 
-from casa.percezione import Osservazione, Persona
+from casa.percezione import Oggetto, Osservazione, Persona
 from casa.principale import Specialisti, crea_analizzatori
 from casa.segni import RilevatoreSegni
 from casa.sonno import SECONDI_PER_ENTRARE, AnalizzatoreSonno
@@ -17,7 +17,7 @@ from casa.sonno import SECONDI_PER_ENTRARE, AnalizzatoreSonno
 ROMA = ZoneInfo("Europe/Rome")
 INIZIO = datetime.datetime(2026, 12, 1, 22, 0, tzinfo=ROMA)
 # camera da letto 200×200: la zona letto è il quarto in basso a destra (box 100-200 × 100-200; il box interno ×0,75
-# va da 112,5 a 187,5)
+# allargato in alto va da 112,5 a 187,5 in orizzontale, da 62,5 a 187,5 in verticale)
 CAMERA = TelecameraLocale.model_validate({
     "id": "camera", "nome": "Bedroom", "stanza": "bedroom", "sorgente": "x.mp4", "analizzatori": ["sonno"],
     "zone": [{"id": "letto-camera", "tipo": "letto", "punti": [[0.5, 0.5], [1, 0.5], [1, 1], [0.5, 1]]}],
@@ -45,16 +45,20 @@ SOTTO_LE_COPERTE = persona(1, None, [120, 130, 180, 170])
 
 
 class RilevatoreFinto:
-    """Dà i letti scritti nel test, uno per chiamata (poi l'ultimo); conta le chiamate."""
+    """Dà i letti scritti nel test, una lista per chiamata (poi l'ultima); conta le chiamate."""
 
-    def __init__(self, letti: list):
-        self.letti = letti
+    def __init__(self, chiamate: list):
+        self.risposte = chiamate
         self.chiamate = 0
 
-    def letto_piu_sicuro(self, immagine):
-        indice = min(self.chiamate, len(self.letti) - 1)
+    def letti(self, immagine):
+        indice = min(self.chiamate, len(self.risposte) - 1)
         self.chiamate = self.chiamate + 1
-        return self.letti[indice]
+        return self.risposte[indice]
+
+
+def letto(box: list, confidenza: float) -> Oggetto:
+    return Oggetto("bed", np.array(box, np.float32), confidenza)
 
 
 def ripeti(persone: list, quante: int) -> list:
@@ -151,8 +155,7 @@ def test_letto_dal_rilevatore_il_piu_sicuro_ogni_10_minuti():
     # senza zona: il letto è il box del rilevatore (in alto a sinistra), zona_id "letto"; una ricerca dopo dieci
     # minuti trova un box meno sicuro che non sostituisce il primo
     nel_letto_rilevato = persona(1, [40, 40], [10, 20, 80, 60])
-    rilevatore = RilevatoreFinto([(np.array([0, 20, 100, 80], np.float32), 0.7),
-                                  (np.array([100, 100, 200, 200], np.float32), 0.5)])
+    rilevatore = RilevatoreFinto([[letto([0, 20, 100, 80], 0.7)], [letto([100, 100, 200, 200], 0.5)]])
     eventi = scena(ripeti([nel_letto_rilevato], 700) + ripeti([FUORI], 200), SENZA_ZONA, rilevatore)
     assert rilevatore.chiamate == 2
     assert len(eventi) == 1
@@ -162,12 +165,28 @@ def test_letto_dal_rilevatore_il_piu_sicuro_ogni_10_minuti():
 
 
 def test_senza_letto_trovato_vale_la_zona_e_senza_zona_niente(capsys):
-    rilevatore = RilevatoreFinto([None])
+    rilevatore = RilevatoreFinto([[]])
     eventi = scena(ripeti([NEL_LETTO], 200), CAMERA, rilevatore)
     assert len(eventi) == 1
     assert eventi[0].valori.zona_id == "letto-camera"
-    assert scena(ripeti([NEL_LETTO], 200), SENZA_ZONA, RilevatoreFinto([None])) == []
+    assert scena(ripeti([NEL_LETTO], 200), SENZA_ZONA, RilevatoreFinto([[]])) == []
     assert "disegna la zona letto" in capsys.readouterr().out
+
+
+def test_letto_rilevato_fuori_dalla_zona_letto_non_conta():
+    # coordinatore, 02/12: con una zona letto disegnata un "letto" rilevato altrove (un divano con la coperta in alto a
+    # sinistra, più sicuro) non conta; vale quello sulla zona e chi è sul divano non dorme
+    sul_divano = persona(1, [40, 40], [10, 20, 80, 60])
+    divano_e_letto = [letto([0, 20, 90, 80], 0.9), letto([100, 110, 200, 200], 0.6)]
+    assert scena(ripeti([sul_divano], 300), CAMERA, RilevatoreFinto([divano_e_letto])) == []
+    eventi = scena(ripeti([NEL_LETTO], 300), CAMERA, RilevatoreFinto([divano_e_letto]))
+    assert len(eventi) == 1
+    assert eventi[0].valori.zona_id == "letto-camera"
+    assert eventi[0].confidenza == 0.6
+    # solo il divano: vale la zona disegnata
+    eventi = scena(ripeti([NEL_LETTO], 300), CAMERA, RilevatoreFinto([[letto([0, 20, 90, 80], 0.9)]]))
+    assert len(eventi) == 1
+    assert eventi[0].confidenza == 0.8
 
 
 def test_in_corso_solo_mentre_entra_o_esce():
@@ -187,7 +206,7 @@ def test_sonno_con_rilevatore_o_zona_e_non_e_un_primo_segno():
     assert len(analizzatori) == 1
     assert isinstance(analizzatori[0], AnalizzatoreSonno)
     assert crea_analizzatori(SENZA_ZONA, personalizzazione, Specialisti()) == []
-    con_rilevatore = crea_analizzatori(SENZA_ZONA, personalizzazione, Specialisti(letti=RilevatoreFinto([None])))
+    con_rilevatore = crea_analizzatori(SENZA_ZONA, personalizzazione, Specialisti(letti=RilevatoreFinto([[]])))
     assert len(con_rilevatore) == 1
     # chi dorme non fa passare a 10 fotogrammi al secondo
     osservazione = Osservazione("camera", "bedroom", INIZIO, np.zeros((200, 200, 3), np.uint8), [NEL_LETTO], [])

@@ -1,13 +1,17 @@
 """Sonno, cioè le ore a letto (regola di Marco, 02/12: "se yolo pose vede la persona dentro la box oggetto di un letto
 la persona sta dormendo"; nella web app "in bed": dalle telecamere non si sa se dorme davvero). Scelte e soglie
 dell'agente di allenamento sulla validazione pubblica (Charades e GMDCSA, allenamento/tara_letto.py, 02/12) e di Marco
-(02/12 sera: box interno, 3 minuti):
+(02/12 sera: box interno, 3 minuti) e del coordinatore (letto rilevato solo sulla zona letto, se c'è):
 - il letto lo trova il rilevatore pre-allenato (COCO, classe "bed", da 0,4 in su) al primo fotogramma e poi ogni
   SECONDI_TRA_RICERCHE_LETTO (il letto non si muove). Si tiene il box più sicuro mai visto: di solito è quando il letto
-  è libero, una persona sdraiata lo copre e la confidenza scende. Senza letto trovato vale la zona "letto" della
-  configurazione (il suo rettangolo); senza nemmeno quella niente sonno e un avviso ("disegna la zona letto");
-- conta un box interno più piccolo, con lo stesso centro (FATTORE_BOX_INTERNO): chi sta seduto sul bordo o davanti al
-  letto si sovrappone al box intero (sul test pubblico preso per "a letto" nel 63% delle finestre);
+  è libero, una persona sdraiata lo copre e la confidenza scende. Se la telecamera ha una zona letto disegnata vale solo
+  un letto rilevato che la tocca: i falsi "letto" sui dati pubblici sono divani con una coperta e una tavola con la
+  tovaglia. Senza letto trovato vale la zona letto (il suo rettangolo); senza nemmeno quella niente sonno e un avviso
+  ("disegna la zona letto");
+- conta un box interno, lati ×0,75 con lo stesso centro (Marco), poi allargato verso l'alto di metà dell'altezza del
+  letto (agente di allenamento: senza va peggio; chi è sdraiato sta sopra il materasso e con la telecamera di lato le
+  sue anche finiscono sopra il bordo alto). Con il box intero chi sta seduto sul bordo o davanti al letto era preso per
+  "a letto" (sul test pubblico i falsi "a letto" di chi è in piedi davanti al letto scendono da 8 a 0);
 - una persona è dentro se il punto medio delle anche cade nel box interno (se le anche non si vedono, sotto le
   coperte, il centro del suo box). "A letto" in un momento se negli ultimi 2 s qualcuno era dentro in almeno metà dei
   fotogrammi in cui si vedeva qualcuno;
@@ -29,16 +33,15 @@ import numpy as np
 from contratti.configurazione import TelecameraLocale
 from contratti.eventi import EventoSonno, Fonte, ValoriSonno
 
-from casa.percezione import Osservazione, Persona, foto_prova
+from casa.percezione import Oggetto, Osservazione, Persona, foto_prova
 from casa.scheletro import ANCA_DX, ANCA_SX, media_dei_punti
 from casa.zone import zone_del_tipo
 
 CONFIDENZA_LETTO = 0.4
 LATO_RILEVATORE_LETTI = 640
 SECONDI_TRA_RICERCHE_LETTO = 600.0
-# lati del box interno rispetto al box del letto: 0,75 (25% più piccolo) finché l'agente di allenamento non manda il
-# valore misurato (0,75 o 0,65)
-FATTORE_BOX_INTERNO = 0.75
+FATTORE_BOX_INTERNO = 0.75        # lati del box interno rispetto al box del letto (25% più piccolo)
+ALLARGAMENTO_IN_ALTO = 0.5        # poi in alto di metà dell'altezza del letto
 SECONDI_FINESTRA = 2.0            # "a letto" a maggioranza sugli ultimi 2 s
 SECONDI_PER_ENTRARE = 180.0       # Marco, 02/12: "a letto" solo dopo 3 minuti di fila dentro
 SECONDI_PER_USCIRE = 180.0        # e fuori dopo 3 minuti di fila fuori
@@ -61,16 +64,16 @@ class RilevatoreLetti:
         # il modello non è stato: le copie per tornare indietro di un secondo (principale.py) lo condividono
         return self
 
-    def letto_piu_sicuro(self, immagine: np.ndarray) -> tuple[np.ndarray, float] | None:
-        """(box, confidenza) del letto più sicuro da CONFIDENZA_LETTO in su; None se non ce n'è."""
+    def letti(self, immagine: np.ndarray) -> list[Oggetto]:
+        """I letti da CONFIDENZA_LETTO in su."""
         risultato = self.modello.predict(immagine, conf=CONFIDENZA_LETTO, classes=[self.classe_letto],
                                          imgsz=LATO_RILEVATORE_LETTI, device="cpu", verbose=False)[0]
-        if len(risultato.boxes) == 0:
-            return None
+        box = risultato.boxes.xyxy.cpu().numpy()
         confidenze = risultato.boxes.conf.cpu().numpy()
-        migliore = int(np.argmax(confidenze))
-        box = risultato.boxes.xyxy.cpu().numpy()[migliore].astype(np.float32)
-        return box, float(confidenze[migliore])
+        letti = []
+        for indice in range(len(box)):
+            letti.append(Oggetto("bed", box[indice].astype(np.float32), float(confidenze[indice])))
+        return letti
 
 
 @dataclass
@@ -103,13 +106,22 @@ def box_della_zona(punti: list, larghezza: int, altezza: int) -> np.ndarray:
 
 
 def box_interno(box: np.ndarray) -> np.ndarray:
-    """Il box più piccolo di FATTORE_BOX_INTERNO, con lo stesso centro."""
+    """Il box più piccolo di FATTORE_BOX_INTERNO con lo stesso centro, allargato in alto di ALLARGAMENTO_IN_ALTO
+    altezze del letto. Con il fattore 0,75: x1 + 0,125 w, y1 - 0,375 h, x2 - 0,125 w, y2 - 0,125 h."""
     centro_x = float(box[0] + box[2]) / 2
     centro_y = float(box[1] + box[3]) / 2
+    altezza = float(box[3] - box[1])
     mezza_larghezza = float(box[2] - box[0]) / 2 * FATTORE_BOX_INTERNO
-    mezza_altezza = float(box[3] - box[1]) / 2 * FATTORE_BOX_INTERNO
-    return np.array([centro_x - mezza_larghezza, centro_y - mezza_altezza, centro_x + mezza_larghezza,
-                     centro_y + mezza_altezza], np.float32)
+    mezza_altezza = altezza / 2 * FATTORE_BOX_INTERNO
+    alto = centro_y - mezza_altezza - ALLARGAMENTO_IN_ALTO * altezza
+    return np.array([centro_x - mezza_larghezza, alto, centro_x + mezza_larghezza, centro_y + mezza_altezza],
+                    np.float32)
+
+
+def si_toccano(box_a: np.ndarray, box_b: np.ndarray) -> bool:
+    in_orizzontale = box_a[0] < box_b[2] and box_b[0] < box_a[2]
+    in_verticale = box_a[1] < box_b[3] and box_b[1] < box_a[3]
+    return bool(in_orizzontale and in_verticale)
 
 
 def punto_della_persona(persona: Persona) -> np.ndarray:
@@ -153,10 +165,12 @@ class AnalizzatoreSonno:
             ora = osservazione.ora
             if self.ultima_ricerca is None or (ora - self.ultima_ricerca).total_seconds() >= SECONDI_TRA_RICERCHE_LETTO:
                 self.ultima_ricerca = ora
-                trovato = self.rilevatore.letto_piu_sicuro(immagine)
-                if trovato is not None and trovato[1] > self.confidenza_letto:
-                    self.box_rilevato = trovato[0]
-                    self.confidenza_letto = trovato[1]
+                for letto in self.rilevatore.letti(immagine):
+                    if self.box_zona is not None and not si_toccano(letto.box, self.box_zona):
+                        continue  # un divano o una tavola in un'altra parte della stanza
+                    if letto.confidenza > self.confidenza_letto:
+                        self.box_rilevato = letto.box
+                        self.confidenza_letto = letto.confidenza
         if self.box_del_letto() is None and not self.avviso_dato:
             self.avviso_dato = True
             print("telecamera " + self.telecamera_id + ": letto non trovato, disegna la zona letto")
