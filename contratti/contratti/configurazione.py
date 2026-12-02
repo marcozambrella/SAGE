@@ -63,7 +63,7 @@ class TelecameraPrevista(BaseModel):
 class RegoleAllarmi(BaseModel):
     orari_uscita_vietati: list[FasciaOraria] = []
     orari_notte: FasciaOraria = FasciaOraria(dalle="22:00", alle="07:00")
-    # Spento dalla web app o da Telegram (D16).
+    # Spento dalla web app (D16).
     allarme_uscita_attivo: bool = True
     # Pausa dell'allarme uscita per N ore: fino a quando.
     pausa_fino_a: AwareDatetime | None = None
@@ -74,7 +74,7 @@ class RegoleAllarmi(BaseModel):
     ore_inattivita: float = 3
     # Visite al bagno: spente finché la famiglia non le accende dall'app (Marco, 25/11).
     visite_bagno_attive: bool = False
-    # Al massimo un promemoria Telegram al giorno, tra le 16:00 e le 17:00, se ha bevuto poco (Marco, 25/11).
+    # Al massimo un avviso al giorno nella web app, tra le 16:00 e le 17:00, se ha bevuto poco (Marco, 25/11).
     promemoria_acqua_attivo: bool = True
 
 
