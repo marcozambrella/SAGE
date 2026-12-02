@@ -42,9 +42,13 @@ def serve_allarme(evento: EventoBase, personalizzazione: Personalizzazione | Non
         return False
     if evento.tipo not in TIPI_URGENTI:
         return False
-    # caduta e inattività (Marco, 25/11): sempre, subito
-    if evento.tipo == "caduta" or evento.tipo == "inattivita":
+    # caduta: sempre, subito
+    if evento.tipo == "caduta":
         return True
+    # inattività (Marco, 25/11 e 2/12): solo se quando arriva la persona non si è ancora rivista; se la fine arriva
+    # insieme al primo grezzo l'evento resta nel registro e nei report, senza Telegram
+    if evento.tipo == "inattivita":
+        return evento.fine is None
     # uscita: senza personalizzazione non si sanno gli orari vietati
     if personalizzazione is None:
         return False
@@ -79,12 +83,8 @@ def messaggio_allarme(evento: EventoBase, personalizzazione: Personalizzazione |
     if evento.tipo == "inattivita":
         # inizio = l'ultima volta che si è vista una persona (contratti/eventi.py)
         telecamera = nome_della_telecamera(personalizzazione, evento.valori.ultima_telecamera_id)
-        ultima_volta = " Last seen by the " + telecamera + " camera."
-        # se il grezzo con la fine arriva insieme al primo (rete tornata dopo ore) la persona è già ricomparsa
-        if evento.fine is not None:
-            ricomparsa = ora_locale(evento.fine, fuso_orario).strftime("%H:%M")
-            return "Inactivity alert: " + nome + " was not seen from " + ora + " to " + ricomparsa + "." + ultima_volta
-        return "Inactivity alert: " + nome + " has not been seen since " + ora + "." + ultima_volta
+        return ("Inactivity alert: " + nome + " has not been seen since " + ora + ". Last seen by the " + telecamera
+                + " camera.")
     return "Exit alert: " + nome + " left the house at " + ora + ", during restricted hours."
 
 

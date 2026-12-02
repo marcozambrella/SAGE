@@ -130,7 +130,8 @@ PERSONALIZZAZIONE_DEMO = Personalizzazione(
         TelecameraPrevista(id="camera", nome="Bedroom", stanza="bedroom"),
         TelecameraPrevista(id="ingresso", nome="Front door", stanza="hall"),
     ],
-    regole=RegoleAllarmi(orari_uscita_vietati=[FasciaOraria(dalle="21:00", alle="07:00")]),
+    # visite al bagno accese solo nella casa demo (Marco, 2/12): nelle altre case restano spente di base
+    regole=RegoleAllarmi(orari_uscita_vietati=[FasciaOraria(dalle="21:00", alle="07:00")], visite_bagno_attive=True),
 )
 
 # se la personalizzazione non ha contenitori si beve da un bicchiere

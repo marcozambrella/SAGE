@@ -243,14 +243,13 @@ def test_cambiamenti_solo_nella_settimana_difficile():
     # tre giorni con poca acqua e più agitazione la sera
     assert "acqua" in cosa
     assert "agitazione" in cosa
-    # le settimane normali non hanno cambiamenti, anche con le visite al bagno accese
-    regole = PERSONALIZZAZIONE_DEMO.regole.model_copy(update={"visite_bagno_attive": True})
-    con_bagno = PERSONALIZZAZIONE_DEMO.model_copy(update={"regole": regole})
+    # le settimane normali non hanno cambiamenti, anche con le visite al bagno accese (lo sono nella casa demo)
+    assert PERSONALIZZAZIONE_DEMO.regole.visite_bagno_attive is True
     # dal 15° giorno ci sono due settimane prima; fino al 18° la settimana non tocca i giorni difficili
     for inizio in range(14, 18):
         dal = DAL + datetime.timedelta(days=inizio)
-        settimana = calcola_report_periodo("settimanale", dal, dal + datetime.timedelta(days=6), eventi, con_bagno,
-                                           DOPO)
+        settimana = calcola_report_periodo("settimanale", dal, dal + datetime.timedelta(days=6), eventi,
+                                           PERSONALIZZAZIONE_DEMO, DOPO)
         assert settimana.cambiamenti == []
 
 

@@ -654,12 +654,16 @@ def test_messaggi_degli_allarmi_con_ora_locale():
 INATTIVITA = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"})
 
 
-def test_inattivita_sempre_allarme_tranne_simulata():
+def test_inattivita_allarme_solo_se_non_si_e_ancora_rivista():
     assert serve_allarme(INATTIVITA, personalizzazione_uscite())
     assert serve_allarme(INATTIVITA, None)
     simulata = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"},
                            simulato=True)
     assert not serve_allarme(simulata, personalizzazione_uscite())
+    # già ricomparsa quando arriva (Marco, 2/12): resta nel registro e nei report, niente Telegram
+    gia_ricomparsa = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"},
+                                 fine="2026-12-01T16:40:00+01:00")
+    assert not serve_allarme(gia_ricomparsa, personalizzazione_uscite())
 
 
 def test_messaggio_di_inattivita_con_l_ultima_volta_vista():
@@ -670,10 +674,6 @@ def test_messaggio_di_inattivita_con_l_ultima_volta_vista():
     # senza il nome della telecamera resta l'id
     testo = messaggio_allarme(INATTIVITA, None)
     assert testo == "Inactivity alert: your relative has not been seen since 13:05. Last seen by the cucina camera."
-    gia_ricomparsa = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"},
-                                 fine="2026-12-01T16:40:00+01:00")
-    testo = messaggio_allarme(gia_ricomparsa, personalizzazione)
-    assert testo == "Inactivity alert: Anna was not seen from 13:05 to 16:40. Last seen by the Kitchen camera."
 
 
 # --- valori che scrive il backend ---

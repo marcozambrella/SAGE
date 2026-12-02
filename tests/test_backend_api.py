@@ -315,6 +315,21 @@ def test_inattivita_un_solo_allarme_anche_quando_arriva_la_fine(client, caplog):
     assert report["allarmi_inattivita"] == 1
 
 
+def test_inattivita_gia_finita_quando_arriva_nessun_allarme(client, caplog):
+    configura(client)
+    # i due grezzi arrivano insieme (rete tornata dopo ore): la persona si è già rivista
+    allarme = evento("i-1", "inattivita", "2025-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"})
+    ricomparsa = dict(allarme)
+    ricomparsa["id"] = "i-2"
+    ricomparsa["fine"] = "2025-12-01T16:40:00+01:00"
+    client.post("/programma-casa/eventi", json=[allarme, ricomparsa], headers=CON_TOKEN)
+    assert allarmi_nel_log(caplog) == []
+    # resta nel registro (History) e nei report
+    assert len(client.get("/demo/eventi", params={"tipo": "inattivita"}).json()) == 1
+    report = client.get("/demo/report/giornaliero", params={"data": "2025-12-01"}).json()
+    assert report["allarmi_inattivita"] == 1
+
+
 def test_doppioni_nella_stessa_chiamata_e_rinvii(client, caplog):
     configura(client)
     prima = da_telecamera(evento("a", "caduta", "2025-12-01T10:00:00+01:00", {}), "cucina", 0.8)
