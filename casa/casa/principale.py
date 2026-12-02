@@ -25,22 +25,27 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
-from contratti.configurazione import ConfigurazioneCasa, Personalizzazione, TelecameraLocale
+from contratti.configurazione import ConfigurazioneCasa, FasciaOraria, Personalizzazione, TelecameraLocale
 from contratti.eventi import TIPI_URGENTI
 
+from casa.agitazione import AnalizzatoreAgitazione
 from casa.alzata_notturna import AnalizzatoreAlzataNotturna, AnalizzatorePresenzaNotturna
+from casa.bagno import AnalizzatoreBagno
 from casa.bevuta import AnalizzatoreBevuta
-from casa.caduta import AnalizzatoreCaduta
+from casa.caduta import AnalizzatoreCaduta, in_piedi
 from casa.classificatore_cadute import ClassificatoreCadute
-from casa.configurazione import leggi_configurazione
+from casa.configurazione import dentro_fascia, leggi_configurazione
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
+from casa.inattivita import AnalizzatoreInattivita
 from casa.invio import SECONDI_TRA_LOTTI, Backend, invia_in_sospeso
 from casa.pasto import AnalizzatorePasto, ModelloPiatto
-from casa.percezione import POSA_PREDEFINITA, RILEVATORE_PREDEFINITO, Percezione
+from casa.percezione import POSA_PREDEFINITA, RILEVATORE_PREDEFINITO, Osservazione, Percezione
 from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
 from casa.segni import RilevatoreSegni
+from casa.sonno import AnalizzatoreSonno, RilevatoreLetti
 from casa.sorgenti import Fotogramma, apri_sorgente
+from casa.standby import ControlloPixel
 from casa.uscita import AnalizzatoreUscita, ModelloPorta
 from casa.zone import zone_del_tipo
 
@@ -56,6 +61,21 @@ PASSI_INDIETRO = 5
 FOTOGRAMMI_IN_MEMORIA = 11         # l'ultimo secondo letto a 10 al secondo, più quello di adesso
 SECONDI_DOPO_IL_SEGNO = 5.0        # si resta a 10 al secondo fino a tanto dopo l'ultimo segno
 
+# Risparmio di calcolo (Marco, 02/12: "crei uno stato di standby dove controlli solo se i pixel sono cambiati (a ritmo
+# pieno); se cambiano torni normale, e solo di notte applichi 1 secondo ogni 3"; spento con --senza-risparmio):
+# - standby: la scena è ferma da qualche secondo (standby.py) e nessun analizzatore aspetta che passi del tempo
+#   (in_corso: mai con una persona a terra dopo una caduta). Niente modelli, solo il controllo dei pixel; gli
+#   analizzatori restano com'erano, quindi chi non si vede in standby non è sparito. Appena i pixel cambiano si
+#   rianalizza da un secondo prima;
+# - di notte (orari_notte), a scena non ferma, un fotogramma ogni 3 s. Se tra due analizzati qualcuno compare o
+#   sparisce, il momento si cerca per bisezione nei fotogrammi in memoria e si rianalizza a ritmo pieno da un secondo
+#   prima; con qualcuno a terra fuori dal letto si rianalizza a ritmo pieno tutto l'intervallo (il classificatore
+#   delle cadute vuole la sequenza intera), con un primo segno si torna indietro come di giorno. Poi si resta a ritmo
+#   pieno finché c'è un cambiamento o una caduta in corso.
+SECONDI_TRA_ANALIZZATI_DI_NOTTE = 3.0 - 0.5 / FPS_LETTURA
+FOTOGRAMMI_IN_MEMORIA_DI_NOTTE = 41   # i 3 s tra due analizzati più il secondo prima, a 10 al secondo
+SECONDI_A_RITMO_PIENO = 5.0           # di notte, dopo un cambiamento, a ritmo pieno per tanto
+
 # Modelli specialisti allenati (25/11), grandezza n come consiglia l'agente di allenamento: stessa precisione della s
 # a metà del tempo. Pesi copiati da runs/ del worktree allenamento (mai nel repo).
 PESI_PORTA = "pesi/porta_yolo26n.pt"
@@ -66,19 +86,23 @@ PESI_FARMACI = "pesi/farmaci_yolo26n.pt"
 @dataclass
 class PesiCadute:
     """Classificatore delle cadute per una posa (un passo solo, scheletri a 5 al secondo), la sua soglia e quante
-    finestre di fila la devono superare."""
+    finestre di fila la devono superare; soglia e finestre di "molto sicuro" (allarme anche senza la geometria)."""
 
     percorso: str
     soglia: float
     finestre_di_fila: int
+    soglia_sicura: float
+    finestre_sicure: int
 
 
-# si usa quello allenato sugli scheletri della posa in uso (la posa la sceglie Marco): finestre di 2 s a 5 al secondo,
+# si usa quello allenato sugli scheletri della posa in uso (di base la s, scelta di Marco): finestre di 2 s a 5 fps,
 # soglia 0,94 per n e per s, 3 finestre di fila (1,5 s): scelte dall'agente di allenamento facendo girare
-# AnalizzatoreCaduta sugli scheletri pubblici (25/11), insieme al busto a 70° in caduta.py
+# AnalizzatoreCaduta sugli scheletri pubblici (25/11), insieme al busto a 70° in caduta.py. Molto sicuro (Marco, 25/11
+# sera: sì all'allarme senza la geometria): 0,995 per 6 finestre (3 s) con la s, per 2 con la n, scelte allo stesso
+# modo; sul test pubblico la s prende 23 cadute su 39 invece di 21, la n 22 invece di 15, stessi falsi allarmi
 PESI_CADUTE = {
-    "pesi/yolo26n-pose.pt": PesiCadute("pesi/cadute_n_5fps_2s.pt", 0.94, 3),
-    "pesi/yolo26s-pose.pt": PesiCadute("pesi/cadute_s_5fps_2s.pt", 0.94, 3),
+    "pesi/yolo26n-pose.pt": PesiCadute("pesi/cadute_n_5fps_2s.pt", 0.94, 3, 0.995, 2),
+    "pesi/yolo26s-pose.pt": PesiCadute("pesi/cadute_s_5fps_2s.pt", 0.94, 3, 0.995, 6),
 }
 
 
@@ -91,10 +115,12 @@ class Specialisti:
     piatto: ModelloPiatto | None = None
     cadute: ClassificatoreCadute | None = None
     farmaci: ModelloFarmaci | None = None
+    letti: RilevatoreLetti | None = None
 
 
-def carica_specialisti(configurazione: ConfigurazioneCasa) -> Specialisti:
-    """Carica una volta sola i modelli che servono alle telecamere della configurazione."""
+def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str) -> Specialisti:
+    """Carica una volta sola i modelli che servono alle telecamere della configurazione; il classificatore delle
+    cadute è quello allenato sugli scheletri della posa usata."""
     nomi = []
     for telecamera_locale in configurazione.telecamere:
         for nome in telecamera_locale.analizzatori:
@@ -117,11 +143,20 @@ def carica_specialisti(configurazione: ConfigurazioneCasa) -> Specialisti:
             specialisti.piatto = ModelloPiatto(PESI_CIBO)
         else:
             print("pesi del cibo mancanti (" + PESI_CIBO + "): quanto ha mangiato non si misura")
+    if "sonno" in nomi:
+        # il letto lo trova il rilevatore pre-allenato (COCO, "bed"), lo stesso degli oggetti
+        if Path(RILEVATORE_PREDEFINITO).exists():
+            specialisti.letti = RilevatoreLetti(RILEVATORE_PREDEFINITO)
+        else:
+            print("pesi del rilevatore mancanti (" + RILEVATORE_PREDEFINITO + "): il letto è la zona letto")
     if "caduta" in nomi:
-        pesi = PESI_CADUTE[POSA_PREDEFINITA]
-        if Path(pesi.percorso).exists():
-            classificatore = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila)
-            if classificatore.posa == Path(POSA_PREDEFINITA).stem:
+        pesi = PESI_CADUTE.get(posa)
+        if pesi is None:
+            print("nessun classificatore delle cadute per la posa " + posa + ": solo la regola geometrica")
+        elif Path(pesi.percorso).exists():
+            classificatore = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila, pesi.soglia_sicura,
+                                                  pesi.finestre_sicure)
+            if classificatore.posa == Path(posa).stem:
                 specialisti.cadute = classificatore
             else:
                 print("classificatore delle cadute allenato su un'altra posa: solo la regola geometrica")
@@ -171,6 +206,24 @@ class Telecamera:
     letti_finora: int = 0
     secondi_ultimo_analizzato: float | None = None
     veloce_fino_a: datetime.datetime | None = None  # 10 al secondo fino a quest'ora
+    # una sola per tutta la casa, la stessa in tutte le telecamere (vede le persone di tutte)
+    inattivita: AnalizzatoreInattivita | None = None
+    notte: FasciaOraria | None = None      # orari_notte della casa
+    risparmio: bool = False                # standby e notte lenta
+    pixel: ControlloPixel = field(default_factory=ControlloPixel)
+    in_standby: bool = False
+    numero_ultimo_analizzato: int | None = None
+    viste_ultimo_analizzato: int | None = None       # persone della posa, anche senza traccia
+    tracciate_ultimo_analizzato: int | None = None
+    pieno_fino_a: datetime.datetime | None = None    # di notte a ritmo pieno fino a quest'ora
+    a_terra_ultimo_analizzato: bool = False          # di notte: qualcuno a terra fuori dal letto
+    in_piedi_ultimo_analizzato: int = 0              # di notte: quante persone in piedi
+
+
+@dataclass
+class Analizzato:
+    osservazione: Osservazione
+    segno: bool           # c'è il segno di un evento
 
 
 def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personalizzazione,
@@ -195,12 +248,33 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
                 analizzatori.append(AnalizzatoreAlzataNotturna(telecamera, notte))
             else:
                 analizzatori.append(AnalizzatorePresenzaNotturna(telecamera, notte))
+        elif nome == "inattivita":
+            continue  # una per tutta la casa: la crea prepara_telecamere
+        elif nome == "bagno":
+            if len(zone_del_tipo(telecamera, "bagno")) > 0:
+                analizzatori.append(AnalizzatoreBagno(telecamera))
+            else:
+                print("telecamera " + telecamera.id + ": le visite al bagno hanno bisogno di una zona bagno")
+        elif nome == "agitazione":
+            analizzatori.append(AnalizzatoreAgitazione(telecamera))
+        elif nome == "sonno":
+            # il letto lo trova il rilevatore; senza rilevatore serve la zona letto
+            if specialisti.letti is not None or len(zone_del_tipo(telecamera, "letto")) > 0:
+                analizzatori.append(AnalizzatoreSonno(telecamera, specialisti.letti))
+            else:
+                print("telecamera " + telecamera.id + ": il sonno ha bisogno del rilevatore o di una zona letto")
         else:
             print("telecamera " + telecamera.id + ": analizzatore " + nome + " non ancora disponibile")
     return analizzatori
 
 
-def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialisti: Specialisti) -> list:
+def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialisti: Specialisti,
+                       risparmio: bool) -> list:
+    # inattività: basta che una telecamera la chieda; conta chi è visto da qualunque telecamera
+    inattivita = None
+    for telecamera_locale in configurazione.telecamere:
+        if "inattivita" in telecamera_locale.analizzatori and inattivita is None:
+            inattivita = AnalizzatoreInattivita(configurazione.personalizzazione.regole)
     telecamere = []
     for telecamera_locale in configurazione.telecamere:
         analizzatori = crea_analizzatori(telecamera_locale, configurazione.personalizzazione, specialisti)
@@ -212,12 +286,17 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         segni = RilevatoreSegni(telecamera_locale, configurazione.personalizzazione.regole.portone_zona_id)
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
                                 segni)
+        telecamera.inattivita = inattivita
+        telecamera.notte = configurazione.personalizzazione.regole.orari_notte
+        telecamera.risparmio = risparmio
         telecamere.append(telecamera)
+    if inattivita is not None:
+        inattivita.telecamere = telecamere  # per sapere se qualcuno dorme
     return telecamere
 
 
 def registra(eventi: list, registro: RegistroLocale, backend: Backend | None) -> None:
-    """Salva gli eventi grezzi degli analizzatori; se c'è un urgente lo manda subito (allarme Telegram, D10).
+    """Salva gli eventi grezzi degli analizzatori; se c'è un urgente lo manda subito (allarme nella web app, D10).
     Niente fusione qui: i doppioni tra telecamere li coordina il backend (API.md, Marco 24/11)."""
     c_e_un_urgente = False
     for evento in eventi:
@@ -247,45 +326,311 @@ def copia_dello_stato(telecamera: Telecamera) -> StatoTelecamera:
     return copy.deepcopy(stato)
 
 
+def rimetti_lo_stato(telecamera: Telecamera, stato: StatoTelecamera) -> None:
+    telecamera.tracker = stato.tracker
+    telecamera.analizzatori = stato.analizzatori
+    telecamera.segni = stato.segni
+
+
+def ora_del_letto(letto: Letto, ora_inizio: datetime.datetime) -> datetime.datetime:
+    return ora_inizio + datetime.timedelta(seconds=letto.fotogramma.secondi)
+
+
+def persone_viste(osservazione: Osservazione) -> list:
+    """Le persone della posa anche senza traccia confermata; se la percezione non le dà, quelle tracciate."""
+    if osservazione.persone_rilevate is None:
+        return osservazione.persone
+    return osservazione.persone_rilevate
+
+
+def di_notte(telecamera: Telecamera, ora: datetime.datetime) -> bool:
+    return telecamera.risparmio and telecamera.notte is not None and dentro_fascia(ora, telecamera.notte)
+
+
+def veloce(telecamera: Telecamera, ora: datetime.datetime) -> bool:
+    return telecamera.veloce_fino_a is not None and ora <= telecamera.veloce_fino_a
+
+
+def notte_lenta(telecamera: Telecamera, ora: datetime.datetime) -> bool:
+    """Di notte un fotogramma ogni 3 s, se non c'è un segno o un cambiamento recente."""
+    if not di_notte(telecamera, ora) or veloce(telecamera, ora):
+        return False
+    return telecamera.pieno_fino_a is None or ora > telecamera.pieno_fino_a
+
+
+def e_il_turno(telecamera: Telecamera, letto: Letto, ora: datetime.datetime) -> bool:
+    """Si analizza questo fotogramma? Tutti dopo un segno, 5 al secondo, uno ogni 3 s di notte."""
+    if telecamera.secondi_ultimo_analizzato is None or veloce(telecamera, ora):
+        return True
+    intervallo = SECONDI_TRA_ANALIZZATI
+    if notte_lenta(telecamera, ora):
+        intervallo = SECONDI_TRA_ANALIZZATI_DI_NOTTE
+    return letto.fotogramma.secondi - telecamera.secondi_ultimo_analizzato >= intervallo
+
+
+def controlla_le_telecamere_in_standby(inattivita: AnalizzatoreInattivita, ora: datetime.datetime, percezione,
+                                       registro: RegistroLocale, backend: Backend | None) -> None:
+    """Prima dell'allarme di inattività una posa di controllo sull'ultimo fotogramma delle telecamere in standby (chi
+    dorme fermo sul divano non cambia i pixel, coordinatore 02/12): se una vede qualcuno, conta come vista."""
+    for telecamera in inattivita.telecamere:
+        if not telecamera.in_standby:
+            continue
+        immagine = telecamera.letti[-1].fotogramma.immagine
+        persone = percezione.persone_senza_tracker(immagine)
+        if len(persone) > 0:
+            osservazione = Osservazione(telecamera.id, telecamera.stanza, ora, immagine, persone, [])
+            registra(inattivita.elabora(osservazione), registro, backend)
+            return
+
+
 def analizza(telecamera: Telecamera, letto: Letto, percezione, ora_inizio: datetime.datetime,
-             registro: RegistroLocale, backend: Backend | None) -> bool:
-    """Percezione e analizzatori su un fotogramma letto. True se c'è il segno di un evento."""
+             registro: RegistroLocale, backend: Backend | None) -> Analizzato:
+    """Percezione e analizzatori su un fotogramma letto."""
     stato_prima = copia_dello_stato(telecamera)
     fotogramma = letto.fotogramma
-    ora = ora_inizio + datetime.timedelta(seconds=fotogramma.secondi)
+    ora = ora_del_letto(letto, ora_inizio)
     osservazione = percezione.osserva(fotogramma.immagine, telecamera.tracker, telecamera.usa_oggetti,
                                       telecamera.id, telecamera.stanza, ora)
     eventi = []
     for analizzatore in telecamera.analizzatori:
         for evento in analizzatore.elabora(osservazione):
             eventi.append(evento)
+    # l'inattività non torna indietro con la telecamera (non è nello stato copiato): i suoi eventi partono subito,
+    # altrimenti un ripasso li butterebbe senza rifarli
+    if telecamera.inattivita is not None:
+        if len(osservazione.persone) == 0 and telecamera.inattivita.scade(ora):
+            controlla_le_telecamere_in_standby(telecamera.inattivita, ora, percezione, registro, backend)
+        registra(telecamera.inattivita.elabora(osservazione), registro, backend)
     segno = telecamera.segni.c_e_un_segno(osservazione)
     if segno:
         telecamera.veloce_fino_a = ora + datetime.timedelta(seconds=SECONDI_DOPO_IL_SEGNO)
     telecamera.secondi_ultimo_analizzato = fotogramma.secondi
+    telecamera.numero_ultimo_analizzato = letto.numero
+    telecamera.viste_ultimo_analizzato = len(persone_viste(osservazione))
+    telecamera.tracciate_ultimo_analizzato = len(osservazione.persone)
     telecamera.passi.append(Passo(letto.numero, stato_prima, eventi))
-    if len(telecamera.passi) > PASSI_INDIETRO + 1:
+    # un passo esce (e i suoi eventi partono) quando non ci si può più tornare: è più vecchio di PASSI_INDIETRO
+    # analizzati o il suo fotogramma non è più in memoria (di notte i passi sono a 3 s l'uno dall'altro)
+    while len(telecamera.passi) > PASSI_INDIETRO + 1 or telecamera.passi[0].numero < telecamera.letti[0].numero:
         uscito = telecamera.passi.popleft()
         registra(uscito.eventi, registro, backend)
-    return segno
+    return Analizzato(osservazione, segno)
+
+
+def ripassa(telecamera: Telecamera, da_numero: int, percezione, ora_inizio: datetime.datetime,
+            registro: RegistroLocale, backend: Backend | None) -> None:
+    """Rianalizza in ordine di tempo i fotogrammi in memoria da da_numero in poi, ognuno se è il suo turno (tutti
+    dopo un segno). Senza altri ritorni indietro: tracker e analizzatori vedono i fotogrammi sempre in avanti."""
+    da_ripassare = []
+    for letto in telecamera.letti:
+        if letto.numero >= da_numero:
+            da_ripassare.append(letto)
+    telecamera.secondi_ultimo_analizzato = None
+    for letto in da_ripassare:
+        if e_il_turno(telecamera, letto, ora_del_letto(letto, ora_inizio)):
+            analizza(telecamera, letto, percezione, ora_inizio, registro, backend)
 
 
 def torna_indietro(telecamera: Telecamera, percezione, ora_inizio: datetime.datetime, registro: RegistroLocale,
                    backend: Backend | None) -> None:
-    """Primo segno di un evento: si riparte dallo stato di PASSI_INDIETRO fotogrammi analizzati fa (1 s) e si
-    rianalizzano, in ordine di tempo, tutti i fotogrammi letti da lì. Tracker e analizzatori vedono così i fotogrammi
-    sempre in avanti. Gli eventi di quei passi si buttano: li rifà il ripasso."""
+    """Primo segno di un evento: si riparte dallo stato del passo più vecchio (1 s fa, di notte l'analizzato prima)
+    e si rianalizzano, in ordine di tempo, tutti i fotogrammi letti da lì. Gli eventi di quei passi si buttano: li
+    rifà il ripasso."""
     primo = telecamera.passi[0]
-    telecamera.tracker = primo.stato.tracker
-    telecamera.analizzatori = primo.stato.analizzatori
-    telecamera.segni = primo.stato.segni
+    rimetti_lo_stato(telecamera, primo.stato)
     telecamera.passi.clear()
-    da_ripassare = []
+    ripassa(telecamera, primo.numero, percezione, ora_inizio, registro, backend)
+
+
+def rifai_l_ultimo(telecamera: Telecamera, da_numero: int, percezione, ora_inizio: datetime.datetime,
+                   registro: RegistroLocale, backend: Backend | None) -> None:
+    """Di notte: si butta l'ultimo analizzato (il fotogramma di adesso), si riparte dallo stato che c'era dopo
+    l'analizzato prima e si rianalizza a ritmo pieno da da_numero."""
+    ultimo = telecamera.passi.pop()
+    rimetti_lo_stato(telecamera, ultimo.stato)
+    ripassa(telecamera, da_numero, percezione, ora_inizio, registro, backend)
+
+
+def qualcuno_a_terra(telecamera: Telecamera, osservazione: Osservazione) -> bool:
+    altezza = osservazione.immagine.shape[0]
+    larghezza = osservazione.immagine.shape[1]
+    persone = persone_viste(osservazione) + osservazione.persone
+    for analizzatore in telecamera.analizzatori:
+        if isinstance(analizzatore, AnalizzatoreCaduta):
+            if analizzatore.a_terra_fuori_dal_letto(persone, larghezza, altezza):
+                return True
+    return False
+
+
+def quanti_in_piedi(telecamera: Telecamera, osservazione: Osservazione) -> int:
+    """Le persone in piedi, solo dove gira la regola delle cadute."""
+    if not ha_la_regola_delle_cadute(telecamera):
+        return 0
+    quanti = 0
+    for persona in persone_viste(osservazione):
+        if in_piedi(persona):
+            quanti = quanti + 1
+    return quanti
+
+
+def ha_la_regola_delle_cadute(telecamera: Telecamera) -> bool:
+    for analizzatore in telecamera.analizzatori:
+        if isinstance(analizzatore, AnalizzatoreCaduta):
+            return True
+    return False
+
+
+def caduta_in_corso(telecamera: Telecamera) -> bool:
+    for analizzatore in telecamera.analizzatori:
+        if isinstance(analizzatore, AnalizzatoreCaduta) and analizzatore.in_corso():
+            return True
+    return False
+
+
+def momento_del_cambiamento(telecamera: Telecamera, numero_prima: int, numero_adesso: int, viste_prima: int,
+                            percezione) -> int:
+    """Il primo fotogramma tra i due analizzati in cui la posa non vede più viste_prima persone, cercato per
+    bisezione tra quelli a 5 al secondo (3-4 pose invece di 15). Il numero del fotogramma."""
+    candidati = []
+    ultimo_secondo = secondi_del_letto(telecamera, numero_prima)
     for letto in telecamera.letti:
-        if letto.numero >= primo.numero:
-            da_ripassare.append(letto)
-    for letto in da_ripassare:
-        analizza(telecamera, letto, percezione, ora_inizio, registro, backend)
+        if letto.numero <= numero_prima or letto.numero >= numero_adesso:
+            continue
+        secondi = letto.fotogramma.secondi
+        if secondi - ultimo_secondo >= SECONDI_TRA_ANALIZZATI:
+            candidati.append(letto)
+            ultimo_secondo = secondi
+    # basso: l'ultimo candidato con le persone di prima (-1: l'analizzato prima); alto: il primo cambiato
+    basso = -1
+    alto = len(candidati)
+    while alto - basso > 1:
+        mezzo = (basso + alto) // 2
+        viste = len(percezione.persone_senza_tracker(candidati[mezzo].fotogramma.immagine))
+        if viste == viste_prima:
+            basso = mezzo
+        else:
+            alto = mezzo
+    if alto == len(candidati):
+        return numero_adesso
+    return candidati[alto].numero
+
+
+def secondi_del_letto(telecamera: Telecamera, numero: int) -> float:
+    for letto in telecamera.letti:
+        if letto.numero == numero:
+            return letto.fotogramma.secondi
+    return telecamera.letti[0].fotogramma.secondi - 1.0  # già uscito dalla memoria: vanno bene tutti
+
+
+def primo_al_passo_dopo(telecamera: Telecamera, numero_prima: int) -> int:
+    """Il primo fotogramma in memoria a un passo dei 5 al secondo dopo l'analizzato prima: il ripasso resta sulla
+    stessa griglia degli analizzati (di giorno 0,0 0,2 0,4 ...)."""
+    secondi_prima = secondi_del_letto(telecamera, numero_prima)
+    for letto in telecamera.letti:
+        if letto.fotogramma.secondi - secondi_prima >= SECONDI_TRA_ANALIZZATI:
+            return letto.numero
+    return telecamera.letti[-1].numero
+
+
+def primo_del_secondo_prima(telecamera: Telecamera, numero: int, numero_prima: int) -> int:
+    """Il primo fotogramma in memoria da un secondo prima del fotogramma `numero`, ma dopo l'analizzato prima."""
+    secondi = None
+    for letto in telecamera.letti:
+        if letto.numero == numero:
+            secondi = letto.fotogramma.secondi
+    for letto in telecamera.letti:
+        if letto.numero > numero_prima and letto.fotogramma.secondi >= secondi - 1.0:
+            return letto.numero
+    return numero
+
+
+def controlla_la_notte(telecamera: Telecamera, letto: Letto, analizzato: Analizzato, era_lenta: bool,
+                       numero_prima: int | None, viste_prima: int | None, tracciate_prima: int | None, percezione,
+                       ora_inizio: datetime.datetime, registro: RegistroLocale, backend: Backend | None) -> None:
+    """Dopo un fotogramma analizzato di notte: con un cambiamento si passa (o si resta) a ritmo pieno; se si era a un
+    fotogramma ogni 3 s si rianalizza quello che è successo nel frattempo."""
+    osservazione = analizzato.osservazione
+    viste = len(persone_viste(osservazione))
+    # solo chi è appena finito a terra: chi dorme sul divano (a terra per la geometria) non fa ripassare ogni 3 s
+    a_terra = qualcuno_a_terra(telecamera, osservazione)
+    appena_a_terra = a_terra and not telecamera.a_terra_ultimo_analizzato
+    telecamera.a_terra_ultimo_analizzato = a_terra
+    # una caduta comincia sempre in piedi: chi era in piedi all'analizzato prima e adesso non lo è più (a metà caduta,
+    # o a terra ma non ancora per la geometria) fa ripassare anche lui l'intervallo. Con il solo "a terra" sul test
+    # pubblico la posa s perdeva 6 cadute su 23: al fotogramma dopo la persona era a terra da più di 3 s dall'ultimo
+    # "in piedi" e la caduta non era più rapida
+    # (chi è uscito dalla vista non conta: per lui c'è la bisezione)
+    persone_in_piedi = quanti_in_piedi(telecamera, osservazione)
+    usciti = 0
+    if viste_prima is not None and viste < viste_prima:
+        usciti = viste_prima - viste
+    meno_in_piedi = persone_in_piedi + usciti < telecamera.in_piedi_ultimo_analizzato
+    telecamera.in_piedi_ultimo_analizzato = persone_in_piedi
+    giu = appena_a_terra or meno_in_piedi
+    cambiate = False
+    if viste_prima is not None:
+        cambiate = viste != viste_prima or len(osservazione.persone) != tracciate_prima
+    if not giu and not cambiate and not caduta_in_corso(telecamera):
+        return
+    telecamera.pieno_fino_a = osservazione.ora + datetime.timedelta(seconds=SECONDI_A_RITMO_PIENO)
+    if not era_lenta or numero_prima is None:
+        return
+    if giu:
+        # tutto l'intervallo: la caduta può essere cominciata subito dopo l'analizzato prima
+        da_numero = primo_al_passo_dopo(telecamera, numero_prima)
+        rifai_l_ultimo(telecamera, da_numero, percezione, ora_inizio, registro, backend)
+    elif viste != viste_prima:
+        momento = momento_del_cambiamento(telecamera, numero_prima, letto.numero, viste_prima, percezione)
+        da_numero = primo_del_secondo_prima(telecamera, momento, numero_prima)
+        rifai_l_ultimo(telecamera, da_numero, percezione, ora_inizio, registro, backend)
+    # cambiano solo le persone tracciate (il tracker ha perso chi si è mosso molto in 3 s): ritmo pieno da adesso
+
+
+def puo_andare_in_standby(telecamera: Telecamera, letto: Letto, ora: datetime.datetime) -> bool:
+    if not telecamera.risparmio or not telecamera.pixel.ferma_da_abbastanza(letto.fotogramma.secondi):
+        return False
+    # gli analizzatori devono aver visto la scena ferma
+    ultimo = telecamera.secondi_ultimo_analizzato
+    if ultimo is None or ultimo < telecamera.pixel.ferma_da:
+        return False
+    if veloce(telecamera, ora):
+        return False
+    for analizzatore in telecamera.analizzatori:
+        if analizzatore.in_corso():
+            return False
+    return True
+
+
+def entra_in_standby(telecamera: Telecamera, registro: RegistroLocale, backend: Backend | None) -> None:
+    """Gli eventi dei passi partono subito: dopo lo standby non si torna più a prima."""
+    for passo in telecamera.passi:
+        registra(passo.eventi, registro, backend)
+    telecamera.passi.clear()
+    telecamera.in_standby = True
+
+
+def tieni_in_memoria(telecamera: Telecamera, quanti: int) -> None:
+    while len(telecamera.letti) > quanti:
+        telecamera.letti.popleft()
+
+
+def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.datetime, percezione,
+                          ora_inizio: datetime.datetime, registro: RegistroLocale, backend: Backend | None) -> None:
+    """Un fotogramma letto in standby: niente modelli. Se i pixel sono cambiati si torna normali e si rianalizza dal
+    secondo prima (i fotogrammi in memoria)."""
+    tieni_in_memoria(telecamera, FOTOGRAMMI_IN_MEMORIA)
+    if cambiata:
+        telecamera.in_standby = False
+        ripassa(telecamera, telecamera.letti[0].numero, percezione, ora_inizio, registro, backend)
+        return
+    inattivita = telecamera.inattivita
+    if inattivita is not None and inattivita.scade(ora):
+        controlla_le_telecamere_in_standby(inattivita, ora, percezione, registro, backend)
+        if inattivita.scade(ora):
+            # nessuno nemmeno con la posa di controllo: l'allarme parte da qui
+            immagine = telecamera.letti[-1].fotogramma.immagine
+            osservazione = Osservazione(telecamera.id, telecamera.stanza, ora, immagine, [], [])
+            registra(inattivita.elabora(osservazione), registro, backend)
 
 
 def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione, ora_inizio: datetime.datetime,
@@ -293,16 +638,31 @@ def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione,
     letto = Letto(telecamera.letti_finora, fotogramma)
     telecamera.letti_finora = telecamera.letti_finora + 1
     telecamera.letti.append(letto)
-    if len(telecamera.letti) > FOTOGRAMMI_IN_MEMORIA:
-        telecamera.letti.popleft()
-    ora = ora_inizio + datetime.timedelta(seconds=fotogramma.secondi)
-    veloce = telecamera.veloce_fino_a is not None and ora <= telecamera.veloce_fino_a
-    if not veloce and telecamera.secondi_ultimo_analizzato is not None:
-        if fotogramma.secondi - telecamera.secondi_ultimo_analizzato < SECONDI_TRA_ANALIZZATI:
-            return  # a 5 al secondo: questo si tiene solo in memoria
-    segno = analizza(telecamera, letto, percezione, ora_inizio, registro, backend)
-    if segno and not veloce:
-        torna_indietro(telecamera, percezione, ora_inizio, registro, backend)
+    ora = ora_del_letto(letto, ora_inizio)
+    cambiata = False
+    if telecamera.risparmio:
+        cambiata = telecamera.pixel.guarda(fotogramma.immagine, fotogramma.secondi)
+    if telecamera.in_standby:
+        fotogramma_in_standby(telecamera, cambiata, ora, percezione, ora_inizio, registro, backend)
+        return
+    if di_notte(telecamera, ora):
+        tieni_in_memoria(telecamera, FOTOGRAMMI_IN_MEMORIA_DI_NOTTE)
+    else:
+        tieni_in_memoria(telecamera, FOTOGRAMMI_IN_MEMORIA)
+    if e_il_turno(telecamera, letto, ora):
+        era_veloce = veloce(telecamera, ora)
+        era_lenta = notte_lenta(telecamera, ora)
+        numero_prima = telecamera.numero_ultimo_analizzato
+        viste_prima = telecamera.viste_ultimo_analizzato
+        tracciate_prima = telecamera.tracciate_ultimo_analizzato
+        analizzato = analizza(telecamera, letto, percezione, ora_inizio, registro, backend)
+        if analizzato.segno and not era_veloce:
+            torna_indietro(telecamera, percezione, ora_inizio, registro, backend)
+        elif di_notte(telecamera, ora):
+            controlla_la_notte(telecamera, letto, analizzato, era_lenta, numero_prima, viste_prima, tracciate_prima,
+                               percezione, ora_inizio, registro, backend)
+    if puo_andare_in_standby(telecamera, letto, ora):
+        entra_in_standby(telecamera, registro, backend)
 
 
 def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Backend | None,
@@ -368,6 +728,10 @@ def main(argomenti: list | None = None) -> None:
                          help="fotogrammi letti al secondo per telecamera (se ne analizzano 5, 10 durante gli eventi)")
     lettore.add_argument("--registro", default="data/registro_casa.sqlite3", help="registro locale degli eventi")
     lettore.add_argument("--env", default=".env", help="file con INDIRIZZO_BACKEND e TOKEN_CASA")
+    lettore.add_argument("--posa", default=POSA_PREDEFINITA,
+                         help="pesi della posa: la media (s) di base, pesi/yolo26n-pose.pt per il tempo reale")
+    lettore.add_argument("--senza-risparmio", action="store_true",
+                         help="niente standby a scena ferma né un fotogramma ogni 3 s di notte (per confronto)")
     scelte = lettore.parse_args(argomenti)
 
     configurazione = leggi_configurazione(scelte.configurazione)
@@ -381,7 +745,8 @@ def main(argomenti: list | None = None) -> None:
         backend.invia_personalizzazione(configurazione.personalizzazione)
         invia_in_sospeso(registro, backend, False)  # quelli rimasti indietro dall'ultima volta
 
-    telecamere = prepara_telecamere(configurazione, scelte.fps, carica_specialisti(configurazione))
+    specialisti = carica_specialisti(configurazione, scelte.posa)
+    telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio)
     serve_rilevatore = False
     for telecamera in telecamere:
         if telecamera.usa_oggetti:
@@ -389,6 +754,6 @@ def main(argomenti: list | None = None) -> None:
     percorso_rilevatore = None
     if serve_rilevatore:
         percorso_rilevatore = RILEVATORE_PREDEFINITO
-    percezione = Percezione(POSA_PREDEFINITA, percorso_rilevatore)
+    percezione = Percezione(scelte.posa, percorso_rilevatore)
     elabora(telecamere, percezione, registro, backend, ora_inizio)
     registro.chiudi()

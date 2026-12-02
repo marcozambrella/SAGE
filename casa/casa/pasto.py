@@ -228,6 +228,11 @@ class AnalizzatorePasto:
         self.pasti = {}
         return eventi
 
+    def in_corso(self) -> bool:
+        """Un pasto aperto finisce dopo SECONDI_FINE_PASTO senza nessuno a tavola, con le misure del piatto appena la
+        persona si alza: con la stanza ferma il tempo deve passare lo stesso."""
+        return len(self.pasti) > 0
+
     def cibo_alla_fine(self, pasto: Pasto) -> float | None:
         """Copertura alla fine: dopo che si è alzata; se lì il piatto non si vede più (portato via con sé) o il video
         finisce a tavola, l'ultimo momento a tavola."""

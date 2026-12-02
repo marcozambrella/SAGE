@@ -180,6 +180,14 @@ class AnalizzatoreUscita:
         """A fine sorgente le tracce ancora aperte non contano come uscite: non si sa se sono uscite."""
         return []
 
+    def in_corso(self) -> bool:
+        """Qualcuno davanti al portone o appena sparito lì: l'uscita si decide dopo SECONDI_SPARIZIONE anche se la
+        stanza resta ferma, quindi niente standby."""
+        for traccia in self.tracce.values():
+            if traccia.zona_id is not None:
+                return True
+        return False
+
     def evento(self, traccia: Traccia) -> EventoUscita:
         fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="uscita", confidenza=traccia.confidenza)
         return EventoUscita(

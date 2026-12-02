@@ -14,7 +14,9 @@ import datetime
 import cv2
 import numpy as np
 
-POSA_PREDEFINITA = "pesi/yolo26n-pose.pt"
+# posa media (s), scelta di Marco (25/11): con le regole delle cadute ne prende di più (sul test pubblico 21 su 39
+# contro 15 della n, stessi falsi allarmi). La n resta per il tempo reale: --posa pesi/yolo26n-pose.pt
+POSA_PREDEFINITA = "pesi/yolo26s-pose.pt"
 RILEVATORE_PREDEFINITO = "pesi/yolo26n.pt"
 TRACKER_PREDEFINITO = "tracktrack.yaml"  # il default di `.track` in Ultralytics 8.4, come in ARGO
 
@@ -25,13 +27,17 @@ CLASSI_OGGETTI = ("bottle", "wine glass", "cup", "bowl", "dining table") + CIBI_
 
 # 0,1 come il default di `.track` (ARGO, D3): il tracker usa anche le persone poco sicure nel secondo passaggio.
 CONFIDENZA_MINIMA_PERSONE = 0.1
+# Persone viste dalla posa anche senza una traccia confermata (il tracker vuole 3 fotogrammi per confermarla): di
+# notte, con un fotogramma ogni 3 s, dicono se qualcuno è comparso o sparito; servono anche alla posa di controllo
+# dell'inattività. 0,6 come track_high_thresh di TrackTrack: le persone sicure per il tracker.
+CONFIDENZA_PERSONA_VISTA = 0.6
 CONFIDENZA_MINIMA_OGGETTI = 0.25
 # Contenitori anche poco sicuri, solo per cercarli vicino alla testa intorno al gesto della bevuta: alla bocca la mano
 # li copre e il rilevatore li vede con confidenza 0,05-0,16 (agente di allenamento su Charades, 25/11)
 CLASSI_CONTENITORI = ("bottle", "wine glass", "cup")
 CONFIDENZA_MINIMA_CONTENITORI = 0.05
 
-# Foto di prova degli eventi: JPEG piccolo (va nel JSON dell'evento e su Telegram).
+# Foto di prova degli eventi: JPEG piccolo (va nel JSON dell'evento, negli avvisi e in History della web app).
 LATO_MASSIMO_FOTO = 640
 QUALITA_FOTO = 70
 
@@ -63,6 +69,9 @@ class Osservazione:
     oggetti: list[Oggetto]
     # contenitori con confidenza da 0,05 a 0,25 (sotto la soglia di `oggetti`): solo per la regola dei gesti
     contenitori_incerti: list[Oggetto] = field(default_factory=list)
+    # tutte le persone della posa da CONFIDENZA_PERSONA_VISTA in su, anche senza traccia (id_traccia -1); None se la
+    # percezione non le dà (quelle finte dei test): allora contano le persone tracciate
+    persone_rilevate: list[Persona] | None = None
 
 
 class Percezione:
@@ -91,10 +100,20 @@ class Percezione:
             impostazioni.gmc_method = "none"  # telecamere fisse
         return TRACKER_MAP[impostazioni.tracker_type](args=impostazioni)
 
+    def posa_del_fotogramma(self, immagine: np.ndarray):
+        return self.posa.predict(immagine, conf=CONFIDENZA_MINIMA_PERSONE, imgsz=self.lato_immagine, device="cpu",
+                                 verbose=False)[0]
+
     def persone(self, immagine: np.ndarray, tracker) -> list[Persona]:
         """Posa + tracking: solo le persone con una traccia confermata."""
-        risultato = self.posa.predict(immagine, conf=CONFIDENZA_MINIMA_PERSONE, imgsz=self.lato_immagine,
-                                      device="cpu", verbose=False)[0]
+        return self.persone_tracciate(self.posa_del_fotogramma(immagine), tracker, immagine)
+
+    def persone_senza_tracker(self, immagine: np.ndarray) -> list[Persona]:
+        """Solo la posa, senza toccare il tracker: per la posa di controllo dell'inattività e per cercare di notte il
+        momento in cui qualcuno è comparso o sparito (principale.py)."""
+        return persone_rilevate(self.posa_del_fotogramma(immagine))
+
+    def persone_tracciate(self, risultato, tracker, immagine: np.ndarray) -> list[Persona]:
         # stessa logica di ultralytics.trackers.track.on_predict_postprocess_end
         tracce = tracker.update(risultato.boxes.cpu().numpy(), risultato.orig_img)
         persone = []
@@ -138,7 +157,8 @@ class Percezione:
 
     def osserva(self, immagine: np.ndarray, tracker, con_oggetti: bool, telecamera_id: str, stanza: str,
                 ora: datetime.datetime) -> Osservazione:
-        persone = self.persone(immagine, tracker)
+        risultato = self.posa_del_fotogramma(immagine)
+        persone = self.persone_tracciate(risultato, tracker, immagine)
         oggetti = []
         contenitori_incerti = []
         if con_oggetti:
@@ -147,7 +167,23 @@ class Percezione:
                     oggetti.append(oggetto)
                 else:
                     contenitori_incerti.append(oggetto)
-        return Osservazione(telecamera_id, stanza, ora, immagine, persone, oggetti, contenitori_incerti)
+        return Osservazione(telecamera_id, stanza, ora, immagine, persone, oggetti, contenitori_incerti,
+                            persone_rilevate(risultato))
+
+
+def persone_rilevate(risultato) -> list[Persona]:
+    """Le persone del risultato della posa da CONFIDENZA_PERSONA_VISTA in su, senza traccia (id_traccia -1)."""
+    box = risultato.boxes.xyxy.cpu().numpy()
+    confidenze = risultato.boxes.conf.cpu().numpy()
+    persone = []
+    if len(box) == 0:
+        return persone
+    keypoint = risultato.keypoints.data.cpu().numpy()
+    for indice in range(len(box)):
+        confidenza = float(confidenze[indice])
+        if confidenza >= CONFIDENZA_PERSONA_VISTA:
+            persone.append(Persona(-1, box[indice].astype(np.float32), confidenza, keypoint[indice]))
+    return persone
 
 
 def foto_prova(immagine: np.ndarray) -> str:

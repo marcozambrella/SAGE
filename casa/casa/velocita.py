@@ -4,8 +4,9 @@
    modelli, rilevatore di oggetti sì/no, lato dell'immagine).
        uv run python -m casa.velocita --video data/video/prova.mp4 --fotogrammi 60 --giri 2
 2. Ciclo intero (con --configurazione): il programma vero (lettura a 10 al secondo, analisi a 5 e a 10 durante gli
-   eventi, ritorni indietro, analizzatori, specialisti) su tutto il video, con posa n e con posa s (ognuna con il
-   suo classificatore delle cadute); poi il costo di ogni specialista da solo.
+   eventi, ritorni indietro, standby e notte lenta, analizzatori, specialisti) su tutto il video, con posa n e con
+   posa s (ognuna con il suo classificatore delle cadute); poi il costo di ogni specialista da solo. --ora-inizio
+   sceglie l'ora del primo fotogramma (es. 02:00 per la notte), --senza-risparmio spegne standby e notte lenta.
        uv run python -m casa.velocita --configurazione prova.json
 
 Le configurazioni si provano una dopo l'altra e per più giri: in ARGO i tempi sul portatile cambiavano del ±20% a
@@ -31,6 +32,7 @@ from casa.principale import (FPS_LETTURA, PESI_CADUTE, PESI_CIBO, PESI_FARMACI, 
                              prepara_telecamere)
 from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import crea_riconoscitore
+from casa.sonno import RilevatoreLetti
 from casa.sorgenti import VideoRegistrato
 from casa.uscita import ModelloPorta
 from casa.zone import zone_del_tipo
@@ -107,21 +109,26 @@ def carica_specialisti_per_la_prova(configurazione, posa: str) -> Specialisti:
     specialisti.porta = ModelloPorta(PESI_PORTA)
     specialisti.piatto = ModelloPiatto(PESI_CIBO)
     specialisti.farmaci = ModelloFarmaci(PESI_FARMACI)
+    specialisti.letti = RilevatoreLetti(RILEVATORE_PREDEFINITO)
     pesi = PESI_CADUTE[posa]
-    specialisti.cadute = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila)
+    specialisti.cadute = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila, pesi.soglia_sicura,
+                                              pesi.finestre_sicure)
     return specialisti
 
 
-def ciclo_intero(percorso_configurazione: str, posa: str, cartella: str) -> None:
+def ciclo_intero(percorso_configurazione: str, posa: str, cartella: str, risparmio: bool, ore: int) -> None:
     configurazione = leggi_configurazione(percorso_configurazione)
     specialisti = carica_specialisti_per_la_prova(configurazione, posa)
-    telecamere = prepara_telecamere(configurazione, FPS_LETTURA, specialisti)
+    telecamere = prepara_telecamere(configurazione, FPS_LETTURA, specialisti, risparmio)
     percezione = PercezioneContata(posa, RILEVATORE_PREDEFINITO)
     registro = RegistroLocale(cartella + "/velocita_" + str(time.time_ns()) + ".sqlite3")
-    ora_inizio = datetime.datetime(2026, 12, 1, 10, 0, tzinfo=ZoneInfo(configurazione.personalizzazione.fuso_orario))
+    fuso = ZoneInfo(configurazione.personalizzazione.fuso_orario)
+    ora_inizio = datetime.datetime(2026, 12, 1, ore, 0, tzinfo=fuso)
     partenza = time.perf_counter()
+    partenza_cpu = time.process_time()
     elabora(telecamere, percezione, registro, None, ora_inizio)
     secondi_totali = time.perf_counter() - partenza
+    secondi_cpu = time.process_time() - partenza_cpu
     registro.chiudi()
     secondi_video = 0.0
     for telecamera in telecamere:
@@ -130,7 +137,8 @@ def ciclo_intero(percorso_configurazione: str, posa: str, cartella: str) -> None
     riga = riga + " s di video letti: " + format(secondi_totali * 1000 / percezione.analizzati, "5.0f")
     riga = riga + " ms a fotogramma analizzato (percezione " + format(percezione.secondi * 1000 / percezione.analizzati,
                                                                      "4.0f")
-    riga = riga + " ms), " + format(secondi_totali / secondi_video, "4.2f") + " s di CPU per secondo di video"
+    riga = riga + " ms), " + format(secondi_totali / secondi_video, "4.2f") + " s per secondo di video ("
+    riga = riga + format(secondi_cpu / secondi_video, "4.2f") + " s di CPU di tutti i core)"
     print(riga, flush=True)
 
 
@@ -193,13 +201,16 @@ def main(argomenti: list | None = None) -> None:
     lettore.add_argument("--giri", type=int, default=2)
     lettore.add_argument("--configurazione", help="ciclo intero: configurazione con tutti gli analizzatori")
     lettore.add_argument("--cartella", default="data", help="dove scrivere i registri di prova")
+    lettore.add_argument("--ora-inizio", type=int, default=10, help="ora del primo fotogramma (2: di notte)")
+    lettore.add_argument("--senza-risparmio", action="store_true", help="niente standby né notte lenta")
     scelte = lettore.parse_args(argomenti)
 
     if scelte.configurazione is not None:
+        risparmio = not scelte.senza_risparmio
         for giro in range(scelte.giri):
             print("giro " + str(giro + 1))
-            ciclo_intero(scelte.configurazione, "pesi/yolo26n-pose.pt", scelte.cartella)
-            ciclo_intero(scelte.configurazione, "pesi/yolo26s-pose.pt", scelte.cartella)
+            ciclo_intero(scelte.configurazione, "pesi/yolo26n-pose.pt", scelte.cartella, risparmio, scelte.ora_inizio)
+            ciclo_intero(scelte.configurazione, "pesi/yolo26s-pose.pt", scelte.cartella, risparmio, scelte.ora_inizio)
         specialisti_da_soli(scelte.configurazione)
         return
 
