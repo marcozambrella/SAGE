@@ -16,8 +16,7 @@ from contratti.configurazione import Personalizzazione
 from contratti.eventi import leggi_evento
 
 POSTGRES_DI_PROVA = os.environ.get("SAGE_POSTGRES_DI_PROVA", "")
-TABELLE = ["personalizzazione", "eventi_grezzi", "foto", "chat_telegram", "allarmi_mandati",
-           "promemoria_mandati"]
+TABELLE = ["personalizzazione", "eventi_grezzi", "foto", "allarmi_mandati"]
 FONTI = [{"telecamera_id": "cucina", "analizzatore": "prova", "confidenza": 0.9}]
 FOTO = b"\xff\xd8\xff\xe0finto jpeg"
 
@@ -60,18 +59,12 @@ def test_personalizzazione(archivio):
     assert archivio.leggi_personalizzazione().anziano.nome == "Bruno"
 
 
-def test_allarme_uscita_deciso_da_telegram_resta(archivio):
-    assert archivio.cambia_allarme_uscita(False, None) is None
-    # la prima volta si prende quello mandato
+def test_allarme_uscita_salvato_com_e_arrivato(archivio):
     archivio.salva_personalizzazione(personalizzazione("Anna", attivo=False))
     assert archivio.leggi_personalizzazione().regole.allarme_uscita_attivo is False
-    pausa = datetime.datetime(2026, 12, 1, 23, 0, tzinfo=datetime.UTC)
-    archivio.cambia_allarme_uscita(True, pausa)
-    # il programma di casa rimanda la sua personalizzazione: pausa e allarme restano quelli di Telegram
-    archivio.salva_personalizzazione(personalizzazione("Anna", attivo=False))
-    regole = archivio.leggi_personalizzazione().regole
-    assert regole.allarme_uscita_attivo is True
-    assert regole.pausa_fino_a == pausa
+    # una personalizzazione nuova cambia anche l'allarme uscita: non c'è più nessun altro che lo decide sul backend
+    archivio.salva_personalizzazione(personalizzazione("Anna", attivo=True))
+    assert archivio.leggi_personalizzazione().regole.allarme_uscita_attivo is True
 
 
 def test_eventi_nuovi_una_volta_sola(archivio):
@@ -140,28 +133,13 @@ def test_primo_e_ultimo_inizio(archivio):
     assert ultimo == datetime.datetime(2026, 12, 3, 9, 0, tzinfo=datetime.UTC)
 
 
-def test_allarmi_mandati(archivio):
-    assert archivio.allarme_gia_mandato([]) is False
-    assert archivio.allarme_gia_mandato(["a", "b"]) is False
+def test_grezzi_con_allarme(archivio):
+    assert archivio.grezzi_con_allarme([]) == []
+    assert archivio.grezzi_con_allarme(["a", "b"]) == []
     archivio.segna_allarme("b")
     archivio.segna_allarme("b")
-    assert archivio.allarme_gia_mandato(["a", "b"]) is True
-    assert archivio.allarme_gia_mandato(["c"]) is False
-
-
-def test_chat_telegram(archivio):
-    assert archivio.chat_collegate() == []
-    archivio.collega_chat(123)
-    archivio.collega_chat(123)
-    # gli id delle chat di gruppo sono negativi e grandi
-    archivio.collega_chat(-1001234567890)
-    assert archivio.chat_collegate() == [-1001234567890, 123]
-
-
-def test_promemoria_una_volta_sola(archivio):
-    assert archivio.segna_promemoria("2026-12-01 donepezil 08:00") is True
-    assert archivio.segna_promemoria("2026-12-01 donepezil 08:00") is False
-    assert archivio.segna_promemoria("2026-12-01 donepezil 20:00") is True
+    assert archivio.grezzi_con_allarme(["a", "b"]) == ["b"]
+    assert archivio.grezzi_con_allarme(["c"]) == []
 
 
 def test_dati_restano_dopo_un_riavvio(tmp_path):

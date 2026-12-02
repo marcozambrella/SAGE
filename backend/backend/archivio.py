@@ -1,5 +1,5 @@
-"""Dove il backend tiene i dati della casa demo: personalizzazione, eventi grezzi, foto di prova, chat Telegram
-collegate, allarmi e promemoria già mandati.
+"""Dove il backend tiene i dati della casa demo: personalizzazione, eventi grezzi, foto di prova e i grezzi che hanno
+fatto nascere un avviso urgente.
 
 Si salvano gli eventi grezzi così come arrivano dal programma di casa (API.md, "Coordinamento degli eventi"): gli
 eventi coordinati li calcola coordinatore.py a ogni lettura.
@@ -27,11 +27,9 @@ TABELLE = [
     "CREATE TABLE IF NOT EXISTS eventi_grezzi (id TEXT PRIMARY KEY, tipo TEXT NOT NULL, inizio_utc TEXT NOT NULL, "
     "dati TEXT NOT NULL)",
     "CREATE INDEX IF NOT EXISTS eventi_grezzi_per_inizio ON eventi_grezzi (inizio_utc)",
-    "CREATE TABLE IF NOT EXISTS chat_telegram (chat_id BIGINT PRIMARY KEY)",
-    # il grezzo che ha fatto partire l'allarme: un allarme per evento coordinato, anche se i doppioni arrivano dopo
+    # il grezzo che ha fatto nascere un avviso urgente: un avviso per evento coordinato, anche se i doppioni arrivano
+    # dopo (API.md, "Avvisi nella web app")
     "CREATE TABLE IF NOT EXISTS allarmi_mandati (id_grezzo TEXT PRIMARY KEY)",
-    # chiave = giorno + farmaco + orario: il cron passa ogni pochi minuti, il promemoria parte una volta sola
-    "CREATE TABLE IF NOT EXISTS promemoria_mandati (chiave TEXT PRIMARY KEY)",
 ]
 TABELLA_FOTO_SQLITE = "CREATE TABLE IF NOT EXISTS foto (id_grezzo TEXT PRIMARY KEY, jpeg BLOB NOT NULL)"
 TABELLA_FOTO_POSTGRES = "CREATE TABLE IF NOT EXISTS foto (id_grezzo TEXT PRIMARY KEY, jpeg BYTEA NOT NULL)"
@@ -49,9 +47,6 @@ PRIMO_E_ULTIMO = "SELECT MIN(inizio_utc), MAX(inizio_utc) FROM eventi_grezzi"
 NUOVA_FOTO = "INSERT INTO foto (id_grezzo, jpeg) VALUES (?, ?) ON CONFLICT (id_grezzo) DO NOTHING"
 LEGGI_FOTO = "SELECT jpeg FROM foto WHERE id_grezzo = ?"
 NUOVO_ALLARME = "INSERT INTO allarmi_mandati (id_grezzo) VALUES (?) ON CONFLICT (id_grezzo) DO NOTHING"
-NUOVA_CHAT = "INSERT INTO chat_telegram (chat_id) VALUES (?) ON CONFLICT (chat_id) DO NOTHING"
-LEGGI_CHAT = "SELECT chat_id FROM chat_telegram ORDER BY chat_id"
-NUOVO_PROMEMORIA = "INSERT INTO promemoria_mandati (chiave) VALUES (?) ON CONFLICT (chiave) DO NOTHING"
 
 
 FORMATO_UTC = "%Y-%m-%dT%H:%M:%S.%f"
@@ -129,34 +124,9 @@ class ArchivioDatabase:
             return None
         return Personalizzazione.model_validate_json(righe[0][0])
 
-    def scrivi_personalizzazione(self, personalizzazione: Personalizzazione) -> None:
+    def salva_personalizzazione(self, personalizzazione: Personalizzazione) -> Personalizzazione:
+        """Salva quella mandata così com'è, pausa e spegnimento dell'allarme uscita compresi (API.md)."""
         self.esegui(SCRIVI_PERSONALIZZAZIONE, (personalizzazione.model_dump_json(),))
-
-    def salva_personalizzazione(self, nuova: Personalizzazione) -> Personalizzazione:
-        """Salva quella mandata dal programma di casa, ma pausa e spegnimento dell'allarme uscita restano quelli già
-        decisi da Telegram (API.md, D16, D27). La prima volta si prendono quelli mandati."""
-        vecchia = self.leggi_personalizzazione()
-        if vecchia is not None:
-            modifiche = {
-                "allarme_uscita_attivo": vecchia.regole.allarme_uscita_attivo,
-                "pausa_fino_a": vecchia.regole.pausa_fino_a,
-            }
-            regole = nuova.regole.model_copy(update=modifiche)
-            nuova = nuova.model_copy(update={"regole": regole})
-        self.scrivi_personalizzazione(nuova)
-        return nuova
-
-    def cambia_allarme_uscita(
-        self, attivo: bool, pausa_fino_a: datetime.datetime | None
-    ) -> Personalizzazione | None:
-        """Dai pulsanti e dai comandi Telegram (D16). None se la casa non è ancora configurata."""
-        personalizzazione = self.leggi_personalizzazione()
-        if personalizzazione is None:
-            return None
-        modifiche = {"allarme_uscita_attivo": attivo, "pausa_fino_a": pausa_fino_a}
-        regole = personalizzazione.regole.model_copy(update=modifiche)
-        personalizzazione = personalizzazione.model_copy(update={"regole": regole})
-        self.scrivi_personalizzazione(personalizzazione)
         return personalizzazione
 
     # --- eventi grezzi e foto ---
@@ -232,30 +202,18 @@ class ArchivioDatabase:
         # psycopg può dare un memoryview per BYTEA: sempre bytes
         return bytes(righe[0][0])
 
-    # --- allarmi ---
+    # --- avvisi urgenti ---
 
     def segna_allarme(self, id_grezzo: str) -> None:
         self.esegui(NUOVO_ALLARME, (id_grezzo,))
 
-    def allarme_gia_mandato(self, ids_grezzi: list[str]) -> bool:
-        """True se uno di questi grezzi (di solito quelli di un evento coordinato) ha già fatto partire l'allarme."""
+    def grezzi_con_allarme(self, ids_grezzi: list[str]) -> list[str]:
+        """Quali di questi grezzi hanno fatto nascere un avviso urgente."""
         if len(ids_grezzi) == 0:
-            return False
+            return []
         segnaposti = ", ".join(["?"] * len(ids_grezzi))
         sql = "SELECT id_grezzo FROM allarmi_mandati WHERE id_grezzo IN (" + segnaposti + ")"
-        return len(self.leggi(sql, tuple(ids_grezzi))) > 0
-
-    # --- Telegram ---
-
-    def collega_chat(self, chat_id: int) -> None:
-        self.esegui(NUOVA_CHAT, (chat_id,))
-
-    def chat_collegate(self) -> list[int]:
-        chat = []
-        for riga in self.leggi(LEGGI_CHAT, ()):
-            chat.append(riga[0])
-        return chat
-
-    def segna_promemoria(self, chiave: str) -> bool:
-        """True se il promemoria non era ancora stato mandato (e adesso risulta mandato)."""
-        return self.esegui(NUOVO_PROMEMORIA, (chiave,)) == 1
+        segnati = []
+        for riga in self.leggi(sql, tuple(ids_grezzi)):
+            segnati.append(riga[0])
+        return segnati

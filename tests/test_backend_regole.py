@@ -7,7 +7,7 @@ import datetime
 
 import pytest
 
-from backend.allarmi import messaggio_allarme, serve_allarme
+from backend.allarmi import serve_allarme, frase_avviso_urgente
 from backend.regole import (
     alzata_di_notte,
     con_regole_del_backend,
@@ -17,7 +17,7 @@ from backend.regole import (
     uscita_in_orario_vietato,
 )
 from backend.report import calcola_report_giornaliero, calcola_report_periodo, giorni_del_mese
-from contratti.configurazione import FasciaOraria, Personalizzazione
+from contratti.configurazione import FasciaOraria, Personalizzazione, TelecameraPrevista
 from contratti.eventi import leggi_evento
 
 GIORNO = datetime.date(2026, 12, 1)
@@ -298,6 +298,256 @@ def test_report_di_un_giorno_vuoto():
     assert report.dosi[0].stato == "saltata"
 
 
+# --- ore di sonno (API.md, "Ore di sonno") ---
+
+def sonno(inizio: str, fine: str | None):
+    return crea_evento("sonno", inizio, {"zona_id": "letto"}, fine=fine)
+
+
+def test_notte_normale():
+    eventi = [sonno("2026-11-30T22:40:00+01:00", "2026-12-01T06:40:00+01:00")]
+    report = calcola_report_giornaliero(GIORNO, eventi, crea_personalizzazione(), DOPO)
+    assert report.sonno_minuti == 480
+    assert report.addormentato_alle == datetime.datetime(2026, 11, 30, 21, 40, tzinfo=datetime.UTC)
+    assert report.sveglio_alle == datetime.datetime(2026, 12, 1, 5, 40, tzinfo=datetime.UTC)
+
+
+def test_notte_a_pezzi_con_un_alzata():
+    eventi = [
+        sonno("2026-11-30T23:00:00+01:00", "2026-12-01T02:00:00+01:00"),
+        crea_evento("alzata_notturna", "2026-12-01T02:00:00+01:00", {"stanze": ["bathroom"]},
+                    fine="2026-12-01T02:15:00+01:00"),
+        sonno("2026-12-01T02:15:00+01:00", "2026-12-01T06:30:00+01:00"),
+    ]
+    report = calcola_report_giornaliero(GIORNO, eventi, crea_personalizzazione(), DOPO)
+    # il buco dell'alzata non è sonno: 3 ore + 4 ore e 15
+    assert report.sonno_minuti == 435
+    assert report.alzate_notturne == 1
+    assert report.minuti_fuori_letto_notte == 15
+    assert report.addormentato_alle == datetime.datetime(2026, 11, 30, 22, 0, tzinfo=datetime.UTC)
+    assert report.sveglio_alle == datetime.datetime(2026, 12, 1, 5, 30, tzinfo=datetime.UTC)
+
+
+def test_nessun_sonno_visto():
+    report = calcola_report_giornaliero(GIORNO, [], crea_personalizzazione(), DOPO)
+    assert report.sonno_minuti is None
+    assert report.addormentato_alle is None
+    assert report.sveglio_alle is None
+
+
+def test_sonno_a_cavallo_della_mezzanotte_conta_nel_giorno_dopo():
+    # si addormenta la sera del primo dicembre: è la notte che finisce il 2
+    eventi = [
+        sonno("2026-12-01T23:30:00+01:00", "2026-12-02T01:00:00+01:00"),
+        sonno("2026-12-02T01:10:00+01:00", "2026-12-02T07:00:00+01:00"),
+    ]
+    personalizzazione = crea_personalizzazione()
+    report_del_primo = calcola_report_giornaliero(GIORNO, eventi, personalizzazione, DOPO)
+    assert report_del_primo.sonno_minuti is None
+    report_del_due = calcola_report_giornaliero(datetime.date(2026, 12, 2), eventi, personalizzazione, DOPO)
+    assert report_del_due.sonno_minuti == 90 + 350
+    assert report_del_due.addormentato_alle == datetime.datetime(2026, 12, 1, 22, 30, tzinfo=datetime.UTC)
+
+
+def test_sonno_solo_nella_finestra_della_notte():
+    # orari di notte 22:00 → 07:00: contano i pezzi che iniziano dalle 20:00 alle 11:00 (escluse)
+    eventi = [
+        sonno("2026-11-30T19:30:00+01:00", "2026-11-30T19:50:00+01:00"),
+        sonno("2026-11-30T20:00:00+01:00", "2026-11-30T20:30:00+01:00"),
+        sonno("2026-12-01T10:30:00+01:00", "2026-12-01T10:45:00+01:00"),
+        # il riposino del pomeriggio non è sonno della notte
+        sonno("2026-12-01T15:00:00+01:00", "2026-12-01T16:00:00+01:00"),
+        # ancora in corso: non ha una durata e non conta
+        sonno("2026-12-01T05:00:00+01:00", None),
+    ]
+    report = calcola_report_giornaliero(GIORNO, eventi, crea_personalizzazione(), DOPO)
+    assert report.sonno_minuti == 30 + 15
+    assert report.addormentato_alle == datetime.datetime(2026, 11, 30, 19, 0, tzinfo=datetime.UTC)
+    assert report.sveglio_alle == datetime.datetime(2026, 12, 1, 9, 45, tzinfo=datetime.UTC)
+
+
+def test_sonno_con_la_notte_della_personalizzazione():
+    # notte tutta dopo la mezzanotte (01:00 → 06:00): la finestra va dalle 23:00 del giorno prima alle 10:00
+    personalizzazione = crea_personalizzazione(regole={"orari_notte": {"dalle": "01:00", "alle": "06:00"}})
+    eventi = [
+        sonno("2026-11-30T22:30:00+01:00", "2026-11-30T22:50:00+01:00"),
+        sonno("2026-11-30T23:10:00+01:00", "2026-12-01T06:10:00+01:00"),
+    ]
+    report = calcola_report_giornaliero(GIORNO, eventi, personalizzazione, DOPO)
+    assert report.sonno_minuti == 420
+
+
+def test_sonno_di_un_giorno_simulato():
+    eventi = [crea_evento("sonno", "2026-11-30T22:40:00+01:00", {"zona_id": "letto"},
+                          fine="2026-12-01T06:40:00+01:00", simulato=True)]
+    report = calcola_report_giornaliero(GIORNO, eventi, crea_personalizzazione(), DOPO)
+    assert report.simulato is True
+
+
+def test_sonno_medio_sulle_notti_viste():
+    eventi = [
+        sonno("2026-11-30T22:00:00+01:00", "2026-12-01T06:00:00+01:00"),
+        sonno("2026-12-01T23:00:00+01:00", "2026-12-02T05:00:00+01:00"),
+    ]
+    report = calcola_report_periodo("settimanale", GIORNO, datetime.date(2026, 12, 7), eventi,
+                                    crea_personalizzazione(), DOPO)
+    assert report.giorni[0].sonno_minuti == 480
+    assert report.giorni[1].sonno_minuti == 360
+    assert report.giorni[2].sonno_minuti is None
+    # le notti senza dati non abbassano la media
+    assert report.sonno_medio_minuti == 420
+
+
+def test_sonno_medio_senza_notti_viste():
+    report = calcola_report_periodo("settimanale", GIORNO, datetime.date(2026, 12, 7), [], crea_personalizzazione(),
+                                    DOPO)
+    assert report.sonno_medio_minuti is None
+
+
+# --- agitazione, inattività, bagno (API.md, "Funzioni dalla ricerca su Alzheimer e demenza") ---
+
+def test_agitazione_inattivita_e_bagno_nel_report():
+    eventi = [
+        crea_evento("agitazione", "2026-12-01T17:00:00+01:00", {"inversioni": 12},
+                    fine="2026-12-01T17:20:00+01:00"),
+        crea_evento("agitazione", "2026-12-01T18:30:00+01:00", {"inversioni": 6},
+                    fine="2026-12-01T18:37:30+01:00"),
+        # ancora in corso: non ha minuti
+        crea_evento("agitazione", "2026-12-01T19:00:00+01:00", {"inversioni": 3}),
+        crea_evento("inattivita", "2026-12-01T13:00:00+01:00", {"ultima_telecamera_id": "cucina"},
+                    fine="2026-12-01T16:30:00+01:00"),
+        crea_evento("visita_bagno", "2026-12-01T03:10:00+01:00", {"zona_id": "porta-bagno"}),
+        crea_evento("visita_bagno", "2026-12-01T10:00:00+01:00", {"zona_id": "porta-bagno"}),
+        crea_evento("visita_bagno", "2026-12-01T23:15:00+01:00", {"zona_id": "porta-bagno"}),
+        # del giorno dopo
+        crea_evento("visita_bagno", "2026-12-02T01:00:00+01:00", {"zona_id": "porta-bagno"}),
+    ]
+    personalizzazione = crea_personalizzazione()
+    report = calcola_report_giornaliero(GIORNO, eventi, personalizzazione, DOPO)
+    assert report.agitazione_minuti == 27.5
+    assert report.allarmi_inattivita == 1
+    assert report.visite_bagno == 3
+    # negli orari di notte (22:00 → 07:00): quella delle 3:10 e quella delle 23:15
+    assert report.visite_bagno_notte == 2
+    periodo = calcola_report_periodo("settimanale", GIORNO, datetime.date(2026, 12, 7), eventi, personalizzazione,
+                                     DOPO)
+    assert periodo.giorni[0].agitazione_minuti == 27.5
+    assert periodo.giorni[0].visite_bagno == 3
+    assert periodo.giorni[1].visite_bagno == 1
+
+
+# --- cambi di routine (API.md, "Cambi di routine") ---
+
+# il periodo confrontato: la settimana dal 7 dicembre, con le 4 settimane prima (dal 9 novembre)
+SETTIMANA = datetime.date(2026, 12, 7)
+DOPO_LA_SETTIMANA = datetime.datetime(2026, 12, 20, 12, 0, tzinfo=datetime.UTC)
+
+
+def giornata_tipo(data: datetime.date, bicchieri: int, sveglia: str, agitazione: str | None, bagno: int,
+                  bagno_di_notte: int) -> list:
+    """Un giorno semplice: bicchieri da 200 ml, sonno dalle 22:30 della sera prima alla sveglia, un'agitazione dalle
+    17:00 (fine `agitazione`), visite al bagno di giorno e di notte, un'uscita."""
+    giorno = data.isoformat() + "T"
+    sera_prima = (data - datetime.timedelta(days=1)).isoformat() + "T"
+    eventi = [
+        sonno(sera_prima + "22:30:00+01:00", giorno + sveglia + ":00+01:00"),
+        crea_evento("uscita", giorno + "10:30:00+01:00", {"zona_id": "porta"}),
+    ]
+    for numero in range(bicchieri):
+        ora = str(9 + numero).zfill(2)
+        eventi.append(bevuta(giorno + ora + ":00:00+01:00", 200))
+    if agitazione is not None:
+        eventi.append(crea_evento("agitazione", giorno + "17:00:00+01:00", {"inversioni": 10},
+                                  fine=giorno + agitazione + ":00+01:00"))
+    for numero in range(bagno):
+        ora = str(9 + numero).zfill(2)
+        eventi.append(crea_evento("visita_bagno", giorno + ora + ":30:00+01:00", {"zona_id": "porta-bagno"}))
+    for numero in range(bagno_di_notte):
+        ora = str(2 + numero).zfill(2)
+        eventi.append(crea_evento("visita_bagno", giorno + ora + ":15:00+01:00", {"zona_id": "porta-bagno"}))
+    return eventi
+
+
+def settimane_tipo(dal: datetime.date, giorni: int, bicchieri: int, sveglia: str, agitazione: str | None,
+                   bagno: int = 4, bagno_di_notte: int = 0) -> list:
+    eventi = []
+    for indice in range(giorni):
+        data = dal + datetime.timedelta(days=indice)
+        eventi.extend(giornata_tipo(data, bicchieri, sveglia, agitazione, bagno, bagno_di_notte))
+    return eventi
+
+
+def cambiamenti(eventi: list, personalizzazione: Personalizzazione | None = None) -> list[tuple[str, str]]:
+    if personalizzazione is None:
+        personalizzazione = crea_personalizzazione()
+    al = SETTIMANA + datetime.timedelta(days=6)
+    report = calcola_report_periodo("settimanale", SETTIMANA, al, eventi, personalizzazione, DOPO_LA_SETTIMANA)
+    coppie = []
+    for cambiamento in report.cambiamenti:
+        coppie.append((cambiamento.cosa, cambiamento.testo))
+    return coppie
+
+
+PRIMA_DELLA_SETTIMANA = SETTIMANA - datetime.timedelta(weeks=4)
+
+
+def test_cambiamenti_veri_con_le_frasi():
+    # di solito: 1200 ml, sveglia alle 6:30 (8 ore di sonno), 5 minuti di agitazione
+    eventi = settimane_tipo(PRIMA_DELLA_SETTIMANA, 28, 6, "06:30", "17:05")
+    # questa settimana: 800 ml, sveglia alle 8:00 (9 ore e mezza), mezz'ora di agitazione
+    eventi.extend(settimane_tipo(SETTIMANA, 7, 4, "08:00", "17:30"))
+    assert cambiamenti(eventi) == [
+        ("sveglia", "Gets up about 1.5 hours later than usual (08:00 instead of 06:30)."),
+        ("sonno", "Spends about 1.5 hours more in bed than usual (9.5 h instead of 8 h a night)."),
+        ("acqua", "Drinks 33% less water than usual (800 ml instead of 1200 ml a day)."),
+        ("agitazione", "Agitated (pacing) more than usual (30 minutes a day instead of 5)."),
+    ]
+
+
+def test_piccole_differenze_non_sono_cambiamenti():
+    eventi = settimane_tipo(PRIMA_DELLA_SETTIMANA, 28, 6, "06:30", "17:05")
+    # 1000 ml invece di 1200 (-17%), sveglia 20 minuti prima, 10 minuti di agitazione invece di 5
+    eventi.extend(settimane_tipo(SETTIMANA, 7, 5, "06:10", "17:10"))
+    assert cambiamenti(eventi) == []
+
+
+def test_niente_confronto_senza_le_settimane_prima():
+    assert cambiamenti(settimane_tipo(SETTIMANA, 7, 2, "09:00", "18:00")) == []
+    # una settimana sola prima non basta per sapere com'è di solito
+    eventi = settimane_tipo(SETTIMANA - datetime.timedelta(days=7), 7, 6, "06:30", None)
+    eventi.extend(settimane_tipo(SETTIMANA, 7, 2, "06:30", None))
+    assert cambiamenti(eventi) == []
+
+
+def test_i_giorni_senza_eventi_non_contano_come_zero():
+    # nelle 4 settimane prima la casa ha mandato eventi solo per 15 giorni
+    eventi = settimane_tipo(PRIMA_DELLA_SETTIMANA + datetime.timedelta(days=13), 15, 6, "06:30", None)
+    eventi.extend(settimane_tipo(SETTIMANA, 7, 6, "06:30", None))
+    assert cambiamenti(eventi) == []
+
+
+def test_oggi_non_conta_nel_confronto():
+    eventi = settimane_tipo(PRIMA_DELLA_SETTIMANA, 28, 6, "06:30", None)
+    eventi.extend(settimane_tipo(SETTIMANA, 4, 6, "06:30", None))
+    # l'11 dicembre alle 9:00 ha bevuto ancora poco: non è un calo dell'acqua
+    eventi.append(bevuta("2026-12-11T08:30:00+01:00", 200))
+    adesso = datetime.datetime(2026, 12, 11, 8, 0, tzinfo=datetime.UTC)
+    report = calcola_report_periodo("settimanale", SETTIMANA, SETTIMANA + datetime.timedelta(days=6), eventi,
+                                    crea_personalizzazione(), adesso)
+    assert report.cambiamenti == []
+
+
+def test_bagno_solo_se_le_visite_sono_attive():
+    eventi = settimane_tipo(PRIMA_DELLA_SETTIMANA, 28, 6, "06:30", None, bagno=4, bagno_di_notte=0)
+    eventi.extend(settimane_tipo(SETTIMANA, 7, 6, "06:30", None, bagno=6, bagno_di_notte=2))
+    assert cambiamenti(eventi) == []
+    attive = crea_personalizzazione(regole={"visite_bagno_attive": True})
+    assert cambiamenti(eventi, attive) == [
+        ("bagno", "Goes to the bathroom more often than usual (8 times a day instead of 4)."),
+        ("bagno", "Goes to the bathroom more often at night (2 times a night instead of 0)."),
+    ]
+
+
 # --- report di periodo ---
 
 def test_report_settimanale():
@@ -347,7 +597,7 @@ def test_giorni_del_mese():
         giorni_del_mese(2026, 13)
 
 
-# --- allarmi ---
+# --- avvisi urgenti (API.md, "Avvisi nella web app") ---
 
 def personalizzazione_uscite(regole_extra: dict | None = None) -> Personalizzazione:
     regole = {"orari_uscita_vietati": [{"dalle": "21:00", "alle": "07:00"}]}
@@ -359,22 +609,20 @@ def personalizzazione_uscite(regole_extra: dict | None = None) -> Personalizzazi
 USCITA_DI_NOTTE = crea_evento("uscita", "2026-12-01T23:00:00+01:00", {"zona_id": "porta"})
 
 
-def test_caduta_sempre_allarme():
+def test_caduta_sempre_avviso():
     caduta = crea_evento("caduta", "2026-12-01T10:00:00+01:00", {})
     assert serve_allarme(caduta, personalizzazione_uscite())
     assert serve_allarme(caduta, None)
+    # anche nello storico simulato, che così ha i suoi avvisi nei giorni passati
+    simulata = crea_evento("caduta", "2026-12-01T10:00:00+01:00", {}, simulato=True)
+    assert serve_allarme(simulata, personalizzazione_uscite())
 
 
-def test_storico_simulato_mai_allarme():
-    caduta = crea_evento("caduta", "2026-12-01T10:00:00+01:00", {}, simulato=True)
-    assert not serve_allarme(caduta, personalizzazione_uscite())
-
-
-def test_eventi_non_urgenti_nessun_allarme():
+def test_eventi_non_urgenti_nessun_avviso():
     assert not serve_allarme(bevuta("2026-12-01T09:00:00+01:00", 200), personalizzazione_uscite())
 
 
-def test_uscita_vietata_allarme():
+def test_uscita_vietata_avviso():
     assert serve_allarme(USCITA_DI_NOTTE, personalizzazione_uscite())
     di_giorno = crea_evento("uscita", "2026-12-01T11:00:00+01:00", {"zona_id": "porta"})
     assert not serve_allarme(di_giorno, personalizzazione_uscite())
@@ -393,12 +641,32 @@ def test_uscita_durante_la_pausa():
     assert serve_allarme(USCITA_DI_NOTTE, pausa_finita)
 
 
-def test_messaggi_degli_allarmi_con_ora_locale():
+INATTIVITA = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"})
+
+
+def test_inattivita_avviso_solo_se_non_si_e_ancora_rivista():
+    assert serve_allarme(INATTIVITA, personalizzazione_uscite())
+    assert serve_allarme(INATTIVITA, None)
+    # già ricomparsa quando arriva (Marco, 2/12): resta nel registro e nei report, senza avviso
+    gia_ricomparsa = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"},
+                                 fine="2026-12-01T16:40:00+01:00")
+    assert not serve_allarme(gia_ricomparsa, personalizzazione_uscite())
+
+
+def test_testi_degli_avvisi_con_ora_locale():
     caduta = crea_evento("caduta", "2026-12-01T09:05:00+00:00", {})
-    testo = messaggio_allarme(caduta, personalizzazione_uscite())
-    assert testo == "Possible fall: Anna may have fallen in the kitchen at 10:05."
-    testo = messaggio_allarme(USCITA_DI_NOTTE, personalizzazione_uscite())
-    assert testo == "Exit alert: Anna left the house at 23:00, during restricted hours."
+    assert frase_avviso_urgente(caduta, personalizzazione_uscite()) == "Possible fall in the kitchen at 10:05"
+    testo = frase_avviso_urgente(USCITA_DI_NOTTE, personalizzazione_uscite())
+    assert testo == "Left home at 23:00 (not allowed at this time)"
+
+
+def test_testo_di_inattivita_con_la_stanza_dell_ultima_telecamera():
+    personalizzazione = crea_personalizzazione()
+    personalizzazione.telecamere = [TelecameraPrevista(id="cucina", nome="Kitchen", stanza="living room")]
+    testo = frase_avviso_urgente(INATTIVITA, personalizzazione)
+    assert testo == "Not seen since 13:05 (last seen in the living room)"
+    # senza la telecamera nella personalizzazione resta la stanza dell'evento
+    assert frase_avviso_urgente(INATTIVITA, None) == "Not seen since 13:05 (last seen in the kitchen)"
 
 
 # --- valori che scrive il backend ---

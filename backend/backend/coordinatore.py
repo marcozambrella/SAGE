@@ -3,7 +3,7 @@
 Il programma di casa manda eventi grezzi: una telecamera e un analizzatore ciascuno. Lo stesso fatto può arrivare
 più volte: da telecamere diverse, dalla stessa telecamera in pezzi vicini, o rimandato dopo un errore di rete.
 L'archivio salva ogni grezzo così com'è (niente si perde); qui i grezzi dello stesso fatto diventano un solo evento
-coordinato, l'unico che vedono web app, report e Telegram.
+coordinato, l'unico che vedono web app, report e avvisi.
 
 Logica pura, rifatta a ogni lettura dai grezzi salvati: non c'è niente da tenere allineato nel database e un
 grezzo arrivato in ritardo trova sempre il suo gruppo.
