@@ -86,7 +86,8 @@ Niente più bot Telegram: il backend scrive allarmi e promemoria come `Avviso` (
   percentuale del piatto: sotto il 35% `meno_di_meta`, dal 35 al 75% `meta`, oltre il 75% `tutto`; `null` se non
   misurata. Nei riassunti dei giorni: `pasti` visti e `pasti_meno_di_meta`.
 - **Notte**: le alzate contano negli `orari_notte`.
-- **Ore di sonno** (Marco, 25/11): il programma di casa manda eventi `sonno` (pezzi di sonno nella zona letto); il
+- **Ore a letto** (Marco, 25/11; nella web app e nei testi "in bed", mai "sleep": dalle telecamere non si
+  può sapere se dorme, Marco 02/12): il programma di casa manda eventi `sonno` (pezzi di sonno nella zona letto); il
   backend somma i pezzi che iniziano tra 2 ore prima di `orari_notte.dalle` e 4 ore dopo `orari_notte.alle`, e li
   conta nel giorno in cui finisce la notte. `addormentato_alle` = inizio del primo pezzo, `sveglio_alle` = fine
   dell'ultimo. Le alzate notturne sono i buchi tra un pezzo e l'altro.

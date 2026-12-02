@@ -52,7 +52,7 @@ class CambiamentoRoutine(BaseModel):
 
     # Che cosa: "sveglia", "acqua", "pasti", "sonno", "agitazione", "bagno", "uscite".
     cosa: str
-    # Frase in inglese per la web app, es. "Wakes up about 1 hour later than usual".
+    # Frase in inglese per la web app, es. "Gets up about 1 hour later than usual".
     testo: str
 
 
