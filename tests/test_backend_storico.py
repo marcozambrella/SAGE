@@ -13,7 +13,7 @@ from backend.archivio import ArchivioDatabase
 from backend.coordinatore import coordina
 from backend.report import calcola_report_giornaliero, calcola_report_periodo
 from backend.storico_simulato import PERSONALIZZAZIONE_DEMO, SEME_PREDEFINITO, carica_storico, genera_storico
-from contratti.eventi import LETTORE_EVENTO
+from contratti.eventi import LETTORE_EVENTO, leggi_evento
 
 DAL = datetime.date(2026, 10, 26)
 AL = datetime.date(2026, 11, 22)
@@ -270,7 +270,6 @@ def test_bevute_con_il_contenitore_della_personalizzazione():
 def client(tmp_path):
     app.state.archivio = ArchivioDatabase(str(tmp_path / "prova.sqlite3"))
     app.state.token_casa = TOKEN
-    app.state.telegram = None
     return TestClient(app)
 
 
@@ -286,6 +285,41 @@ def test_caricato_nel_backend_una_volta_sola(client):
     # stesso seme: rimandarlo non crea doppioni
     di_nuovo = carica_storico(client, TOKEN, 1, 7, datetime.date(2025, 12, 7))
     assert di_nuovo["nuovi"] == 0
+
+
+def eventi_del_backend(client: TestClient, fino_al: datetime.date) -> list:
+    eventi = []
+    for dati in client.get("/demo/eventi", params={"al": fino_al.isoformat()}).json():
+        eventi.append(leggi_evento(dati))
+    return eventi
+
+
+def test_avvisi_credibili_nei_giorni_dello_storico(client):
+    fino_al = datetime.date(2025, 12, 28)
+    carica_storico(client, TOKEN, 4, SEME_PREDEFINITO, fino_al)
+    tipi = Counter()
+    acqua_poca = []
+    for indice in range(28):
+        data = fino_al - datetime.timedelta(days=indice)
+        for avviso in client.get("/demo/avvisi", params={"data": data.isoformat()}).json():
+            tipi[avviso["tipo"]] = tipi[avviso["tipo"]] + 1
+            if avviso["tipo"] == "acqua_poca":
+                acqua_poca.append(data)
+    # le due cadute, qualche uscita vietata e l'inattività (la sua fine arriva dopo, come dal programma di casa)
+    assert tipi["caduta"] == 2
+    assert 1 <= tipi["uscita"] <= 6
+    assert tipi["inattivita"] == 1
+    # qualche dose saltata su 84; il promemoria dell'acqua in pochi giorni, sempre nei tre giorni difficili
+    assert 1 <= tipi["farmaco_saltato"] <= 12
+    assert 3 <= len(acqua_poca) <= 8
+    giorni_difficili = []
+    for giorno in calcola_report_periodo("mensile", fino_al - datetime.timedelta(days=27), fino_al,
+                                         eventi_del_backend(client, fino_al), PERSONALIZZAZIONE_DEMO, DOPO).giorni:
+        if giorno.acqua_ml < 750:
+            giorni_difficili.append(giorno.data)
+    assert len(giorni_difficili) == 3
+    for data in giorni_difficili:
+        assert data in acqua_poca
 
 
 def test_usa_la_personalizzazione_della_casa(client):

@@ -7,7 +7,7 @@ import datetime
 
 import pytest
 
-from backend.allarmi import messaggio_allarme, serve_allarme
+from backend.allarmi import serve_allarme, frase_avviso_urgente
 from backend.regole import (
     alzata_di_notte,
     con_regole_del_backend,
@@ -597,7 +597,7 @@ def test_giorni_del_mese():
         giorni_del_mese(2026, 13)
 
 
-# --- allarmi ---
+# --- avvisi urgenti (API.md, "Avvisi nella web app") ---
 
 def personalizzazione_uscite(regole_extra: dict | None = None) -> Personalizzazione:
     regole = {"orari_uscita_vietati": [{"dalle": "21:00", "alle": "07:00"}]}
@@ -609,22 +609,20 @@ def personalizzazione_uscite(regole_extra: dict | None = None) -> Personalizzazi
 USCITA_DI_NOTTE = crea_evento("uscita", "2026-12-01T23:00:00+01:00", {"zona_id": "porta"})
 
 
-def test_caduta_sempre_allarme():
+def test_caduta_sempre_avviso():
     caduta = crea_evento("caduta", "2026-12-01T10:00:00+01:00", {})
     assert serve_allarme(caduta, personalizzazione_uscite())
     assert serve_allarme(caduta, None)
+    # anche nello storico simulato, che così ha i suoi avvisi nei giorni passati
+    simulata = crea_evento("caduta", "2026-12-01T10:00:00+01:00", {}, simulato=True)
+    assert serve_allarme(simulata, personalizzazione_uscite())
 
 
-def test_storico_simulato_mai_allarme():
-    caduta = crea_evento("caduta", "2026-12-01T10:00:00+01:00", {}, simulato=True)
-    assert not serve_allarme(caduta, personalizzazione_uscite())
-
-
-def test_eventi_non_urgenti_nessun_allarme():
+def test_eventi_non_urgenti_nessun_avviso():
     assert not serve_allarme(bevuta("2026-12-01T09:00:00+01:00", 200), personalizzazione_uscite())
 
 
-def test_uscita_vietata_allarme():
+def test_uscita_vietata_avviso():
     assert serve_allarme(USCITA_DI_NOTTE, personalizzazione_uscite())
     di_giorno = crea_evento("uscita", "2026-12-01T11:00:00+01:00", {"zona_id": "porta"})
     assert not serve_allarme(di_giorno, personalizzazione_uscite())
@@ -643,37 +641,32 @@ def test_uscita_durante_la_pausa():
     assert serve_allarme(USCITA_DI_NOTTE, pausa_finita)
 
 
-def test_messaggi_degli_allarmi_con_ora_locale():
-    caduta = crea_evento("caduta", "2026-12-01T09:05:00+00:00", {})
-    testo = messaggio_allarme(caduta, personalizzazione_uscite())
-    assert testo == "Possible fall: Anna may have fallen in the kitchen at 10:05."
-    testo = messaggio_allarme(USCITA_DI_NOTTE, personalizzazione_uscite())
-    assert testo == "Exit alert: Anna left the house at 23:00, during restricted hours."
-
-
 INATTIVITA = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"})
 
 
-def test_inattivita_allarme_solo_se_non_si_e_ancora_rivista():
+def test_inattivita_avviso_solo_se_non_si_e_ancora_rivista():
     assert serve_allarme(INATTIVITA, personalizzazione_uscite())
     assert serve_allarme(INATTIVITA, None)
-    simulata = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"},
-                           simulato=True)
-    assert not serve_allarme(simulata, personalizzazione_uscite())
-    # già ricomparsa quando arriva (Marco, 2/12): resta nel registro e nei report, niente Telegram
+    # già ricomparsa quando arriva (Marco, 2/12): resta nel registro e nei report, senza avviso
     gia_ricomparsa = crea_evento("inattivita", "2026-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"},
                                  fine="2026-12-01T16:40:00+01:00")
     assert not serve_allarme(gia_ricomparsa, personalizzazione_uscite())
 
 
-def test_messaggio_di_inattivita_con_l_ultima_volta_vista():
+def test_testi_degli_avvisi_con_ora_locale():
+    caduta = crea_evento("caduta", "2026-12-01T09:05:00+00:00", {})
+    assert frase_avviso_urgente(caduta, personalizzazione_uscite()) == "Possible fall in the kitchen at 10:05"
+    testo = frase_avviso_urgente(USCITA_DI_NOTTE, personalizzazione_uscite())
+    assert testo == "Left home at 23:00 (not allowed at this time)"
+
+
+def test_testo_di_inattivita_con_la_stanza_dell_ultima_telecamera():
     personalizzazione = crea_personalizzazione()
-    personalizzazione.telecamere = [TelecameraPrevista(id="cucina", nome="Kitchen", stanza="kitchen")]
-    testo = messaggio_allarme(INATTIVITA, personalizzazione)
-    assert testo == "Inactivity alert: Anna has not been seen since 13:05. Last seen by the Kitchen camera."
-    # senza il nome della telecamera resta l'id
-    testo = messaggio_allarme(INATTIVITA, None)
-    assert testo == "Inactivity alert: your relative has not been seen since 13:05. Last seen by the cucina camera."
+    personalizzazione.telecamere = [TelecameraPrevista(id="cucina", nome="Kitchen", stanza="living room")]
+    testo = frase_avviso_urgente(INATTIVITA, personalizzazione)
+    assert testo == "Not seen since 13:05 (last seen in the living room)"
+    # senza la telecamera nella personalizzazione resta la stanza dell'evento
+    assert frase_avviso_urgente(INATTIVITA, None) == "Not seen since 13:05 (last seen in the kitchen)"
 
 
 # --- valori che scrive il backend ---

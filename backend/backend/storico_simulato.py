@@ -1,5 +1,6 @@
 """Storico simulato della casa demo (D22): alcune settimane di eventi plausibili con simulato=True, per i grafici dei
-trend e per la web app in sviluppo. Gli eventi passano dalla stessa chiamata del programma di casa.
+trend e per la web app in sviluppo. Gli eventi passano dalla stessa chiamata del programma di casa: cadute, uscite
+vietate e inattività fanno nascere i loro avvisi come quelle vere, i promemoria li calcola il backend.
 
 Riproducibile: con lo stesso seme escono gli stessi eventi con gli stessi id, quindi rimandarli non crea doppioni.
 Se la casa demo non ha ancora una personalizzazione, lo script manda quella d'esempio qui sotto.
@@ -234,9 +235,13 @@ def bevute(
     for _ in range(numero):
         pesi.append(rng.uniform(0.7, 1.3))
     somma_pesi = sum(pesi)
+    # beve lungo la giornata, dalle 7:30 alle 19:00 (poco la sera, anche per non alzarsi di notte): ogni bevuta nella
+    # sua parte della giornata, così alle 16 di solito ha già bevuto più di metà
+    primo_minuto = 7 * 60 + 30
+    parte = (19 * 60 - primo_minuto) // numero
     eventi = []
-    for peso in pesi:
-        voluti_ml = acqua_del_giorno * peso / somma_pesi
+    for indice in range(numero):
+        voluti_ml = acqua_del_giorno * pesi[indice] / somma_pesi
         contenitore = rng.choice(contenitori)
         # se non sta nel contenitore scelto (più di un bicchiere) beve dal più grande
         if voluti_ml > contenitore.capienza_ml:
@@ -254,7 +259,7 @@ def bevute(
             "percentuale": percentuale,
             "ml": round(percentuale / 100 * contenitore.capienza_ml, 1),
         }
-        inizio = momento(data, rng.randint(7 * 60 + 30, 21 * 60 + 30), fuso)
+        inizio = momento(data, primo_minuto + indice * parte + rng.randint(0, parte - 1), fuso)
         eventi.append(dati_evento(rng, personalizzazione, "bevuta", inizio, None, "kitchen", valori))
     return eventi
 
@@ -568,12 +573,24 @@ def carica_storico(
     dal = fino_al - datetime.timedelta(days=settimane * 7 - 1)
     eventi = genera_storico(personalizzazione, dal, fino_al, seme)
 
-    dati_eventi = []
+    # Come dal programma di casa, la fine di un'inattività arriva dopo l'allarme: mandata insieme, la persona
+    # risulterebbe già rivista e l'avviso non nascerebbe (API.md, "Avvisi nella web app").
+    prima_chiamata = []
+    seconda_chiamata = []
     for evento in eventi:
-        dati_eventi.append(LETTORE_EVENTO.dump_python(evento, mode="json"))
-    risposta = client.post("/programma-casa/eventi", json=dati_eventi, headers=intestazioni)
-    risposta.raise_for_status()
-    return risposta.json()
+        dati = LETTORE_EVENTO.dump_python(evento, mode="json")
+        if evento.tipo == "inattivita" and evento.fine is not None:
+            seconda_chiamata.append(dati)
+        else:
+            prima_chiamata.append(dati)
+    ricevuti = 0
+    nuovi = 0
+    for dati_eventi in [prima_chiamata, seconda_chiamata]:
+        risposta = client.post("/programma-casa/eventi", json=dati_eventi, headers=intestazioni)
+        risposta.raise_for_status()
+        ricevuti = ricevuti + risposta.json()["ricevuti"]
+        nuovi = nuovi + risposta.json()["nuovi"]
+    return {"ricevuti": ricevuti, "nuovi": nuovi}
 
 
 def main() -> None:

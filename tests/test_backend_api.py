@@ -30,18 +30,23 @@ def client(tmp_path):
     app.state.archivio = ArchivioDatabase(str(tmp_path / "prova.sqlite3"))
     app.state.token_casa = TOKEN
     app.state.token_cron = ""
-    app.state.segreto_webhook = ""
-    # senza bot gli allarmi finiscono nel log: i test li cercano lì (il bot ha i suoi test in test_backend_telegram)
-    app.state.telegram = None
     return TestClient(app)
 
 
-def allarmi_nel_log(caplog) -> list[str]:
-    allarmi = []
-    for riga in caplog.records:
-        if riga.name == "sage.allarmi":
-            allarmi.append(riga.getMessage())
-    return allarmi
+def urgenti(client: TestClient) -> list[dict]:
+    """Gli avvisi urgenti del primo dicembre 2025 (i promemoria delle dosi hanno i loro test in test_backend_avvisi)."""
+    scelti = []
+    for avviso in client.get("/demo/avvisi", params={"data": "2025-12-01"}).json():
+        if avviso["urgente"]:
+            scelti.append(avviso)
+    return scelti
+
+
+def frasi_degli_avvisi(avvisi: list[dict]) -> list[str]:
+    frasi = []
+    for avviso in avvisi:
+        frasi.append(avviso["testo"])
+    return frasi
 
 
 def evento(id_evento: str, tipo: str, inizio: str, valori: dict, foto: bytes | None = None) -> dict:
@@ -101,13 +106,11 @@ def test_personalizzazione_con_orario_sbagliato_rifiutata(client):
     assert risposta.status_code == 422
 
 
-def test_pausa_e_spegnimento_restano_quelli_del_backend(client):
-    configura(client)
-    # come fa il bot Telegram: pausa e allarme spento cambiati sul backend
-    pausa_fino_a = datetime.datetime.fromisoformat("2025-12-01T23:00:00+01:00")
-    app.state.archivio.cambia_allarme_uscita(False, pausa_fino_a)
-    # il programma di casa rimanda la sua personalizzazione con l'allarme attivo
-    client.put("/programma-casa/personalizzazione", json=PERSONALIZZAZIONE, headers=CON_TOKEN)
+def test_pausa_e_spegnimento_salvati_come_arrivano(client):
+    in_pausa = dict(PERSONALIZZAZIONE)
+    in_pausa["regole"] = {"orari_uscita_vietati": [{"dalle": "21:00", "alle": "07:00"}],
+                          "allarme_uscita_attivo": False, "pausa_fino_a": "2025-12-01T23:00:00+01:00"}
+    client.put("/programma-casa/personalizzazione", json=in_pausa, headers=CON_TOKEN)
     letta = client.get("/demo/personalizzazione").json()
     assert letta["regole"]["allarme_uscita_attivo"] is False
     assert letta["regole"]["pausa_fino_a"] == "2025-12-01T23:00:00+01:00"
@@ -174,36 +177,55 @@ def test_foto_di_prova(client):
     assert client.get("/demo/eventi/altro/foto").status_code == 404
 
 
-# --- allarmi ---
+# --- avvisi urgenti (API.md, "Avvisi nella web app") ---
 
-def test_caduta_fa_partire_l_allarme(client, caplog):
+def test_caduta_crea_un_avviso(client):
     configura(client)
     caduta = evento("c1", "caduta", "2025-12-01T10:00:00+01:00", {}, foto=FOTO)
     client.post("/programma-casa/eventi", json=[caduta], headers=CON_TOKEN)
-    allarmi = allarmi_nel_log(caplog)
-    assert len(allarmi) == 1
-    assert "Possible fall: Anna may have fallen in the kitchen at 10:00." in allarmi[0]
-    # rimandata: l'allarme non riparte
+    assert urgenti(client) == [{
+        "id": "caduta-c1", "tipo": "caduta", "urgente": True, "ora": "2025-12-01T10:00:00+01:00",
+        "testo": "Possible fall in the kitchen at 10:00", "evento_id": "c1",
+    }]
+    # rimandata: nessun avviso in più, e l'id resta lo stesso a ogni lettura
     client.post("/programma-casa/eventi", json=[caduta], headers=CON_TOKEN)
-    assert len(allarmi_nel_log(caplog)) == 1
+    assert len(urgenti(client)) == 1
+    assert urgenti(client)[0]["id"] == "caduta-c1"
 
 
-def test_uscita_allarme_solo_in_orario_vietato(client, caplog):
+def test_uscita_avviso_solo_in_orario_vietato(client):
     configura(client)
     di_giorno = evento("u1", "uscita", "2025-12-01T11:00:00+01:00", {"zona_id": "porta"})
     di_notte = evento("u2", "uscita", "2025-12-01T23:00:00+01:00", {"zona_id": "porta"})
     client.post("/programma-casa/eventi", json=[di_giorno, di_notte], headers=CON_TOKEN)
-    allarmi = allarmi_nel_log(caplog)
-    assert len(allarmi) == 1
-    assert "Exit alert: Anna left the house at 23:00, during restricted hours." in allarmi[0]
+    assert frasi_degli_avvisi(urgenti(client)) == ["Left home at 23:00 (not allowed at this time)"]
 
 
-def test_eventi_simulati_senza_allarmi(client, caplog):
+def test_uscita_in_pausa_o_con_allarme_spento_senza_avviso(client):
+    in_pausa = dict(PERSONALIZZAZIONE)
+    in_pausa["regole"] = {"orari_uscita_vietati": [{"dalle": "21:00", "alle": "07:00"}],
+                          "pausa_fino_a": "2025-12-02T00:00:00+01:00"}
+    client.put("/programma-casa/personalizzazione", json=in_pausa, headers=CON_TOKEN)
+    uscita = evento("u1", "uscita", "2025-12-01T23:00:00+01:00", {"zona_id": "porta"})
+    client.post("/programma-casa/eventi", json=[uscita], headers=CON_TOKEN)
+    assert urgenti(client) == []
+    spento = dict(PERSONALIZZAZIONE)
+    spento["regole"] = {"orari_uscita_vietati": [{"dalle": "21:00", "alle": "07:00"}],
+                        "allarme_uscita_attivo": False}
+    client.put("/programma-casa/personalizzazione", json=spento, headers=CON_TOKEN)
+    altra = evento("u2", "uscita", "2025-12-01T23:30:00+01:00", {"zona_id": "porta"})
+    client.post("/programma-casa/eventi", json=[altra], headers=CON_TOKEN)
+    assert urgenti(client) == []
+    # l'uscita resta nel registro
+    assert len(client.get("/demo/eventi", params={"tipo": "uscita"}).json()) == 2
+
+
+def test_eventi_simulati_con_i_loro_avvisi(client):
     configura(client)
     caduta = evento("c1", "caduta", "2025-12-01T10:00:00+01:00", {})
     caduta["simulato"] = True
     client.post("/programma-casa/eventi", json=[caduta], headers=CON_TOKEN)
-    assert allarmi_nel_log(caplog) == []
+    assert frasi_degli_avvisi(urgenti(client)) == ["Possible fall in the kitchen at 10:00"]
 
 
 # --- report ---
@@ -272,16 +294,17 @@ def da_telecamera(dati: dict, telecamera: str, confidenza: float) -> dict:
     return copia
 
 
-def test_caduta_da_due_telecamere_un_solo_evento_e_un_solo_allarme(client, caplog):
+def test_caduta_da_due_telecamere_un_solo_evento_e_un_solo_avviso(client):
     configura(client)
     dalla_cucina = da_telecamera(evento("c-cucina", "caduta", "2025-12-01T10:00:00+01:00", {}), "cucina", 0.7)
     dal_salotto = da_telecamera(evento("c-salotto", "caduta", "2025-12-01T10:00:04+01:00", {}, foto=FOTO),
                                 "salotto", 0.9)
     client.post("/programma-casa/eventi", json=[dalla_cucina], headers=CON_TOKEN)
-    # il doppione arriva dopo, in un'altra chiamata: aggiorna l'evento ma non rimanda l'allarme
+    # il doppione arriva dopo, in un'altra chiamata: aggiorna l'evento ma non fa nascere un altro avviso
     risposta = client.post("/programma-casa/eventi", json=[dal_salotto], headers=CON_TOKEN)
     assert risposta.json() == {"ricevuti": 1, "nuovi": 1}
-    assert len(allarmi_nel_log(caplog)) == 1
+    assert len(urgenti(client)) == 1
+    assert urgenti(client)[0]["evento_id"] == "c-cucina"
 
     eventi = client.get("/demo/eventi").json()
     assert len(eventi) == 1
@@ -294,20 +317,18 @@ def test_caduta_da_due_telecamere_un_solo_evento_e_un_solo_allarme(client, caplo
     assert client.get("/demo/eventi/c-cucina/foto").content == FOTO
 
 
-def test_inattivita_un_solo_allarme_anche_quando_arriva_la_fine(client, caplog):
+def test_inattivita_un_solo_avviso_anche_quando_arriva_la_fine(client):
     configura(client)
     allarme = evento("i-1", "inattivita", "2025-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"})
     client.post("/programma-casa/eventi", json=[allarme], headers=CON_TOKEN)
-    assert allarmi_nel_log(caplog) == [
-        "Allarme (bot Telegram spento): Inactivity alert: Anna has not been seen since 13:05."
-        " Last seen by the cucina camera."
-    ]
-    # la persona ricompare: arriva il secondo grezzo con la fine, è lo stesso fatto e non rimanda l'allarme
+    assert frasi_degli_avvisi(urgenti(client)) == ["Not seen since 13:05 (last seen in the kitchen)"]
+    # la persona ricompare: arriva il secondo grezzo con la fine, è lo stesso fatto e non fa nascere altri avvisi
     ricomparsa = dict(allarme)
     ricomparsa["id"] = "i-2"
     ricomparsa["fine"] = "2025-12-01T16:40:00+01:00"
     client.post("/programma-casa/eventi", json=[ricomparsa], headers=CON_TOKEN)
-    assert len(allarmi_nel_log(caplog)) == 1
+    assert len(urgenti(client)) == 1
+    assert urgenti(client)[0]["id"] == "inattivita-i-1"
     eventi = client.get("/demo/eventi", params={"tipo": "inattivita"}).json()
     assert len(eventi) == 1
     assert eventi[0]["fine"] == "2025-12-01T16:40:00+01:00"
@@ -315,7 +336,7 @@ def test_inattivita_un_solo_allarme_anche_quando_arriva_la_fine(client, caplog):
     assert report["allarmi_inattivita"] == 1
 
 
-def test_inattivita_gia_finita_quando_arriva_nessun_allarme(client, caplog):
+def test_inattivita_gia_finita_quando_arriva_nessun_avviso(client):
     configura(client)
     # i due grezzi arrivano insieme (rete tornata dopo ore): la persona si è già rivista
     allarme = evento("i-1", "inattivita", "2025-12-01T13:05:00+01:00", {"ultima_telecamera_id": "cucina"})
@@ -323,14 +344,14 @@ def test_inattivita_gia_finita_quando_arriva_nessun_allarme(client, caplog):
     ricomparsa["id"] = "i-2"
     ricomparsa["fine"] = "2025-12-01T16:40:00+01:00"
     client.post("/programma-casa/eventi", json=[allarme, ricomparsa], headers=CON_TOKEN)
-    assert allarmi_nel_log(caplog) == []
+    assert urgenti(client) == []
     # resta nel registro (History) e nei report
     assert len(client.get("/demo/eventi", params={"tipo": "inattivita"}).json()) == 1
     report = client.get("/demo/report/giornaliero", params={"data": "2025-12-01"}).json()
     assert report["allarmi_inattivita"] == 1
 
 
-def test_doppioni_nella_stessa_chiamata_e_rinvii(client, caplog):
+def test_doppioni_nella_stessa_chiamata_e_rinvii(client):
     configura(client)
     prima = da_telecamera(evento("a", "caduta", "2025-12-01T10:00:00+01:00", {}), "cucina", 0.8)
     seconda = da_telecamera(evento("b", "caduta", "2025-12-01T10:00:02+01:00", {}), "salotto", 0.8)
@@ -338,16 +359,19 @@ def test_doppioni_nella_stessa_chiamata_e_rinvii(client, caplog):
     # rimandati dopo un errore di rete
     risposta = client.post("/programma-casa/eventi", json=[prima, seconda], headers=CON_TOKEN)
     assert risposta.json() == {"ricevuti": 2, "nuovi": 0}
-    assert len(allarmi_nel_log(caplog)) == 1
+    assert len(urgenti(client)) == 1
     assert len(client.get("/demo/eventi").json()) == 1
 
 
-def test_cadute_lontane_due_eventi_e_due_allarmi(client, caplog):
+def test_cadute_lontane_due_eventi_e_due_avvisi(client):
     configura(client)
     prima = evento("a", "caduta", "2025-12-01T10:00:00+01:00", {})
     dopo = evento("b", "caduta", "2025-12-01T10:05:00+01:00", {})
     client.post("/programma-casa/eventi", json=[prima, dopo], headers=CON_TOKEN)
-    assert len(allarmi_nel_log(caplog)) == 2
+    assert frasi_degli_avvisi(urgenti(client)) == [
+        "Possible fall in the kitchen at 10:00",
+        "Possible fall in the kitchen at 10:05",
+    ]
     assert len(client.get("/demo/eventi").json()) == 2
 
 
@@ -443,15 +467,10 @@ def test_portone_salvato_con_la_personalizzazione(client):
                              "portone_zona_id": "porta-ingresso"}
     client.put("/programma-casa/personalizzazione", json=con_portone, headers=CON_TOKEN)
     assert client.get("/demo/personalizzazione").json()["regole"]["portone_zona_id"] == "porta-ingresso"
-    # i pulsanti di Telegram cambiano solo pausa e spegnimento: il portone resta
-    app.state.archivio.cambia_allarme_uscita(False, None)
-    assert client.get("/demo/personalizzazione").json()["regole"]["portone_zona_id"] == "porta-ingresso"
     # il portone lo decide l'app (dal programma di casa): un nuovo PUT lo cambia
     con_portone["regole"]["portone_zona_id"] = "porta-garage"
     client.put("/programma-casa/personalizzazione", json=con_portone, headers=CON_TOKEN)
-    regole = client.get("/demo/personalizzazione").json()["regole"]
-    assert regole["portone_zona_id"] == "porta-garage"
-    assert regole["allarme_uscita_attivo"] is False
+    assert client.get("/demo/personalizzazione").json()["regole"]["portone_zona_id"] == "porta-garage"
 
 
 def test_senza_portone_valgono_tutte_le_porte(client):
