@@ -424,12 +424,13 @@ def cambiamenti_di_routine(
         if ora["sveglia"] > prima["sveglia"]:
             verso = "later"
         durata = durata_in_parole(abs(ora["sveglia"] - prima["sveglia"]))
-        testo = ("Wakes up about " + durata + " " + verso + " than usual (" + ora_in_parole(ora["sveglia"])
+        testo = ("Gets up about " + durata + " " + verso + " than usual (" + ora_in_parole(ora["sveglia"])
                  + " instead of " + ora_in_parole(prima["sveglia"]) + ").")
         cambiamenti.append(CambiamentoRoutine(cosa="sveglia", testo=testo))
     if cambiato(prima["sonno"], ora["sonno"], SOGLIA_SONNO_MINUTI, 0):
         durata = durata_in_parole(abs(ora["sonno"] - prima["sonno"]))
-        testo = ("Sleeps about " + durata + " " + piu_o_meno(prima["sonno"], ora["sonno"]) + " than usual ("
+        # "in bed", mai "sleeps": dalle telecamere non si può sapere se dorme (Marco, 02/12).
+        testo = ("Spends about " + durata + " " + piu_o_meno(prima["sonno"], ora["sonno"]) + " in bed than usual ("
                  + un_decimale(ora["sonno"] / 60) + " h instead of " + un_decimale(prima["sonno"] / 60)
                  + " h a night).")
         cambiamenti.append(CambiamentoRoutine(cosa="sonno", testo=testo))

@@ -497,8 +497,8 @@ def test_cambiamenti_veri_con_le_frasi():
     # questa settimana: 800 ml, sveglia alle 8:00 (9 ore e mezza), mezz'ora di agitazione
     eventi.extend(settimane_tipo(SETTIMANA, 7, 4, "08:00", "17:30"))
     assert cambiamenti(eventi) == [
-        ("sveglia", "Wakes up about 1.5 hours later than usual (08:00 instead of 06:30)."),
-        ("sonno", "Sleeps about 1.5 hours more than usual (9.5 h instead of 8 h a night)."),
+        ("sveglia", "Gets up about 1.5 hours later than usual (08:00 instead of 06:30)."),
+        ("sonno", "Spends about 1.5 hours more in bed than usual (9.5 h instead of 8 h a night)."),
         ("acqua", "Drinks 33% less water than usual (800 ml instead of 1200 ml a day)."),
         ("agitazione", "Agitated (pacing) more than usual (30 minutes a day instead of 5)."),
     ]
