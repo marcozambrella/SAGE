@@ -17,6 +17,10 @@ Scelte provate, tutte sulla validazione (richiamo medio delle due classi), numer
   con la telecamera di lato le sue anche finiscono sopra il bordo alto del box);
 - quale parte della persona deve stare dentro: centro del box, anche, caviglie, o una quota dell'area del box.
 Finestra a letto se la persona è dentro in almeno metà dei fotogrammi in cui c'è. Senza letto trovato: fuori.
+Marco (2/12 sera), contro i falsi "a letto" di chi sta seduto accanto o in piedi davanti al letto: conta solo un box
+interno, più piccolo del 25% (lato ×0,75, stesso centro), o del 35% se non basta; le anche devono starci dentro.
+Si prova anche con il box interno allargato verso l'alto (metà dell'altezza del letto) e si sceglie sulla validazione.
+I 3 minuti di fila dentro il box (sempre Marco) non si misurano qui: le clip durano 30 s.
 
 Uso: python3 allenamento/tara_letto.py runs/sonno/letti.json
 """
@@ -42,6 +46,8 @@ MODI_DEL_BOX = ["tutto il video", "solo il passato"]
 CONFIDENZE_LETTO = [0.05, 0.1, 0.25, 0.4]
 MARGINI = [0.0, 0.1, 0.2]          # quota della larghezza e dell'altezza del letto aggiunta per lato
 MARGINI_IN_ALTO = [0.0, 0.25, 0.5]  # quota dell'altezza del letto aggiunta in più sopra
+# box interni di Marco: margine negativo per lato (lato ×0,75 → -0,125 per parte; ×0,65 → -0,175)
+BOX_INTERNI = [("box interno ×0,75", -0.125), ("box interno ×0,65", -0.175)]
 PARTI = ["centro", "anche", "caviglie", "area 0,3", "area 0,5", "area 0,7"]
 
 
@@ -177,7 +183,8 @@ def carica_video_letto() -> dict:
                 letto[seduta_o_sdraiata] = A_LETTO
             if altrove and not sul_letto:
                 letto[seduta_o_sdraiata] = FUORI_DAL_LETTO
-            video[divisione].append({"id": voce["id"], "persona": voce["persona"], "letto": letto})
+            video[divisione].append({"id": voce["id"], "persona": voce["persona"], "letto": letto,
+                                     "etichette": voce["etichette"]})
     return video
 
 
@@ -228,17 +235,27 @@ def classe_della_regola(voce: dict, letti: dict, fine: int, modo: str, confidenz
 def valuta(voci: list, letti: dict, modo: str, confidenza: float, margine: float, margine_in_alto: float,
            parte: str) -> dict:
     confusione = np.zeros((2, 2), dtype=np.int64)
+    # i falsi "a letto" per tipo: seduto o sdraiato su sedia o divano (Charades), in piedi o cammina (GMDCSA),
+    # seduto o sdraiato su pavimento o sedia (GMDCSA)
+    falsi = {"sedia o divano": 0, "in piedi": 0, "pavimento o sedia": 0}
     for voce in voci:
         for fine, classe in finestre_a_letto(voce):
             predetta = classe_della_regola(voce, letti, fine, modo, confidenza, margine, margine_in_alto, parte)
             confusione[classe, predetta] += 1
+            if classe == FUORI_DAL_LETTO and predetta == A_LETTO:
+                if voce["id"].startswith("charades"):
+                    falsi["sedia o divano"] += 1
+                elif voce["etichette"][fine] == FUORI:
+                    falsi["in piedi"] += 1
+                else:
+                    falsi["pavimento o sedia"] += 1
     richiami = []
     for classe in range(2):
         if confusione[classe].sum() > 0:
             richiami.append(confusione[classe, classe] / confusione[classe].sum())
     accuratezza = float(np.trace(confusione)) / max(int(confusione.sum()), 1)
     return {"accuratezza": round(accuratezza, 4), "richiamo_medio": round(float(np.mean(richiami)), 4),
-            "confusione": confusione.tolist()}
+            "confusione": confusione.tolist(), "falsi_a_letto": falsi}
 
 
 if __name__ == "__main__":
@@ -269,4 +286,18 @@ if __name__ == "__main__":
     print("scelte sulla validazione (box, confidenza, margine, in alto, parte):", migliore, flush=True)
     modo, confidenza, margine, margine_in_alto, parte = migliore["scelte"]
     print("test:", valuta(voci["test"], letti, modo, confidenza, margine, margine_in_alto, parte), flush=True)
+    # box interni di Marco: anche dentro, box del letto più sicuro del video; si sceglie confidenza e allargamento in
+    # alto sulla validazione
+    for nome, margine in BOX_INTERNI:
+        migliore = None
+        for confidenza in CONFIDENZE_LETTO:
+            for margine_in_alto in [0.0, 0.5]:
+                prova = valuta(voci["val"], letti, "tutto il video", confidenza, margine, margine_in_alto, "anche")
+                if migliore is None or prova["richiamo_medio"] > migliore["richiamo_medio"]:
+                    migliore = prova
+                    migliore["scelte"] = (confidenza, margine_in_alto)
+        print(f"{nome}, scelte sulla validazione (confidenza, in alto):", migliore, flush=True)
+        confidenza, margine_in_alto = migliore["scelte"]
+        risultato = valuta(voci["test"], letti, "tutto il video", confidenza, margine, margine_in_alto, "anche")
+        print(f"{nome}, test:", risultato, flush=True)
     print("righe = vero, colonne = regola, nell'ordine", NOMI, flush=True)
