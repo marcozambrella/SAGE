@@ -10,7 +10,7 @@ import {
   leggiReportGiornaliero,
   messaggioErrore,
 } from "../api";
-import { promemoria, urgenti } from "../avvisi";
+import { allarmeUscitaDemo, promemoria, senzaUsciteMute, urgenti } from "../avvisi";
 import { bevuteNonMisurate, orariDose, testoNonMisurate } from "../descrizioni";
 import { giornoLungo, millilitri, oggiNellaCasa } from "../formato";
 import { bevuteAMano, pastiAMano, sommaMl, useInserimenti } from "../inserimenti";
@@ -171,7 +171,10 @@ function OggiCasaDemo() {
       />
 
       {/* Avvisi letti ogni 10 secondi (D60): gli urgenti in rosso, i promemoria più tranquilli. */}
-      <RiquadroUrgenti avvisi={urgenti(avvisi)} fusoOrario={fuso} />
+      <RiquadroUrgenti
+        avvisi={senzaUsciteMute(urgenti(avvisi), allarmeUscitaDemo(personalizzazione))}
+        fusoOrario={fuso}
+      />
       <ListaPromemoria avvisi={promemoria(avvisi)} fusoOrario={fuso} />
 
       <InserisciAMano

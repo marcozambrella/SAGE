@@ -1,12 +1,87 @@
 // Avvisi della casa demo (D60): si leggono ogni 10 secondi mentre la web app è aperta. Per ogni urgente nuovo
 // parte anche una notifica del browser, se la famiglia l'ha permessa (notifiche.ts).
 import { useEffect, useState } from "react";
-import type { Avviso, TipoAvviso } from "./contratti";
+import type { Avviso, Personalizzazione, TipoAvviso } from "./contratti";
 import { leggiAvvisiDemo, leggiPeriodoDemo } from "./api";
 import type { NomeIcona } from "./componenti/Icona";
 import { notificaUrgentiNuovi, preparaNotifiche } from "./notifiche";
 
 const OGNI_QUANTI_MILLISECONDI = 10000;
+
+// ---------- Allarme uscita in pausa o spento ----------
+// Pausa e spegnimento si decidono solo nella web app e restano nel browser: nella casa propria dentro la
+// personalizzazione, nella casa demo sotto una chiave sua. Finché l'allarme è in pausa o spento la web app non
+// mostra e non notifica gli avvisi "uscita"; l'evento resta comunque in History.
+const CHIAVE_USCITA_DEMO = "sage.allarme-uscita.demo";
+
+export type AllarmeUscita = {
+  attivo: boolean;
+  // Fino a quando è in pausa (ISO con fuso), null se non è in pausa.
+  pausa_fino_a: string | null;
+};
+
+// True se la pausa non è ancora finita.
+export function inPausa(pausaFinoA: string | null): boolean {
+  if (pausaFinoA === null) {
+    return false;
+  }
+  return new Date(pausaFinoA).getTime() > Date.now();
+}
+
+export function allarmeUscitaMuto(allarme: AllarmeUscita): boolean {
+  return !allarme.attivo || inPausa(allarme.pausa_fino_a);
+}
+
+// Quello che la famiglia ha deciso nella casa demo; null se non ha mai toccato l'allarme in questo browser.
+export function leggiAllarmeUscitaDemo(): AllarmeUscita | null {
+  let testo: string | null = null;
+  try {
+    testo = localStorage.getItem(CHIAVE_USCITA_DEMO);
+  } catch {
+    return null;
+  }
+  if (testo === null) {
+    return null;
+  }
+  try {
+    return JSON.parse(testo) as AllarmeUscita;
+  } catch {
+    return null;
+  }
+}
+
+export function salvaAllarmeUscitaDemo(allarme: AllarmeUscita) {
+  try {
+    localStorage.setItem(CHIAVE_USCITA_DEMO, JSON.stringify(allarme));
+  } catch {
+    // Senza spazio locale la scelta vale finché la pagina resta aperta.
+  }
+}
+
+// L'allarme uscita della casa demo: la scelta fatta nel browser, altrimenti quello della personalizzazione.
+export function allarmeUscitaDemo(personalizzazione: Personalizzazione): AllarmeUscita {
+  const salvato = leggiAllarmeUscitaDemo();
+  if (salvato !== null) {
+    return salvato;
+  }
+  return {
+    attivo: personalizzazione.regole.allarme_uscita_attivo,
+    pausa_fino_a: personalizzazione.regole.pausa_fino_a,
+  };
+}
+
+export function senzaUsciteMute(avvisi: Avviso[], allarme: AllarmeUscita): Avviso[] {
+  if (!allarmeUscitaMuto(allarme)) {
+    return avvisi;
+  }
+  const rimasti: Avviso[] = [];
+  for (const avviso of avvisi) {
+    if (avviso.tipo !== "uscita") {
+      rimasti.push(avviso);
+    }
+  }
+  return rimasti;
+}
 
 // null finché non è arrivata la prima risposta (e sempre, fuori dalla casa demo).
 export function useAvvisiDemo(demo: boolean): Avviso[] | null {
@@ -24,7 +99,13 @@ export function useAvvisiDemo(demo: boolean): Avviso[] | null {
         const nuovi = await leggiAvvisiDemo(giorno);
         if (!fermato) {
           setAvvisi(nuovi);
-          notificaUrgentiNuovi(nuovi);
+          // Con l'allarme uscita in pausa o spento le uscite non si notificano (e non diventano "già viste").
+          const allarme = leggiAllarmeUscitaDemo();
+          if (allarme === null) {
+            notificaUrgentiNuovi(nuovi);
+          } else {
+            notificaUrgentiNuovi(senzaUsciteMute(nuovi, allarme));
+          }
         }
       } catch {
         // Niente rete o server che si sta svegliando: si riprova al giro dopo.
