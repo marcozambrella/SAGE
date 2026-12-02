@@ -1,5 +1,6 @@
 """Storico simulato della casa demo (D22): alcune settimane di eventi plausibili con simulato=True, per i grafici dei
-trend e per la web app in sviluppo. Gli eventi passano dalla stessa chiamata del programma di casa.
+trend e per la web app in sviluppo. Gli eventi passano dalla stessa chiamata del programma di casa: cadute, uscite
+vietate e inattività fanno nascere i loro avvisi come quelle vere, i promemoria li calcola il backend.
 
 Riproducibile: con lo stesso seme escono gli stessi eventi con gli stessi id, quindi rimandarli non crea doppioni.
 Se la casa demo non ha ancora una personalizzazione, lo script manda quella d'esempio qui sotto.
@@ -39,15 +40,19 @@ from backend.regole import MINUTI_RITARDO_MASSIMO, dosi_previste, giorno_locale,
 SEME_PREDEFINITO = 7
 SETTIMANE_PREDEFINITE = 4
 
-# acqua bevuta in un giorno (ml): gaussiana con questa media e variazione, poi tenuta tra minimo e massimo
+# acqua bevuta in un giorno (ml): gaussiana con questa media e variazione, poi tenuta tra minimo e massimo. Un giorno
+# normale non scende sotto metà dell'obiettivo d'esempio (1500 ml): così i giorni di poca acqua si distinguono.
 ACQUA_MEDIA_ML = 1250
 ACQUA_VARIAZIONE_ML = 250
-ACQUA_MINIMA_ML = 600
+ACQUA_MINIMA_ML = 850
 ACQUA_MASSIMA_ML = 2000
-# 3 giorni di fila con poca acqua (Marco, 24/11) e pasti scarsi (25/11): un calo da notare nei trend. Cadono
-# nell'ultima settimana, così si vedono sia nel trend settimanale sia in quello mensile.
+# 3 giorni di fila con poca acqua (Marco, 24/11), pasti scarsi, notti agitate con più visite al bagno e più agitazione
+# (25/11): un calo da notare nei trend e nei cambi di routine. Cadono nell'ultima settimana, così si vedono sia nel
+# trend settimanale sia in quello mensile.
 GIORNI_DI_POCA_ACQUA = 3
-FATTORE_POCA_ACQUA = 0.5
+# nei giorni di poca acqua beve tra questi ml, meno di metà dell'obiettivo d'esempio
+ACQUA_POCA_MINIMA_ML = 400
+ACQUA_POCA_MASSIMA_ML = 650
 BEVUTE_MINIME = 4
 BEVUTE_MASSIME = 9
 
@@ -62,10 +67,22 @@ PROBABILITA_PASTO_SALTATO = 0.05
 CATEGORIE_MANGIATO = ["tutto", "meta", "meno_di_meta", None]
 PESI_MANGIATO = [50, 35, 10, 5]
 # nei giorni di poca acqua mangia anche poco: la stessa settimana difficile si vede in tutti e due i trend
-PESI_MANGIATO_GIORNI_DIFFICILI = [10, 30, 55, 5]
+PESI_MANGIATO_GIORNI_DIFFICILI = [5, 15, 75, 5]
 
-# alzate per notte: 0, 1, 2 o 3 con questi pesi
-PESI_ALZATE_PER_NOTTE = [35, 40, 20, 5]
+# alzate per notte con questi pesi; nelle notti agitate dei giorni difficili ce ne sono di più
+ALZATE_PER_NOTTE = [0, 1, 2, 3, 4]
+PESI_ALZATE_PER_NOTTE = [35, 40, 20, 5, 0]
+PESI_ALZATE_NOTTI_AGITATE = [0, 10, 30, 40, 20]
+DURATA_MINIMA_ALZATA = 3
+DURATA_MASSIMA_ALZATA = 25
+# sonno (API.md, "Ore di sonno"): si addormenta tra le 22:00 e le 23:30 e dorme tra 6 e 8 ore, alzate escluse; nelle
+# notti agitate dorme verso il minimo
+ADDORMENTARSI_DAL_MINUTO = 22 * 60
+ADDORMENTARSI_AL_MINUTO = 23 * 60 + 30
+SONNO_MINIMO_MINUTI = 6 * 60 + 30
+SONNO_MASSIMO_MINUTI = 8 * 60
+SONNO_MINIMO_NOTTI_AGITATE = 6 * 60
+SONNO_MASSIMO_NOTTI_AGITATE = 6 * 60 + 45
 # un numero fisso di cadute in giorni a caso: con una probabilità al giorno potrebbero non essercene (trend vuoti)
 CADUTE_PER_SETTIMANA = 0.5
 USCITE_PERMESSE_MASSIME = 2
@@ -80,6 +97,23 @@ CENE = [["soup", "bread"], ["omelette", "salad"], ["ham", "cheese", "bread"], ["
 PASTI = [(7 * 60 + 30, 9 * 60, COLAZIONI), (12 * 60, 13 * 60 + 30, PRANZI), (19 * 60, 20 * 60 + 30, CENE)]
 STANZE_DELLE_CADUTE = ["bathroom", "kitchen", "living room", "bedroom"]
 PERCORSI_NOTTURNI = [["bedroom", "bathroom"], ["bedroom", "bathroom"], ["bedroom", "kitchen"], ["bedroom", "hall"]]
+# nelle notti agitate ogni alzata è per il bagno
+PERCORSO_AL_BAGNO = ["bedroom", "bathroom"]
+
+# agitazione (API.md): episodi al giorno con questi pesi, di più nei giorni difficili; quasi sempre tra le 16 e le 20
+# (sundowning)
+EPISODI_DI_AGITAZIONE = [0, 1, 2, 3]
+PESI_AGITAZIONE = [55, 30, 15, 0]
+PESI_AGITAZIONE_GIORNI_DIFFICILI = [0, 20, 50, 30]
+PROBABILITA_AGITAZIONE_DI_SERA = 0.75
+MINUTI_AGITAZIONE = (5, 15)
+MINUTI_AGITAZIONE_GIORNI_DIFFICILI = (10, 30)
+# visite al bagno di giorno (quelle di notte sono le alzate per il bagno)
+VISITE_BAGNO_MINIME = 3
+VISITE_BAGNO_MASSIME = 6
+DURATA_MASSIMA_VISITA = 8
+# una sola inattività in tutto lo storico: di giorno, per poco più delle ore_inattivita della personalizzazione
+MINUTI_IN_PIU_INATTIVITA = (15, 60)
 
 # Usata solo se la casa demo non ha ancora una personalizzazione (di solito la manda il programma di casa).
 PERSONALIZZAZIONE_DEMO = Personalizzazione(
@@ -97,7 +131,8 @@ PERSONALIZZAZIONE_DEMO = Personalizzazione(
         TelecameraPrevista(id="camera", nome="Bedroom", stanza="bedroom"),
         TelecameraPrevista(id="ingresso", nome="Front door", stanza="hall"),
     ],
-    regole=RegoleAllarmi(orari_uscita_vietati=[FasciaOraria(dalle="21:00", alle="07:00")]),
+    # visite al bagno accese solo nella casa demo (Marco, 2/12): nelle altre case restano spente di base
+    regole=RegoleAllarmi(orari_uscita_vietati=[FasciaOraria(dalle="21:00", alle="07:00")], visite_bagno_attive=True),
 )
 
 # se la personalizzazione non ha contenitori si beve da un bicchiere
@@ -141,6 +176,9 @@ def dati_evento(
     fine_testo = None
     if fine is not None:
         fine_testo = fine.isoformat()
+    # le visite al bagno le vede l'analizzatore "bagno" (contratti/configurazione.py)
+    if tipo == "visita_bagno":
+        fonte["analizzatore"] = "bagno"
     return {
         "tipo": tipo,
         "inizio": inizio.isoformat(),
@@ -174,20 +212,40 @@ def minuti_permessi(vietati: list[int]) -> list[int]:
     return minuti
 
 
+def contenitore_piu_grande(contenitori: list[Contenitore]) -> Contenitore:
+    scelto = contenitori[0]
+    for contenitore in contenitori:
+        if contenitore.capienza_ml > scelto.capienza_ml:
+            scelto = contenitore
+    return scelto
+
+
 def bevute(
     rng: random.Random, data: datetime.date, personalizzazione: Personalizzazione, fuso: ZoneInfo, poca_acqua: bool
 ) -> list:
     acqua_del_giorno = tra(rng.gauss(ACQUA_MEDIA_ML, ACQUA_VARIAZIONE_ML), ACQUA_MINIMA_ML, ACQUA_MASSIMA_ML)
     if poca_acqua:
-        acqua_del_giorno = acqua_del_giorno * FATTORE_POCA_ACQUA
+        acqua_del_giorno = rng.uniform(ACQUA_POCA_MINIMA_ML, ACQUA_POCA_MASSIMA_ML)
     numero = rng.randint(BEVUTE_MINIME, BEVUTE_MASSIME)
     contenitori = personalizzazione.contenitori
     if len(contenitori) == 0:
         contenitori = [BICCHIERE]
-    eventi = []
+    # bevute diverse tra loro ma che sommano proprio l'acqua del giorno: pesi a caso, divisi per la loro somma
+    pesi = []
     for _ in range(numero):
+        pesi.append(rng.uniform(0.7, 1.3))
+    somma_pesi = sum(pesi)
+    # beve lungo la giornata, dalle 7:30 alle 19:00 (poco la sera, anche per non alzarsi di notte): ogni bevuta nella
+    # sua parte della giornata, così alle 16 di solito ha già bevuto più di metà
+    primo_minuto = 7 * 60 + 30
+    parte = (19 * 60 - primo_minuto) // numero
+    eventi = []
+    for indice in range(numero):
+        voluti_ml = acqua_del_giorno * pesi[indice] / somma_pesi
         contenitore = rng.choice(contenitori)
-        voluti_ml = acqua_del_giorno / numero * rng.uniform(0.7, 1.3)
+        # se non sta nel contenitore scelto (più di un bicchiere) beve dal più grande
+        if voluti_ml > contenitore.capienza_ml:
+            contenitore = contenitore_piu_grande(contenitori)
         # calcolo dei ml dalla percentuale di altezza come il programma di casa (D9)
         percentuale = round(min(voluti_ml / contenitore.capienza_ml * 100, 100), 1)
         altezza_px = round(rng.uniform(120, 300), 1)
@@ -201,7 +259,7 @@ def bevute(
             "percentuale": percentuale,
             "ml": round(percentuale / 100 * contenitore.capienza_ml, 1),
         }
-        inizio = momento(data, rng.randint(7 * 60 + 30, 21 * 60 + 30), fuso)
+        inizio = momento(data, primo_minuto + indice * parte + rng.randint(0, parte - 1), fuso)
         eventi.append(dati_evento(rng, personalizzazione, "bevuta", inizio, None, "kitchen", valori))
     return eventi
 
@@ -256,17 +314,142 @@ def pasti(
     return eventi
 
 
-def alzate_notturne(
-    rng: random.Random, data: datetime.date, personalizzazione: Personalizzazione, fuso: ZoneInfo
+def notte(
+    rng: random.Random,
+    data: datetime.date,
+    personalizzazione: Personalizzazione,
+    fuso: ZoneInfo,
+    agitata: bool,
+    con_sonno: bool,
 ) -> list:
-    numero = rng.choices([0, 1, 2, 3], weights=PESI_ALZATE_PER_NOTTE)[0]
+    """La notte che finisce la mattina di `data`: le alzate e i pezzi di sonno nella zona letto tra un'alzata e
+    l'altra. Senza `con_sonno` solo le alzate: il sonno comincerebbe la sera prima, fuori dallo storico."""
+    pesi = PESI_ALZATE_PER_NOTTE
+    sonno_minimo = SONNO_MINIMO_MINUTI
+    sonno_massimo = SONNO_MASSIMO_MINUTI
+    if agitata:
+        pesi = PESI_ALZATE_NOTTI_AGITATE
+        sonno_minimo = SONNO_MINIMO_NOTTI_AGITATE
+        sonno_massimo = SONNO_MASSIMO_NOTTI_AGITATE
+    numero = rng.choices(ALZATE_PER_NOTTE, weights=pesi)[0]
+    giorno_prima = data - datetime.timedelta(days=1)
+    addormentato = momento(giorno_prima, rng.randint(ADDORMENTARSI_DAL_MINUTO, ADDORMENTARSI_AL_MINUTO), fuso)
+    sonno_minuti = rng.randint(sonno_minimo, sonno_massimo)
+
+    # Le alzate iniziano tra le 00:30 e le 05:30 (dentro gli orari di notte predefiniti, 22:00 → 07:00) e almeno
+    # un'ora di sonno prima del risveglio. Ognuna nella sua parte dell'intervallo, così non si sovrappongono: anche
+    # con il sonno più corto l'intervallo è di almeno 150 minuti, cioè 37 minuti per ognuna di 4 alzate.
+    primo_inizio = momento(data, 30, fuso)
+    ultimo_inizio = momento(data, 5 * 60 + 30, fuso)
+    un_ora_prima_del_risveglio = addormentato + datetime.timedelta(minutes=sonno_minuti - 60)
+    ultimo_inizio = min(ultimo_inizio, un_ora_prima_del_risveglio)
+    minuti_disponibili = int((ultimo_inizio - primo_inizio).total_seconds() // 60)
+    alzate = []
+    for indice in range(numero):
+        parte = minuti_disponibili // numero
+        # almeno 5 minuti tra la fine di un'alzata e la parte dopo
+        spostamento = rng.randint(0, parte - DURATA_MASSIMA_ALZATA - 5)
+        inizio = primo_inizio + datetime.timedelta(minutes=indice * parte + spostamento)
+        fine = inizio + datetime.timedelta(minutes=rng.randint(DURATA_MINIMA_ALZATA, DURATA_MASSIMA_ALZATA))
+        alzate.append((inizio, fine))
+
+    eventi = []
+    if con_sonno:
+        # un pezzo di sonno fino a ogni alzata, poi uno dopo l'ultima fino al risveglio
+        inizio_pezzo = addormentato
+        sonno_che_resta = sonno_minuti
+        for inizio_alzata, fine_alzata in alzate:
+            eventi.append(dati_evento(rng, personalizzazione, "sonno", inizio_pezzo, inizio_alzata, "bedroom",
+                                      {"zona_id": "letto"}))
+            dormito = (inizio_alzata - inizio_pezzo).total_seconds() / 60
+            sonno_che_resta = sonno_che_resta - dormito
+            inizio_pezzo = fine_alzata
+        risveglio = inizio_pezzo + datetime.timedelta(minutes=sonno_che_resta)
+        eventi.append(dati_evento(rng, personalizzazione, "sonno", inizio_pezzo, risveglio, "bedroom",
+                                  {"zona_id": "letto"}))
+    for inizio, fine in alzate:
+        percorso = rng.choice(PERCORSI_NOTTURNI)
+        if agitata:
+            percorso = PERCORSO_AL_BAGNO
+        eventi.append(dati_evento(rng, personalizzazione, "alzata_notturna", inizio, fine, "bedroom",
+                                  {"stanze": percorso}))
+        # un'alzata per il bagno passa dalla porta del bagno: entra un minuto dopo e esce un minuto prima di tornare
+        if "bathroom" in percorso:
+            entra = inizio + datetime.timedelta(minutes=1)
+            esce = fine - datetime.timedelta(minutes=1)
+            eventi.append(dati_evento(rng, personalizzazione, "visita_bagno", entra, esce, "hall",
+                                      {"zona_id": "porta-bagno"}))
+    return eventi
+
+
+def agitazione(
+    rng: random.Random, data: datetime.date, personalizzazione: Personalizzazione, fuso: ZoneInfo, difficile: bool
+) -> list:
+    pesi = PESI_AGITAZIONE
+    minimo, massimo = MINUTI_AGITAZIONE
+    if difficile:
+        pesi = PESI_AGITAZIONE_GIORNI_DIFFICILI
+        minimo, massimo = MINUTI_AGITAZIONE_GIORNI_DIFFICILI
+    numero = rng.choices(EPISODI_DI_AGITAZIONE, weights=pesi)[0]
     eventi = []
     for _ in range(numero):
-        # tra le 00:30 e le 05:30: dentro gli orari di notte predefiniti (22:00 → 07:00)
-        inizio = momento(data, rng.randint(30, 5 * 60 + 30), fuso)
-        fine = inizio + datetime.timedelta(minutes=rng.randint(3, 25))
-        valori = {"stanze": rng.choice(PERCORSI_NOTTURNI)}
-        eventi.append(dati_evento(rng, personalizzazione, "alzata_notturna", inizio, fine, "bedroom", valori))
+        if rng.random() < PROBABILITA_AGITAZIONE_DI_SERA:
+            minuto = rng.randint(16 * 60, 19 * 60 + 30)
+        else:
+            minuto = rng.randint(10 * 60, 15 * 60 + 30)
+        inizio = momento(data, minuto, fuso)
+        minuti = rng.randint(minimo, massimo)
+        fine = inizio + datetime.timedelta(minutes=minuti)
+        # cammina avanti e indietro: una o due inversioni al minuto
+        valori = {"inversioni": round(minuti * rng.uniform(1, 2))}
+        eventi.append(dati_evento(rng, personalizzazione, "agitazione", inizio, fine, "hall", valori))
+    return eventi
+
+
+def visite_al_bagno_di_giorno(
+    rng: random.Random, data: datetime.date, personalizzazione: Personalizzazione, fuso: ZoneInfo
+) -> list:
+    numero = rng.randint(VISITE_BAGNO_MINIME, VISITE_BAGNO_MASSIME)
+    # dalle 7:30 alle 21:30, ognuna nella sua parte della giornata: due visite che si sovrappongono sarebbero lo stesso
+    # fatto per il coordinatore
+    primo_minuto = 7 * 60 + 30
+    parte = (14 * 60) // numero
+    eventi = []
+    for indice in range(numero):
+        minuto = primo_minuto + indice * parte + rng.randint(0, parte - DURATA_MASSIMA_VISITA - 5)
+        inizio = momento(data, minuto, fuso)
+        fine = inizio + datetime.timedelta(minutes=rng.randint(2, DURATA_MASSIMA_VISITA))
+        eventi.append(dati_evento(rng, personalizzazione, "visita_bagno", inizio, fine, "hall",
+                                  {"zona_id": "porta-bagno"}))
+    return eventi
+
+
+def con_inattivita(
+    rng: random.Random, data: datetime.date, personalizzazione: Personalizzazione, fuso: ZoneInfo, altri: list
+) -> list:
+    """Gli eventi del giorno con un'inattività nel primo pomeriggio (per esempio addormentata in poltrona, fuori dalle
+    telecamere): tolti quelli che cadono nelle ore in cui nessuno la vede, tranne le bevute che vanno a dopo. Due grezzi
+    come dal programma di casa: uno quando scatta l'allarme (fine None) e uno con la fine quando ricompare (API.md)."""
+    ultima_volta = momento(data, rng.randint(13 * 60, 14 * 60 + 30), fuso)
+    minimo, massimo = MINUTI_IN_PIU_INATTIVITA
+    minuti = personalizzazione.regole.ore_inattivita * 60 + rng.randint(minimo, massimo)
+    ricompare = ultima_volta + datetime.timedelta(minutes=minuti)
+    eventi = []
+    for dati in altri:
+        inizio = datetime.datetime.fromisoformat(dati["inizio"])
+        fine = inizio
+        if dati["fine"] is not None:
+            fine = datetime.datetime.fromisoformat(dati["fine"])
+        if fine < ultima_volta or inizio > ricompare:
+            eventi.append(dati)
+        elif dati["tipo"] == "bevuta":
+            # beve quando ricompare: l'acqua del giorno resta quella e nel trend non c'è un calo finto
+            spostata = ricompare + datetime.timedelta(minutes=rng.randint(5, 90))
+            dati["inizio"] = spostata.isoformat()
+            eventi.append(dati)
+    valori = {"ultima_telecamera_id": telecamera_della_stanza(personalizzazione, "kitchen")}
+    eventi.append(dati_evento(rng, personalizzazione, "inattivita", ultima_volta, None, "kitchen", valori))
+    eventi.append(dati_evento(rng, personalizzazione, "inattivita", ultima_volta, ricompare, "kitchen", valori))
     return eventi
 
 
@@ -308,14 +491,21 @@ def eventi_del_giorno(
     permessi: list[int],
     con_caduta: bool,
     poca_acqua: bool,
+    con_sonno: bool,
+    inattivo: bool,
 ) -> list[EventoBase]:
     fuso = ZoneInfo(personalizzazione.fuso_orario)
     tutti = []
     tutti.extend(bevute(rng, data, personalizzazione, fuso, poca_acqua))
     tutti.extend(prese_dei_farmaci(rng, data, personalizzazione, fuso))
     tutti.extend(pasti(rng, data, personalizzazione, fuso, poca_acqua))
-    tutti.extend(alzate_notturne(rng, data, personalizzazione, fuso))
+    # le notti dei giorni di poca acqua sono agitate: la stessa settimana difficile
+    tutti.extend(notte(rng, data, personalizzazione, fuso, poca_acqua, con_sonno))
     tutti.extend(cadute_e_uscite(rng, data, personalizzazione, fuso, vietati, permessi, con_caduta))
+    tutti.extend(agitazione(rng, data, personalizzazione, fuso, poca_acqua))
+    tutti.extend(visite_al_bagno_di_giorno(rng, data, personalizzazione, fuso))
+    if inattivo:
+        tutti = con_inattivita(rng, data, personalizzazione, fuso, tutti)
 
     eventi = []
     numero = 0
@@ -343,13 +533,17 @@ def genera_storico(
     primo_minimo = max(numero_giorni - 7, 0)
     primo_massimo = max(numero_giorni - GIORNI_DI_POCA_ACQUA, 0)
     primo_poca_acqua = rng.randint(primo_minimo, primo_massimo)
+    giorno_inattivo = rng.randrange(numero_giorni)
     eventi = []
     for indice in range(numero_giorni):
         data = dal + datetime.timedelta(days=indice)
         con_caduta = indice in giorni_con_caduta
         poca_acqua = primo_poca_acqua <= indice < primo_poca_acqua + GIORNI_DI_POCA_ACQUA
+        # il sonno del primo giorno comincerebbe il giorno prima: /demo/periodo aprirebbe un giorno quasi vuoto
+        con_sonno = indice > 0
+        inattivo = indice == giorno_inattivo
         eventi.extend(eventi_del_giorno(rng, data, personalizzazione, seme, vietati, permessi, con_caduta,
-                                        poca_acqua))
+                                        poca_acqua, con_sonno, inattivo))
     return eventi
 
 
@@ -379,12 +573,24 @@ def carica_storico(
     dal = fino_al - datetime.timedelta(days=settimane * 7 - 1)
     eventi = genera_storico(personalizzazione, dal, fino_al, seme)
 
-    dati_eventi = []
+    # Come dal programma di casa, la fine di un'inattività arriva dopo l'allarme: mandata insieme, la persona
+    # risulterebbe già rivista e l'avviso non nascerebbe (API.md, "Avvisi nella web app").
+    prima_chiamata = []
+    seconda_chiamata = []
     for evento in eventi:
-        dati_eventi.append(LETTORE_EVENTO.dump_python(evento, mode="json"))
-    risposta = client.post("/programma-casa/eventi", json=dati_eventi, headers=intestazioni)
-    risposta.raise_for_status()
-    return risposta.json()
+        dati = LETTORE_EVENTO.dump_python(evento, mode="json")
+        if evento.tipo == "inattivita" and evento.fine is not None:
+            seconda_chiamata.append(dati)
+        else:
+            prima_chiamata.append(dati)
+    ricevuti = 0
+    nuovi = 0
+    for dati_eventi in [prima_chiamata, seconda_chiamata]:
+        risposta = client.post("/programma-casa/eventi", json=dati_eventi, headers=intestazioni)
+        risposta.raise_for_status()
+        ricevuti = ricevuti + risposta.json()["ricevuti"]
+        nuovi = nuovi + risposta.json()["nuovi"]
+    return {"ricevuti": ricevuti, "nuovi": nuovi}
 
 
 def main() -> None:

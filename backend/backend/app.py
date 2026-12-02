@@ -1,17 +1,15 @@
-"""API del backend SAGE (contratti/API.md): lettura pubblica della casa demo per la web app, chiamate del
-programma di casa con il suo token, chiamata per il cron esterno e webhook di Telegram. Documentazione su /docs.
+"""API del backend SAGE (contratti/API.md): lettura pubblica della casa demo per la web app (avvisi compresi),
+chiamate del programma di casa con il suo token e chiamata per il cron esterno. Documentazione su /docs.
 
 Avvio in sviluppo, dalla radice del repo:  uv run uvicorn backend.app:app --reload
 Variabili d'ambiente (in sviluppo nel file backend/.env, mai nel repo; online nelle impostazioni del servizio):
 - TOKEN_CASA: il token "Bearer" del programma di casa, lo stesso che ha nel suo .env.
 - TOKEN_CRON: il token "Bearer" del cron esterno che chiama /cron/controlli (D39).
 - DATABASE_URL: l'indirizzo PostgreSQL (Neon) online; se manca si usa il file SQLite backend/sage.sqlite3.
-- le variabili TELEGRAM_* del bot: vedi bot_telegram.py.
 """
 
 import base64
 import datetime
-import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -19,19 +17,17 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
-from telegram import Update
 
 from contratti.configurazione import Personalizzazione
 from contratti.eventi import TIPI_URGENTI, Evento, EventoBase
-from contratti.report import ReportGiornaliero, ReportPeriodo
+from contratti.report import Avviso, ReportGiornaliero, ReportPeriodo
 
-from backend.allarmi import messaggio_allarme, promemoria_da_mandare, scrivi_allarme_nel_log, serve_allarme
+from backend.allarmi import avvisi_del_giorno, serve_allarme
 from backend.archivio import ArchivioDatabase
-from backend.bot_telegram import avvia_bot, ferma_bot, manda_a_tutte_le_chat
 from backend.coordinatore import Coordinato, coordina, fine_o_inizio
 from backend.regole import (
     FUSO_ORARIO_PREDEFINITO,
@@ -40,6 +36,7 @@ from backend.regole import (
     giorno_locale,
 )
 from backend.report import (
+    SETTIMANE_DI_CONFRONTO,
     calcola_report_giornaliero,
     calcola_report_periodo,
     giorni_del_mese,
@@ -57,25 +54,17 @@ SQLITE_PREDEFINITO = CARTELLA_BACKEND / "sage.sqlite3"
 
 @asynccontextmanager
 async def ciclo_di_vita(app: FastAPI):
-    """All'avvio del server: segreti, database e bot Telegram; alla chiusura si ferma il bot (FastAPI vuole un
-    generatore: prima di yield l'avvio, dopo la chiusura). I test non lo fanno partire: mettono loro nello stato un
-    database di prova, token di prova e un finto bot."""
-    # i messaggi informativi di SAGE nel log del server (senza, Python mostra solo gli avvisi)
-    logging.basicConfig(format="%(levelname)s: %(name)s: %(message)s")
-    logging.getLogger("sage").setLevel(logging.INFO)
+    """All'avvio del server: segreti e database (FastAPI vuole un generatore: prima di yield l'avvio, dopo la
+    chiusura). I test non lo fanno partire: mettono loro nello stato un database di prova e token di prova."""
     # backend/.env; le variabili già impostate (es. sul server online) hanno la precedenza
     load_dotenv(CARTELLA_BACKEND / ".env")
     app.state.token_casa = os.environ.get("TOKEN_CASA", "")
     app.state.token_cron = os.environ.get("TOKEN_CRON", "")
-    app.state.segreto_webhook = os.environ.get("TELEGRAM_SEGRETO_WEBHOOK", "")
     indirizzo_database = os.environ.get("DATABASE_URL", "")
     if indirizzo_database == "":
         indirizzo_database = str(SQLITE_PREDEFINITO)
     app.state.archivio = ArchivioDatabase(indirizzo_database)
-    # None se il bot non è configurato: allarmi e promemoria finiscono solo nel log
-    app.state.telegram = await avvia_bot(app.state.archivio)
     yield
-    await ferma_bot(app.state.telegram)
 
 
 app = FastAPI(title="SAGE backend", description="Safety Alert Guardian Engine: demo home API", lifespan=ciclo_di_vita)
@@ -99,8 +88,8 @@ class PeriodoDemo(BaseModel):
 
 
 class RispostaControlli(BaseModel):
-    # promemoria delle dosi mandati in questo giro
-    promemoria: int
+    # il server ha risposto: il cron lo tiene sveglio (D39)
+    sveglio: bool
 
 
 def adesso() -> datetime.datetime:
@@ -131,15 +120,6 @@ def controlla_token_cron(
     """/cron/controlli vuole il token del cron esterno (D39)."""
     if credenziali is None or not segreto_giusto(credenziali.credentials, request.app.state.token_cron):
         raise HTTPException(status_code=401, detail="Missing or invalid cron token")
-
-
-async def manda_su_telegram(app: FastAPI, testo: str, foto: bytes | None, pulsanti_uscita: bool) -> None:
-    """Gira subito dopo la risposta (BackgroundTasks): chi chiama non aspetta Telegram."""
-    applicazione = app.state.telegram
-    if applicazione is None:
-        scrivi_allarme_nel_log(testo, foto)
-        return
-    await manda_a_tutte_le_chat(applicazione.bot, app.state.archivio, testo, foto, pulsanti_uscita)
 
 
 def personalizzazione_o_404(archivio: ArchivioDatabase) -> Personalizzazione:
@@ -184,7 +164,7 @@ def leggi_coordinati(
     tipo: str | None,
 ) -> list[Coordinato]:
     """Gli eventi coordinati con inizio da `dal` (compreso) ad `al` (escluso), dai grezzi salvati (API.md:
-    web app, report e Telegram usano solo questi)."""
+    web app, report e avvisi usano solo questi)."""
     inizio_lettura = None
     if dal is not None:
         inizio_lettura = dal - MARGINE_COORDINAMENTO
@@ -225,9 +205,11 @@ def report_di_periodo(
     al: datetime.date,
 ) -> ReportPeriodo:
     personalizzazione = personalizzazione_o_404(archivio)
-    # un giorno in più prima e dopo: le dosi vicine alla mezzanotte si possono prendere nel giorno accanto
+    # un giorno in più prima e dopo: le dosi vicine alla mezzanotte si possono prendere nel giorno accanto (e il sonno
+    # comincia la sera prima); prima ancora le settimane con cui si confrontano i cambi di routine
     un_giorno = datetime.timedelta(days=1)
-    eventi = eventi_dei_giorni(archivio, dal - un_giorno, al + un_giorno, personalizzazione.fuso_orario, None)
+    primo = dal - datetime.timedelta(weeks=SETTIMANE_DI_CONFRONTO) - un_giorno
+    eventi = eventi_dei_giorni(archivio, primo, al + un_giorno, personalizzazione.fuso_orario, None)
     return calcola_report_periodo(tipo, dal, al, eventi, personalizzazione, adesso())
 
 
@@ -286,6 +268,27 @@ def foto_evento_demo(request: Request, id_evento: str) -> Response:
     return Response(content=archivio.leggi_foto(coordinato.id_foto), media_type="image/jpeg")
 
 
+@app.get("/demo/avvisi", response_model=list[Avviso])
+def avvisi_demo(request: Request, data: datetime.date | None = None) -> list[Avviso]:
+    """Gli avvisi del giorno (di base oggi, nel fuso della casa) in ordine di ora (API.md, "Avvisi nella web app")."""
+    archivio = request.app.state.archivio
+    personalizzazione = archivio.leggi_personalizzazione()
+    fuso_orario = fuso_della_casa(archivio)
+    momento = adesso()
+    if data is None:
+        data = giorno_locale(momento, fuso_orario)
+    # dal giorno prima di ieri a domani: le dosi della sera prima e le prese vicine alla mezzanotte
+    dal = inizio_del_giorno(data - datetime.timedelta(days=2), fuso_orario)
+    al = inizio_del_giorno(data + datetime.timedelta(days=2), fuso_orario)
+    coordinati = leggi_coordinati(archivio, dal, al, None)
+    ids_urgenti = []
+    for coordinato in coordinati:
+        if coordinato.evento.tipo in TIPI_URGENTI:
+            ids_urgenti.extend(coordinato.grezzi)
+    grezzi_con_allarme = archivio.grezzi_con_allarme(ids_urgenti)
+    return avvisi_del_giorno(data, coordinati, grezzi_con_allarme, personalizzazione, momento)
+
+
 @app.get("/demo/report/giornaliero", response_model=ReportGiornaliero)
 def report_giornaliero_demo(request: Request, data: datetime.date) -> ReportGiornaliero:
     archivio = request.app.state.archivio
@@ -331,9 +334,9 @@ def ricevi_personalizzazione(request: Request, personalizzazione: Personalizzazi
 
 
 @app.post("/programma-casa/eventi", response_model=RispostaEventi, dependencies=[Depends(controlla_token_casa)])
-def ricevi_eventi(request: Request, eventi: list[Evento], compiti: BackgroundTasks) -> RispostaEventi:
-    """Salva i grezzi nuovi (un id già visto viene ignorato) e fa partire subito gli allarmi urgenti, uno per
-    evento coordinato (API.md, "Coordinamento degli eventi")."""
+def ricevi_eventi(request: Request, eventi: list[Evento]) -> RispostaEventi:
+    """Salva i grezzi nuovi (un id già visto viene ignorato) e decide subito gli avvisi urgenti, uno per evento
+    coordinato (API.md, "Avvisi nella web app")."""
     archivio = request.app.state.archivio
     # prima si leggono tutte le foto: se una è sbagliata non si salva niente
     foto_degli_eventi = []
@@ -344,69 +347,31 @@ def ricevi_eventi(request: Request, eventi: list[Evento], compiti: BackgroundTas
     sono_nuovi = archivio.aggiungi_grezzi(eventi, foto_degli_eventi)
     nuovi = 0
     for evento, nuovo in zip(eventi, sono_nuovi):
-        # un grezzo rimandato non fa ripartire l'allarme
+        # un grezzo rimandato non fa nascere un altro avviso
         if not nuovo:
             continue
         nuovi = nuovi + 1
         if evento.tipo in TIPI_URGENTI:
-            controlla_allarme(request.app, evento.id, personalizzazione, compiti)
+            controlla_allarme(archivio, evento.id, personalizzazione)
     return RispostaEventi(ricevuti=len(eventi), nuovi=nuovi)
 
 
-def controlla_allarme(
-    app: FastAPI, id_grezzo: str, personalizzazione: Personalizzazione | None, compiti: BackgroundTasks
-) -> None:
-    """Un allarme per evento coordinato: un doppione (da un'altra telecamera o arrivato dopo) aggiorna l'evento
-    coordinato ma non rimanda il messaggio."""
-    archivio = app.state.archivio
+def controlla_allarme(archivio: ArchivioDatabase, id_grezzo: str, personalizzazione: Personalizzazione | None) -> None:
+    """Un avviso urgente per evento coordinato: si segna il grezzo che lo fa nascere, la web app lo legge da
+    /demo/avvisi. Un doppione (da un'altra telecamera o arrivato dopo) aggiorna l'evento coordinato ma non fa nascere
+    un altro avviso."""
     coordinato = coordinato_del_grezzo(archivio, id_grezzo)
     if not serve_allarme(coordinato.evento, personalizzazione):
         return
-    if archivio.allarme_gia_mandato(coordinato.grezzi):
+    if len(archivio.grezzi_con_allarme(coordinato.grezzi)) > 0:
         return
     archivio.segna_allarme(id_grezzo)
-    foto = None
-    if coordinato.id_foto is not None:
-        foto = archivio.leggi_foto(coordinato.id_foto)
-    messaggio = messaggio_allarme(coordinato.evento, personalizzazione)
-    # i pulsanti pausa / spegni solo sui messaggi di uscita (D16)
-    pulsanti_uscita = coordinato.evento.tipo == "uscita"
-    compiti.add_task(manda_su_telegram, app, messaggio, foto, pulsanti_uscita)
 
 
-# --- cron esterno ogni 5-10 minuti (D39): promemoria delle dosi e server sveglio ---
+# --- cron esterno ogni 5-10 minuti (D39): tiene sveglio il server online ---
 
 @app.post("/cron/controlli", response_model=RispostaControlli, dependencies=[Depends(controlla_token_cron)])
-def controlli_periodici(request: Request, compiti: BackgroundTasks) -> RispostaControlli:
-    archivio = request.app.state.archivio
-    personalizzazione = archivio.leggi_personalizzazione()
-    if personalizzazione is None:
-        return RispostaControlli(promemoria=0)
-    momento = adesso()
-    oggi = giorno_locale(momento, personalizzazione.fuso_orario)
-    # da due giorni fa: le dosi di ieri possono essere prese (o saltate) a cavallo della mezzanotte
-    due_giorni_fa = oggi - datetime.timedelta(days=2)
-    eventi = eventi_dei_giorni(archivio, due_giorni_fa, oggi, personalizzazione.fuso_orario, None)
-    mandati = 0
-    for chiave, testo in promemoria_da_mandare(personalizzazione, eventi, momento):
-        # segnato prima di mandarlo: con il cron ogni pochi minuti lo stesso promemoria non parte due volte
-        if archivio.segna_promemoria(chiave):
-            compiti.add_task(manda_su_telegram, request.app, testo, None, False)
-            mandati = mandati + 1
-    return RispostaControlli(promemoria=mandati)
-
-
-# --- webhook di Telegram (D37, D39): comandi e pulsanti quando il server è online ---
-
-@app.post("/telegram/webhook", include_in_schema=False)
-async def webhook_telegram(request: Request) -> Response:
-    # Telegram rimanda il segreto dato con set_webhook: così nessun altro può fingersi Telegram
-    segreto = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-    if not segreto_giusto(segreto, request.app.state.segreto_webhook):
-        raise HTTPException(status_code=401, detail="Invalid webhook secret")
-    applicazione = request.app.state.telegram
-    if applicazione is None:
-        raise HTTPException(status_code=503, detail="Telegram bot not configured")
-    dati = await request.json()
-    await applicazione.process_update(Update.de_json(dati, applicazione.bot))
-    return Response(status_code=200)
+def controlli_periodici() -> RispostaControlli:
+    """I promemoria non hanno più bisogno del cron (si calcolano a ogni lettura degli avvisi): resta perché il server
+    gratuito si addormenta dopo qualche minuto senza richieste."""
+    return RispostaControlli(sveglio=True)

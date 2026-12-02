@@ -3,15 +3,17 @@ nel backend con la stessa chiamata del programma di casa (client di test di Fast
 
 import datetime
 from collections import Counter
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import app
 from backend.archivio import ArchivioDatabase
-from backend.report import calcola_report_periodo
+from backend.coordinatore import coordina
+from backend.report import calcola_report_giornaliero, calcola_report_periodo
 from backend.storico_simulato import PERSONALIZZAZIONE_DEMO, SEME_PREDEFINITO, carica_storico, genera_storico
-from contratti.eventi import LETTORE_EVENTO
+from contratti.eventi import LETTORE_EVENTO, leggi_evento
 
 DAL = datetime.date(2026, 10, 26)
 AL = datetime.date(2026, 11, 22)
@@ -109,6 +111,148 @@ def test_pasti_in_categorie_credibili_e_scarsi_nei_giorni_di_poca_acqua():
     assert scarsi_nei_giorni_difficili / giorni_difficili > 3 * scarsi_negli_altri / altri_giorni
 
 
+def test_sonno_credibile_e_notti_agitate_nei_giorni_di_poca_acqua():
+    eventi = genera_storico(PERSONALIZZAZIONE_DEMO, DAL, AL, SEME_PREDEFINITO)
+    roma = ZoneInfo(PERSONALIZZAZIONE_DEMO.fuso_orario)
+    sonno_difficili = []
+    alzate_difficili = []
+    sonno_altri = []
+    alzate_altri = []
+    for indice in range(28):
+        data = DAL + datetime.timedelta(days=indice)
+        report = calcola_report_giornaliero(data, eventi, PERSONALIZZAZIONE_DEMO, DOPO)
+        if indice == 0:
+            # il sonno del primo giorno comincerebbe prima dello storico
+            assert report.sonno_minuti is None
+            continue
+        assert 6 * 60 <= report.sonno_minuti <= 8 * 60
+        addormentato = report.addormentato_alle.astimezone(roma)
+        assert addormentato.date() == data - datetime.timedelta(days=1)
+        assert datetime.time(22, 0) <= addormentato.time() <= datetime.time(23, 30)
+        # sveglio dopo l'ultima alzata: le alzate sono i buchi tra i pezzi di sonno
+        assert report.sveglio_alle > report.addormentato_alle
+        if report.acqua_ml < 750:
+            sonno_difficili.append(report.sonno_minuti)
+            alzate_difficili.append(report.alzate_notturne)
+        else:
+            sonno_altri.append(report.sonno_minuti)
+            alzate_altri.append(report.alzate_notturne)
+    # la settimana difficile si vede anche di notte: più alzate e meno sonno
+    assert len(sonno_difficili) >= 2
+    assert sum(alzate_difficili) / len(alzate_difficili) > 2 * sum(alzate_altri) / len(alzate_altri)
+    assert sum(sonno_difficili) / len(sonno_difficili) < sum(sonno_altri) / len(sonno_altri) - 30
+
+
+def test_storico_comincia_dal_primo_giorno():
+    eventi = genera_storico(PERSONALIZZAZIONE_DEMO, DAL, AL, SEME_PREDEFINITO)
+    roma = ZoneInfo(PERSONALIZZAZIONE_DEMO.fuso_orario)
+    primo = eventi[0].inizio
+    for evento in eventi:
+        primo = min(primo, evento.inizio)
+    # /demo/periodo apre lo storico dal primo evento: niente sonno iniziato il giorno prima
+    assert primo.astimezone(roma).date() == DAL
+
+
+def report_dei_giorni(eventi: list) -> list:
+    report = []
+    for indice in range(28):
+        data = DAL + datetime.timedelta(days=indice)
+        report.append(calcola_report_giornaliero(data, eventi, PERSONALIZZAZIONE_DEMO, DOPO))
+    return report
+
+
+def media_nei_giorni_difficili_e_negli_altri(report: list, campo: str) -> tuple[float, float]:
+    """I giorni difficili sono quelli di poca acqua (meno di metà dell'obiettivo)."""
+    difficili = []
+    altri = []
+    for giorno in report:
+        if giorno.acqua_ml < 750:
+            difficili.append(getattr(giorno, campo))
+        else:
+            altri.append(getattr(giorno, campo))
+    return sum(difficili) / len(difficili), sum(altri) / len(altri)
+
+
+def test_agitazione_di_sera_e_di_piu_nei_giorni_difficili():
+    eventi = genera_storico(PERSONALIZZAZIONE_DEMO, DAL, AL, SEME_PREDEFINITO)
+    roma = ZoneInfo(PERSONALIZZAZIONE_DEMO.fuso_orario)
+    di_sera = 0
+    episodi = 0
+    for evento in eventi:
+        if evento.tipo == "agitazione":
+            episodi = episodi + 1
+            if 16 <= evento.inizio.astimezone(roma).hour < 20:
+                di_sera = di_sera + 1
+    # sundowning: quasi sempre nel tardo pomeriggio e la sera
+    assert episodi > 10
+    assert di_sera / episodi > 0.6
+    difficili, altri = media_nei_giorni_difficili_e_negli_altri(report_dei_giorni(eventi), "agitazione_minuti")
+    assert difficili > 3 * altri
+
+
+def test_visite_al_bagno_e_piu_di_notte_nei_giorni_difficili():
+    eventi = genera_storico(PERSONALIZZAZIONE_DEMO, DAL, AL, SEME_PREDEFINITO)
+    report = report_dei_giorni(eventi)
+    for giorno in report:
+        assert 2 <= giorno.visite_bagno <= 12
+    difficili, altri = media_nei_giorni_difficili_e_negli_altri(report, "visite_bagno_notte")
+    assert difficili > 2 * altri
+    for evento in eventi:
+        if evento.tipo == "visita_bagno":
+            assert evento.fonti[0].analizzatore == "bagno"
+
+
+def test_una_sola_inattivita_e_nessuno_visto_in_quelle_ore():
+    eventi = genera_storico(PERSONALIZZAZIONE_DEMO, DAL, AL, SEME_PREDEFINITO)
+    grezzi_inattivita = []
+    for evento in eventi:
+        if evento.tipo == "inattivita":
+            grezzi_inattivita.append(evento)
+    # due grezzi come dal programma di casa (allarme e fine), un solo fatto coordinato
+    assert len(grezzi_inattivita) == 2
+    assert grezzi_inattivita[0].fine is None
+    assert len(coordina(grezzi_inattivita)) == 1
+    ultima_volta = grezzi_inattivita[1].inizio
+    ricompare = grezzi_inattivita[1].fine
+    ore = (ricompare - ultima_volta).total_seconds() / 3600
+    assert PERSONALIZZAZIONE_DEMO.regole.ore_inattivita < ore < PERSONALIZZAZIONE_DEMO.regole.ore_inattivita + 1.5
+    for evento in eventi:
+        if evento.tipo == "inattivita":
+            continue
+        fine = evento.fine
+        if fine is None:
+            fine = evento.inizio
+        assert fine < ultima_volta or evento.inizio > ricompare
+    # i report del backend usano gli eventi coordinati
+    coordinati = []
+    for coordinato in coordina(eventi):
+        coordinati.append(coordinato.evento)
+    allarmi_inattivita = 0
+    for giorno in report_dei_giorni(coordinati):
+        allarmi_inattivita = allarmi_inattivita + giorno.allarmi_inattivita
+    assert allarmi_inattivita == 1
+
+
+def test_cambiamenti_solo_nella_settimana_difficile():
+    eventi = genera_storico(PERSONALIZZAZIONE_DEMO, DAL, AL, SEME_PREDEFINITO)
+    ultima_settimana = calcola_report_periodo("settimanale", AL - datetime.timedelta(days=6), AL, eventi,
+                                              PERSONALIZZAZIONE_DEMO, DOPO)
+    cosa = []
+    for cambiamento in ultima_settimana.cambiamenti:
+        cosa.append(cambiamento.cosa)
+    # tre giorni con poca acqua e più agitazione la sera
+    assert "acqua" in cosa
+    assert "agitazione" in cosa
+    # le settimane normali non hanno cambiamenti, anche con le visite al bagno accese (lo sono nella casa demo)
+    assert PERSONALIZZAZIONE_DEMO.regole.visite_bagno_attive is True
+    # dal 15° giorno ci sono due settimane prima; fino al 18° la settimana non tocca i giorni difficili
+    for inizio in range(14, 18):
+        dal = DAL + datetime.timedelta(days=inizio)
+        settimana = calcola_report_periodo("settimanale", dal, dal + datetime.timedelta(days=6), eventi,
+                                           PERSONALIZZAZIONE_DEMO, DOPO)
+        assert settimana.cambiamenti == []
+
+
 def test_bevute_con_il_contenitore_della_personalizzazione():
     eventi = genera_storico(PERSONALIZZAZIONE_DEMO, DAL, DAL, SEME_PREDEFINITO)
     ids_contenitori = []
@@ -126,7 +270,6 @@ def test_bevute_con_il_contenitore_della_personalizzazione():
 def client(tmp_path):
     app.state.archivio = ArchivioDatabase(str(tmp_path / "prova.sqlite3"))
     app.state.token_casa = TOKEN
-    app.state.telegram = None
     return TestClient(app)
 
 
@@ -142,6 +285,41 @@ def test_caricato_nel_backend_una_volta_sola(client):
     # stesso seme: rimandarlo non crea doppioni
     di_nuovo = carica_storico(client, TOKEN, 1, 7, datetime.date(2025, 12, 7))
     assert di_nuovo["nuovi"] == 0
+
+
+def eventi_del_backend(client: TestClient, fino_al: datetime.date) -> list:
+    eventi = []
+    for dati in client.get("/demo/eventi", params={"al": fino_al.isoformat()}).json():
+        eventi.append(leggi_evento(dati))
+    return eventi
+
+
+def test_avvisi_credibili_nei_giorni_dello_storico(client):
+    fino_al = datetime.date(2025, 12, 28)
+    carica_storico(client, TOKEN, 4, SEME_PREDEFINITO, fino_al)
+    tipi = Counter()
+    acqua_poca = []
+    for indice in range(28):
+        data = fino_al - datetime.timedelta(days=indice)
+        for avviso in client.get("/demo/avvisi", params={"data": data.isoformat()}).json():
+            tipi[avviso["tipo"]] = tipi[avviso["tipo"]] + 1
+            if avviso["tipo"] == "acqua_poca":
+                acqua_poca.append(data)
+    # le due cadute, qualche uscita vietata e l'inattività (la sua fine arriva dopo, come dal programma di casa)
+    assert tipi["caduta"] == 2
+    assert 1 <= tipi["uscita"] <= 6
+    assert tipi["inattivita"] == 1
+    # qualche dose saltata su 84; il promemoria dell'acqua in pochi giorni, sempre nei tre giorni difficili
+    assert 1 <= tipi["farmaco_saltato"] <= 12
+    assert 3 <= len(acqua_poca) <= 8
+    giorni_difficili = []
+    for giorno in calcola_report_periodo("mensile", fino_al - datetime.timedelta(days=27), fino_al,
+                                         eventi_del_backend(client, fino_al), PERSONALIZZAZIONE_DEMO, DOPO).giorni:
+        if giorno.acqua_ml < 750:
+            giorni_difficili.append(giorno.data)
+    assert len(giorni_difficili) == 3
+    for data in giorni_difficili:
+        assert data in acqua_poca
 
 
 def test_usa_la_personalizzazione_della_casa(client):
