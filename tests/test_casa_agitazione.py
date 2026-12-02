@@ -115,3 +115,15 @@ def test_il_tracker_cambia_id_a_meta():
         stessa = sequenza[secondo][0]
         sequenza[secondo] = [Persona(2, stessa.box, stessa.confidenza, stessa.keypoint)]
     assert len(scena(sequenza)) == 1
+
+
+def test_traccia_ferma_che_sparisce():
+    # ferma per 5 s poi non si vede più: dopo 10 s la traccia si dimentica senza episodi (prima andava in errore)
+    assert scena(ferma(5) + ripeti_vuoti(15)) == []
+
+
+def ripeti_vuoti(secondi: int) -> list:
+    sequenza = []
+    for secondo in range(secondi):
+        sequenza.append([])
+    return sequenza

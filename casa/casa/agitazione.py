@@ -151,6 +151,8 @@ class AnalizzatoreAgitazione:
     def chiudi(self, camminata: Camminata) -> list[EventoAgitazione]:
         """Fine dell'episodio: è agitazione se è durato abbastanza con abbastanza inversioni."""
         eventi = []
+        if camminata.inizio is None:
+            return eventi  # traccia persa senza essersi mai mossa: nessun episodio da chiudere
         durata = (camminata.ultimo_movimento - camminata.inizio).total_seconds()
         if durata >= SECONDI_MINIMI_EPISODIO and camminata.inversioni >= INVERSIONI_MINIME:
             eventi.append(self.evento(camminata))
