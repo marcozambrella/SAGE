@@ -1,4 +1,5 @@
-// La notte passata (Today e report del giorno): ore dormite, a che ora si è addormentato e svegliato, e le
+// La notte passata (Today e report del giorno): ore a letto (non "di sonno": non si può sapere se dorme, Marco
+// 02/12), a che ora è andato a letto e si è alzato, e le
 // interruzioni, cioè le alzate notturne (API.md: sono i buchi tra un pezzo di sonno e l'altro).
 import type { ReportGiornaliero } from "../contratti";
 import { durata, oraDellaCasa } from "../formato";
@@ -13,16 +14,16 @@ export default function SonnoDellaNotte({ report, fusoOrario }: Proprieta) {
   if (report.addormentato_alle !== null && report.sveglio_alle !== null) {
     const addormentato = oraDellaCasa(report.addormentato_alle, fusoOrario);
     const sveglio = oraDellaCasa(report.sveglio_alle, fusoOrario);
-    orari = "Fell asleep at " + addormentato + " · woke up at " + sveglio;
+    orari = "In bed at " + addormentato + " · got up at " + sveglio;
   }
   return (
     <div className="pila">
-      {report.sonno_minuti === null && <p className="testo-secondario">Sleep wasn't seen last night.</p>}
+      {report.sonno_minuti === null && <p className="testo-secondario">Time in bed wasn't seen last night.</p>}
       {report.sonno_minuti !== null && (
         <div>
           <p>
             <span className="numero-medio">{durata(report.sonno_minuti)}</span>{" "}
-            <span className="testo-secondario">of sleep</span>
+            <span className="testo-secondario">in bed</span>
           </p>
           {orari !== "" && <p className="testo-secondario">{orari}</p>}
         </div>

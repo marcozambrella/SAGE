@@ -88,7 +88,7 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
       </div>
       <InAttesaTelecamere
         testo={
-          "Medication, sleep and night-time activity will appear here as soon as the cameras at " +
+          "Medication, time in bed and night-time activity will appear here as soon as the cameras at " +
           nome +
           "'s home are connected. Camera connection is coming in a future release. Until then, you can log " +
           "drinks and meals yourself."

@@ -329,8 +329,8 @@ function eventiRicercaAlzheimer(giorno: string, oreAlzate: string[], simulato: b
 // Cambi di routine rispetto alle 4 settimane prima. Nei dati finti solo i periodi che toccano l'ultima settimana,
 // quella della piccola storia; negli altri non è cambiato niente ("No big changes").
 const CAMBIAMENTI_ULTIMA_SETTIMANA: CambiamentoRoutine[] = [
-  { cosa: "sonno", testo: "Sleeps about 1 hour less than usual" },
-  { cosa: "sveglia", testo: "Wakes up about 20 minutes earlier than usual" },
+  { cosa: "sonno", testo: "Spends about 1 hour less in bed than usual" },
+  { cosa: "sveglia", testo: "Gets up about 20 minutes earlier than usual" },
   { cosa: "acqua", testo: "Drinks about 200 ml less water a day than usual" },
   { cosa: "pasti", testo: "More meals with less than half eaten" },
   { cosa: "agitazione", testo: "More restless pacing in the late afternoon and evening" },

@@ -425,7 +425,7 @@ function ReportDelPeriodo({ tipo, periodo, personalizzazione }: ProprietaPeriodo
           </div>
           <div className="tessera">
             <span className="numero-medio">{testoSonnoMedio}</span>
-            <span className="testo-secondario">sleep per night</span>
+            <span className="testo-secondario">in bed per night</span>
           </div>
           <div className="tessera">
             <span className="numero-medio">{report.alzate_notturne_medie.toFixed(1)}</span>
@@ -466,7 +466,7 @@ function ReportDelPeriodo({ tipo, periodo, personalizzazione }: ProprietaPeriodo
         {report.sonno_medio_minuti !== null && (
           <section className="pila">
             <h3 className="titolo-sezione">
-              <Icona nome="letto" /> Sleep each night
+              <Icona nome="letto" /> Time in bed each night
             </h3>
             <GraficoSonno giorni={report.giorni} mediaMinuti={report.sonno_medio_minuti} />
           </section>

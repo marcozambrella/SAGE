@@ -289,15 +289,15 @@ function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizza
           </p>
           <GraficoPasti giorni={pastiDeiGiorni} />
         </Scheda>
-        <Scheda titolo="Sleep" icona="letto">
+        <Scheda titolo="Time in bed" icona="letto">
           {report.sonno_medio_minuti === null && (
-            <p className="testo-secondario">No sleep has been seen on these days yet.</p>
+            <p className="testo-secondario">No time in bed has been seen on these days yet.</p>
           )}
           {report.sonno_medio_minuti !== null && (
             <>
               <p>
                 <span className="numero-medio">{durata(report.sonno_medio_minuti)}</span>{" "}
-                <span className="testo-secondario">of sleep a night on average</span>
+                <span className="testo-secondario">in bed a night on average</span>
               </p>
               <GraficoSonno giorni={report.giorni} mediaMinuti={report.sonno_medio_minuti} />
             </>

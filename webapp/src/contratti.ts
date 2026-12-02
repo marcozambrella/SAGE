@@ -279,7 +279,7 @@ export interface DoseFarmaco {
 export interface CambiamentoRoutine {
   // Che cosa: "sveglia", "acqua", "pasti", "sonno", "agitazione", "bagno", "uscite".
   cosa: string;
-  // Frase in inglese pronta per la web app, es. "Wakes up about 1 hour later than usual".
+  // Frase in inglese pronta per la web app, es. "Gets up about 1 hour later than usual".
   testo: string;
 }
 

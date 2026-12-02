@@ -132,13 +132,14 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
     };
   }
   if (evento.tipo === "sonno") {
-    // Un pezzo di sonno: dall'addormentarsi al risveglio (la notte può averne più d'uno, tra le alzate).
+    // Un pezzo di tempo a letto (la notte può averne più d'uno, tra le alzate). Si scrive "in bed" e mai "asleep":
+    // dalle telecamere non si può sapere se dorme davvero (Marco, 02/12).
     if (evento.fine === null) {
-      return { icona: "letto", titolo: "Fell asleep", dettaglio: "Still asleep", gravita: "neutro" };
+      return { icona: "letto", titolo: "Went to bed", dettaglio: "Still in bed", gravita: "neutro" };
     }
     const sveglio = oraDellaCasa(evento.fine, personalizzazione.fuso_orario);
-    const dettaglioSonno = "Slept " + durata(minutiTra(evento.inizio, evento.fine)) + " · woke at " + sveglio;
-    return { icona: "letto", titolo: "Asleep", dettaglio: dettaglioSonno, gravita: "neutro" };
+    const dettaglioSonno = "In bed for " + durata(minutiTra(evento.inizio, evento.fine)) + " · got up at " + sveglio;
+    return { icona: "letto", titolo: "In bed", dettaglio: dettaglioSonno, gravita: "neutro" };
   }
   if (evento.tipo === "agitazione") {
     let dettaglio = "Walking back and forth";

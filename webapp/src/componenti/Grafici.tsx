@@ -225,7 +225,7 @@ export function GraficoSonno({ giorni, mediaMinuti }: ProprietaSonno) {
   }
   const cima = Math.ceil(massimo / 2) * 2;
   return (
-    <figure className="grafico" aria-label={"Hours of sleep each night, average " + durata(mediaMinuti)}>
+    <figure className="grafico" aria-label={"Hours in bed each night, average " + durata(mediaMinuti)}>
       <ResponsiveContainer width="100%" height={ALTEZZA}>
         {/* Spazio a destra per la scritta "Average", fuori dalle barre */}
         <BarChart data={giorni} margin={{ top: 16, right: 64, left: 0, bottom: 0 }}>
@@ -263,7 +263,7 @@ export function GraficoSonno({ giorni, mediaMinuti }: ProprietaSonno) {
           />
           <Bar
             dataKey={oreDiSonno}
-            name="Sleep"
+            name="In bed"
             fill={ACCENTO}
             radius={[4, 4, 0, 0]}
             maxBarSize={24}

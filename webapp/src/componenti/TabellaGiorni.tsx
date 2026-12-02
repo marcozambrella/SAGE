@@ -33,7 +33,7 @@ export default function TabellaGiorni({ giorni, mostraBagno }: Proprieta) {
               <th scope="col">Water</th>
               <th scope="col">Doses</th>
               <th scope="col">Meals</th>
-              <th scope="col">Sleep</th>
+              <th scope="col">In bed</th>
               <th scope="col">Night</th>
               <th scope="col">Agitation</th>
               {mostraBagno && <th scope="col">Bathroom</th>}
@@ -71,7 +71,7 @@ export default function TabellaGiorni({ giorni, mostraBagno }: Proprieta) {
         </table>
       </div>
       <p className="testo-secondario testo-piccolo">
-        Doses: on time · late · missed. Meals: seen · less than half eaten. Sleep: the night before. Night: times out of
+        Doses: on time · late · missed. Meals: seen · less than half eaten. In bed: the night before. Night: times out of
         bed. Agitation: restless pacing. Exits: during no-exit hours.
         {giorniSimulati > 0 && <> * Simulated day.</>}
       </p>
