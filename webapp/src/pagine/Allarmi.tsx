@@ -153,15 +153,15 @@ function AllarmiCasaUtente({ personalizzazione, onSalva }: ProprietaCasaUtente) 
         <Scheda titolo="Water reminder" icona="goccia">
           <Interruttore
             etichetta={regole.promemoria_acqua_attivo ? "On" : "Off"}
-            descrizione="One Telegram reminder between 4 and 5 pm if less than half of the goal has been drunk."
+            descrizione="A reminder in the app between 4 and 5 pm if less than half of the goal has been drunk."
             acceso={regole.promemoria_acqua_attivo}
             onCambia={cambiaPromemoria}
           />
         </Scheda>
-        <Scheda titolo="Telegram alerts" icona="campanella">
+        <Scheda titolo="Alerts in the app" icona="campanella">
           <p className="testo-secondario">
-            Falls, exits during no-exit hours and long inactivity are sent at once to the family's Telegram with a
-            photo. Telegram alerts start when the cameras are connected.
+            Falls, exits during no-exit hours and long inactivity show up at once in red, on Today and on this page.
+            They start when the cameras are connected.
           </p>
         </Scheda>
       </div>
@@ -237,9 +237,7 @@ function AllarmiCasaDemo() {
       <Scheda titolo="Exit alarm" icona="porta" accanto={statoAllarme}>
         <div className="pila">
           <FasceVietate personalizzazione={personalizzazione} />
-          <p className="testo-secondario testo-piccolo">
-            In the demo home the family pauses or switches off this alarm from Telegram.
-          </p>
+          <p className="testo-secondario testo-piccolo">Pause or switch off: in your own home, from this page.</p>
         </div>
       </Scheda>
       <Scheda titolo="Inactivity alarm" icona="clessidra">

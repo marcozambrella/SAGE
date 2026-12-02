@@ -21,7 +21,7 @@ export type TipoEvento =
   | "inattivita"
   | "visita_bagno";
 
-// Questi tipi fanno partire subito l'allarme Telegram (D10, D16, inattività: Marco 25/11).
+// Questi tipi fanno partire subito un avviso urgente nella web app (D16, D60; inattività: Marco 25/11).
 export const TIPI_URGENTI: TipoEvento[] = ["caduta", "uscita", "inattivita"];
 
 export interface Fonte {
@@ -230,7 +230,7 @@ export interface RegoleAllarmi {
   ore_inattivita: number;
   // Visite al bagno: spente finché la famiglia non le accende dall'app.
   visite_bagno_attive: boolean;
-  // Al massimo un promemoria Telegram al giorno, tra le 16:00 e le 17:00, se ha bevuto meno di metà dell'obiettivo.
+  // Al massimo un avviso al giorno nella web app, tra le 16:00 e le 17:00, se ha bevuto meno di metà dell'obiettivo.
   promemoria_acqua_attivo: boolean;
 }
 
@@ -244,6 +244,23 @@ export interface Personalizzazione {
 }
 
 // ---------- report.py ----------
+
+// Urgenti (caduta, uscita, inattività) e promemoria (dose saltata, poca acqua): li decide il backend (D60).
+export type TipoAvviso = "caduta" | "uscita" | "inattivita" | "farmaco_saltato" | "acqua_poca";
+
+// Allarme o promemoria per la famiglia, mostrato nella web app (Telegram tolto: Marco, 02/12).
+export interface Avviso {
+  // Stabile: la web app ricorda nel browser quelli già notificati e non rifà la notifica.
+  id: string;
+  tipo: TipoAvviso;
+  // True per caduta, uscita e inattività: riquadro rosso e notifica del browser.
+  urgente: boolean;
+  ora: string;
+  // Frase in inglese pronta per la web app, es. "Possible fall in the kitchen at 10:05".
+  testo: string;
+  // L'evento coordinato da aprire in History (con la foto); null per i promemoria.
+  evento_id: string | null;
+}
 
 export type StatoDose = "in_orario" | "in_ritardo" | "saltata" | "in_attesa";
 

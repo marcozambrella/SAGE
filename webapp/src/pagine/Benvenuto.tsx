@@ -8,7 +8,11 @@ const PUNTI: { icona: NomeIcona; titolo: string; testo: string }[] = [
     titolo: "Medication, water, meals",
     testo: "Which pills were taken and when, how much they drank, what they ate.",
   },
-  { icona: "scudo", titolo: "Falls and wandering", testo: "Urgent alerts on Telegram for falls and night-time exits." },
+  {
+    icona: "scudo",
+    titolo: "Falls and wandering",
+    testo: "Urgent alerts in the app, and on your device, for falls and night-time exits.",
+  },
   {
     icona: "documento",
     titolo: "Calm reports",

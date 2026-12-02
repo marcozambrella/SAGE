@@ -92,7 +92,7 @@ export default function ModuloRegole({ valore, onCambia, nomeAnziano }: Propriet
 
       <Interruttore
         etichetta="Water reminder"
-        descrizione="One Telegram reminder between 4 and 5 pm if less than half of the goal has been drunk."
+        descrizione="A reminder in the app between 4 and 5 pm if less than half of the goal has been drunk."
         acceso={valore.promemoria_acqua_attivo}
         onCambia={(acceso) => onCambia({ ...valore, promemoria_acqua_attivo: acceso })}
       />
