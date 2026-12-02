@@ -7,6 +7,7 @@
 //  e si dorme meno.
 // ==========================================================================================================
 import type {
+  Avviso,
   CambiamentoRoutine,
   DoseFarmaco,
   QuantoMangiato,
@@ -20,9 +21,10 @@ import type {
   RiassuntoGiorno,
   StatoDose,
   TipoContenitore,
+  TipoAvviso,
   TipoEvento,
 } from "./contratti";
-import { spostaGiorno } from "./formato";
+import { millilitri, spostaGiorno } from "./formato";
 
 // Il giorno dei video registrati (finto) e il primo giorno dello storico simulato.
 export const GIORNO_VERO = "2026-12-14";
@@ -991,4 +993,73 @@ export function reportMensileSviluppo(mese: string): ReportPeriodo {
     ultimo = spostaGiorno(ultimo, 1);
   }
   return reportPeriodo("mensile", primo, ultimo);
+}
+
+// ---------- Avvisi (D60): come li scrive il backend, dagli eventi e dal report del giorno ----------
+
+function avviso(id: string, tipo: TipoAvviso, ora: string, testo: string, eventoId: string | null): Avviso {
+  const urgente = tipo === "caduta" || tipo === "uscita" || tipo === "inattivita";
+  return { id: id, tipo: tipo, urgente: urgente, ora: ora, testo: testo, evento_id: eventoId };
+}
+
+export function avvisiSviluppo(giorno: string): Avviso[] {
+  const report = reportGiornalieroSviluppo(giorno);
+  if (report === null) {
+    return [];
+  }
+  const regole = PERSONALIZZAZIONE_DEMO.regole;
+  const avvisi: Avviso[] = [];
+  let mlPrimaDelle16 = 0;
+  for (const evento of eventiSviluppo(giorno, giorno, null)) {
+    const hhmm = evento.inizio.slice(11, 16);
+    const id = "avv-" + evento.id;
+    if (evento.tipo === "caduta") {
+      const testo = "Possible fall in the " + evento.stanza.toLowerCase() + " at " + hhmm;
+      avvisi.push(avviso(id, "caduta", evento.inizio, testo, evento.id));
+    }
+    if (evento.tipo === "uscita" && evento.valori.in_orario_vietato === true) {
+      avvisi.push(avviso(id, "uscita", evento.inizio, "Went out at " + hhmm + ", during no-exit hours", evento.id));
+    }
+    // L'avviso parte quando sono passate le ore di inattività e la persona non si è ancora rivista.
+    if (evento.tipo === "inattivita") {
+      const quando = ora(giorno, aggiungiMinuti(hhmm, regole.ore_inattivita * 60));
+      const testo = "No one seen since " + hhmm + " (last seen in the " + evento.stanza.toLowerCase() + ")";
+      avvisi.push(avviso(id, "inattivita", quando, testo, evento.id));
+    }
+    if (evento.tipo === "bevuta" && evento.valori.livello_visibile && hhmm < "16:00") {
+      mlPrimaDelle16 = mlPrimaDelle16 + evento.valori.ml;
+    }
+  }
+  // Promemoria: una dose saltata quando finisce la sua finestra (2 ore dopo l'orario previsto).
+  for (const dose of report.dosi) {
+    if (dose.stato === "saltata") {
+      const quando = ora(giorno, aggiungiMinuti(dose.orario_previsto, 120));
+      const id = "avv-dose-" + giorno + "-" + dose.farmaco_id + "-" + dose.orario_previsto;
+      const testo = dose.nome + " (planned " + dose.orario_previsto + ") was not taken";
+      avvisi.push(avviso(id, "farmaco_saltato", quando, testo, null));
+    }
+  }
+  // Promemoria dell'acqua alle 16: se fino ad allora ha bevuto meno di metà dell'obiettivo.
+  const obiettivo = PERSONALIZZAZIONE_DEMO.anziano.obiettivo_acqua_ml;
+  if (regole.promemoria_acqua_attivo && mlPrimaDelle16 < obiettivo / 2) {
+    const testo =
+      "Only " +
+      millilitri(Math.round(mlPrimaDelle16 / 10) * 10) +
+      " of water so far today: less than half of the " +
+      millilitri(obiettivo) +
+      " goal";
+    avvisi.push(avviso("avv-acqua-" + giorno, "acqua_poca", ora(giorno, "16:00"), testo, null));
+  }
+  avvisi.sort(confrontaOraAvvisi);
+  return avvisi;
+}
+
+function confrontaOraAvvisi(a: Avviso, b: Avviso): number {
+  if (a.ora < b.ora) {
+    return -1;
+  }
+  if (a.ora > b.ora) {
+    return 1;
+  }
+  return 0;
 }

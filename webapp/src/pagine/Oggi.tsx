@@ -1,8 +1,8 @@
 // Today: la giornata in un colpo d'occhio. Casa dell'utente: in attesa delle telecamere, con acqua e pasti segnati a
 // mano dai familiari. Casa demo: report del giorno, più gli inserimenti a mano (solo nel browser).
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
-import type { Evento, Personalizzazione, ReportGiornaliero } from "../contratti";
+import { Link, useOutletContext } from "react-router";
+import type { Avviso, Personalizzazione, ReportGiornaliero } from "../contratti";
 import {
   leggiEventiDemo,
   leggiPeriodoDemo,
@@ -10,8 +10,9 @@ import {
   leggiReportGiornaliero,
   messaggioErrore,
 } from "../api";
-import { bevuteNonMisurate, descriviEvento, orariDose, testoNonMisurate, type Descrizione } from "../descrizioni";
-import { giornoLungo, millilitri, oggiNellaCasa, oraDellaCasa } from "../formato";
+import { promemoria, urgenti } from "../avvisi";
+import { bevuteNonMisurate, orariDose, testoNonMisurate } from "../descrizioni";
+import { giornoLungo, millilitri, oggiNellaCasa } from "../formato";
 import { bevuteAMano, pastiAMano, sommaMl, useInserimenti } from "../inserimenti";
 import AgitazioneDelGiorno from "../componenti/AgitazioneDelGiorno";
 import BagnoDelGiorno from "../componenti/BagnoDelGiorno";
@@ -23,7 +24,9 @@ import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import InserisciAMano from "../componenti/InserisciAMano";
 import ListaBevuteAMano from "../componenti/ListaBevuteAMano";
 import ListaPasti from "../componenti/ListaPasti";
+import ListaPromemoria from "../componenti/ListaPromemoria";
 import Misuratore from "../componenti/Misuratore";
+import RiquadroUrgenti from "../componenti/RiquadroUrgenti";
 import Scheda from "../componenti/Scheda";
 import SonnoDellaNotte from "../componenti/SonnoDellaNotte";
 import TitoloPagina from "../componenti/TitoloPagina";
@@ -124,10 +127,10 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
 function OggiCasaDemo() {
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [report, setReport] = useState<ReportGiornaliero | null>(null);
-  const [urgenti, setUrgenti] = useState<Evento[]>([]);
   const [nonMisurate, setNonMisurate] = useState(0);
   const [errore, setErrore] = useState("");
   const { inserimenti, aggiungi, cancella } = useInserimenti(true);
+  const avvisi = useOutletContext<Avviso[] | null>();
 
   useEffect(() => {
     async function carica() {
@@ -136,10 +139,6 @@ function OggiCasaDemo() {
         const giorno = (await leggiPeriodoDemo()).al;
         setPersonalizzazione(await leggiPersonalizzazioneDemo());
         setReport(await leggiReportGiornaliero(giorno));
-        const cadute = await leggiEventiDemo(giorno, giorno, "caduta");
-        const uscite = await leggiEventiDemo(giorno, giorno, "uscita");
-        const inattivita = await leggiEventiDemo(giorno, giorno, "inattivita");
-        setUrgenti(cadute.concat(uscite, inattivita));
         setNonMisurate(bevuteNonMisurate(await leggiEventiDemo(giorno, giorno, "bevuta")));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
@@ -160,32 +159,6 @@ function OggiCasaDemo() {
   const acqua = report.acqua_ml + sommaMl(bevute);
   const percentualeAcqua = (acqua / report.obiettivo_acqua_ml) * 100;
 
-  // Cose che meritano attenzione: cadute, uscite in orario vietato, inattività, dosi saltate.
-  const attenzioni: { chiave: string; ora: string; descrizione: Descrizione }[] = [];
-  for (const evento of urgenti) {
-    const descrizione = descriviEvento(evento, personalizzazione);
-    if (descrizione.gravita === "critico") {
-      attenzioni.push({ chiave: evento.id, ora: oraDellaCasa(evento.inizio, fuso), descrizione: descrizione });
-    }
-  }
-  for (const dose of report.dosi) {
-    if (dose.stato === "saltata") {
-      attenzioni.push({
-        chiave: dose.farmaco_id + dose.orario_previsto,
-        ora: dose.orario_previsto,
-        descrizione: {
-          icona: "pillola",
-          titolo: dose.nome + " missed",
-          dettaglio: "Planned at " + dose.orario_previsto,
-          gravita: "critico",
-        },
-      });
-    }
-  }
-
-  // In ordine di ora, come sono successe.
-  attenzioni.sort(confrontaOra);
-
   return (
     <div className="pila-larga entrata">
       <TitoloPagina
@@ -197,32 +170,9 @@ function OggiCasaDemo() {
         }
       />
 
-      {attenzioni.length > 0 && (
-        <section className="scheda scheda-attenzione">
-          <div className="scheda-intestazione">
-            <span className="bolla-icona bolla-critica">
-              <Icona nome="avviso" />
-            </span>
-            <h2>Needs your attention</h2>
-          </div>
-          <ul className="lista-semplice">
-            {attenzioni.map((voce) => (
-              <li key={voce.chiave} className="riga-attenzione">
-                <span className="stato stato-critico">
-                  <Icona nome={voce.descrizione.icona} dimensione={18} /> {voce.ora}
-                </span>
-                <div>
-                  <strong>{voce.descrizione.titolo}</strong>
-                  <p className="testo-secondario testo-piccolo">{voce.descrizione.dettaglio}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <Link to="/demo/history" className="pulsante pulsante-secondario">
-            See the timeline <Icona nome="freccia" />
-          </Link>
-        </section>
-      )}
+      {/* Avvisi letti ogni 10 secondi (D60): gli urgenti in rosso, i promemoria più tranquilli. */}
+      <RiquadroUrgenti avvisi={urgenti(avvisi)} fusoOrario={fuso} />
+      <ListaPromemoria avvisi={promemoria(avvisi)} fusoOrario={fuso} />
 
       <InserisciAMano
         contenitori={personalizzazione.contenitori}
@@ -301,15 +251,4 @@ function OggiCasaDemo() {
       </div>
     </div>
   );
-}
-
-// Le ore "HH:MM" si confrontano bene anche come testo.
-function confrontaOra(a: { ora: string }, b: { ora: string }): number {
-  if (a.ora < b.ora) {
-    return -1;
-  }
-  if (a.ora > b.ora) {
-    return 1;
-  }
-  return 0;
 }

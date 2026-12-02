@@ -1,6 +1,7 @@
 // History: giorno per giorno, la linea del tempo degli eventi con le foto di prova e, mescolati in ordine di ora,
 // gli inserimenti a mano dei familiari (che si possono togliere da qui).
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import type { Evento, Personalizzazione } from "../contratti";
 import {
   leggiEventiDemo,
@@ -80,9 +81,11 @@ type ProprietaLinea = {
   inserimenti: InserimentoAMano[];
   personalizzazione: Personalizzazione;
   onCancella: (id: string) => void;
+  // L'evento aperto da un avviso ("See it in History"): si evidenzia e si porta in vista. "" se nessuno.
+  eventoScelto: string;
 };
 
-function LineaDelTempo({ eventi, inserimenti, personalizzazione, onCancella }: ProprietaLinea) {
+function LineaDelTempo({ eventi, inserimenti, personalizzazione, onCancella, eventoScelto }: ProprietaLinea) {
   const voci: Voce[] = [];
   for (const evento of eventi) {
     // Le visite al bagno si vedono solo se la famiglia le ha accese.
@@ -98,7 +101,14 @@ function LineaDelTempo({ eventi, inserimenti, personalizzazione, onCancella }: P
   const righe = [];
   for (const voce of voci) {
     if (voce.evento !== null) {
-      righe.push(<RigaEvento key={voce.evento.id} evento={voce.evento} personalizzazione={personalizzazione} />);
+      righe.push(
+        <RigaEvento
+          key={voce.evento.id}
+          evento={voce.evento}
+          personalizzazione={personalizzazione}
+          evidenziato={voce.evento.id === eventoScelto}
+        />,
+      );
     }
     if (voce.inserimento !== null) {
       righe.push(
@@ -145,6 +155,7 @@ function StoricoCasaUtente({ personalizzazione }: { personalizzazione: Personali
           inserimenti={delGiornoScelto}
           personalizzazione={personalizzazione}
           onCancella={cancella}
+          eventoScelto=""
         />
       )}
       <InAttesaTelecamere
@@ -166,21 +177,33 @@ function StoricoCasaDemo() {
   const [eventi, setEventi] = useState<Evento[] | null>(null);
   const [errore, setErrore] = useState("");
   const { inserimenti, cancella } = useInserimenti(true);
+  // Da un avviso si arriva qui con il giorno e l'evento da aprire: "?giorno=AAAA-MM-GG&evento=id".
+  const [parametri] = useSearchParams();
+  const giornoChiesto = parametri.get("giorno");
+  let eventoChiesto = parametri.get("evento");
+  if (eventoChiesto === null) {
+    eventoChiesto = "";
+  }
 
-  // Prima si chiede quali giorni ha la casa demo: si parte dall'ultimo.
+  // Prima si chiede quali giorni ha la casa demo: si parte dall'ultimo, o dal giorno chiesto se è tra quelli.
   useEffect(() => {
     async function carica() {
       try {
         const giorniDemo = await leggiPeriodoDemo();
         setPersonalizzazione(await leggiPersonalizzazioneDemo());
         setPeriodo(giorniDemo);
-        setGiorno(giorniDemo.al);
+        if (giornoChiesto !== null && giornoChiesto >= giorniDemo.dal && giornoChiesto <= giorniDemo.al) {
+          setGiorno(giornoChiesto);
+        } else {
+          setGiorno(giorniDemo.al);
+        }
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
     }
     carica();
-  }, []);
+    // Si rilegge anche quando cambia il giorno chiesto (un altro avviso aperto mentre si è già qui).
+  }, [giornoChiesto]);
 
   // Poi gli eventi del giorno scelto.
   useEffect(() => {
@@ -224,6 +247,7 @@ function StoricoCasaDemo() {
           inserimenti={delGiornoScelto}
           personalizzazione={personalizzazione}
           onCancella={cancella}
+          eventoScelto={eventoChiesto}
         />
       );
     }

@@ -2,8 +2,11 @@
 // (Marco, 25/11), e gli allarmi urgenti (cadute, uscite vietate, inattività).
 // Senza login, nella web app acceso/spento/pausa sono solo un'impostazione salvata nel browser (D27).
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
-import type { Evento, Personalizzazione } from "../contratti";
+import { Link, useOutletContext } from "react-router";
+import type { Avviso, Evento, Personalizzazione } from "../contratti";
+import { urgenti as soloUrgenti } from "../avvisi";
+import AttivaNotifiche from "../componenti/AttivaNotifiche";
+import RiquadroUrgenti from "../componenti/RiquadroUrgenti";
 import { leggiEventiDemo, leggiPeriodoDemo, leggiPersonalizzazioneDemo, messaggioErrore } from "../api";
 import { giornoDellaCasa, giornoLungo, oraDellaCasa, quanti, spostaGiorno } from "../formato";
 import Caricamento from "../componenti/Caricamento";
@@ -159,10 +162,13 @@ function AllarmiCasaUtente({ personalizzazione, onSalva }: ProprietaCasaUtente) 
           />
         </Scheda>
         <Scheda titolo="Alerts in the app" icona="campanella">
-          <p className="testo-secondario">
-            Falls, exits during no-exit hours and long inactivity show up at once in red, on Today and on this page.
-            They start when the cameras are connected.
-          </p>
+          <div className="pila">
+            <p className="testo-secondario">
+              Falls, exits during no-exit hours and long inactivity show up at once in red, on Today and on this page.
+              They start when the cameras are connected.
+            </p>
+            <AttivaNotifiche />
+          </div>
         </Scheda>
       </div>
       <InAttesaTelecamere testo="No alerts yet: nothing is being watched." paginaDemo="/demo/alerts" piccola />
@@ -174,6 +180,8 @@ function AllarmiCasaDemo() {
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [urgenti, setUrgenti] = useState<Evento[] | null>(null);
   const [errore, setErrore] = useState("");
+  // Gli avvisi di oggi, letti ogni 10 secondi dalla Struttura (D60).
+  const avvisi = useOutletContext<Avviso[] | null>();
 
   useEffect(() => {
     async function carica() {
@@ -234,6 +242,10 @@ function AllarmiCasaDemo() {
   return (
     <div className="pila-larga entrata">
       <TitoloPagina titolo="Alerts" sotto={"Falls, exits and inactivity in the last " + GIORNI_DI_ALLARMI + " days."} />
+      <RiquadroUrgenti avvisi={soloUrgenti(avvisi)} fusoOrario={personalizzazione.fuso_orario} />
+      <Scheda titolo="Alerts on this device" icona="campanella">
+        <AttivaNotifiche />
+      </Scheda>
       <Scheda titolo="Exit alarm" icona="porta" accanto={statoAllarme}>
         <div className="pila">
           <FasceVietate personalizzazione={personalizzazione} />

@@ -2,6 +2,7 @@
 // inattività, promemoria dell'acqua e visite al bagno (Marco, 25/11). La pausa per N ore sta nella pagina Alerts.
 import { useState } from "react";
 import type { FasciaOraria, RegoleAllarmi } from "../contratti";
+import AttivaNotifiche from "../componenti/AttivaNotifiche";
 import Campo from "../componenti/Campo";
 import CampiFascia from "./CampiFascia";
 import Icona from "../componenti/Icona";
@@ -88,6 +89,15 @@ export default function ModuloRegole({ valore, onCambia, nomeAnziano }: Propriet
           onCambia={cambiaOre}
           aiuto="From 1 to 12 hours. Night hours don't count."
         />
+      </div>
+
+      <div className="pila">
+        <h3>Alerts on this device</h3>
+        <p className="testo-secondario">
+          Falls, exits during no-exit hours and long inactivity always show up in red in the app. They can also pop up
+          as a notification on this phone or computer.
+        </p>
+        <AttivaNotifiche />
       </div>
 
       <Interruttore
