@@ -7,6 +7,25 @@ from pydantic import AwareDatetime, BaseModel
 
 from contratti.eventi import QuantoMangiato
 
+# Urgenti (caduta, uscita, inattività) e promemoria (dose saltata, poca acqua): li decide il backend (D60).
+TipoAvviso = Literal["caduta", "uscita", "inattivita", "farmaco_saltato", "acqua_poca"]
+
+
+class Avviso(BaseModel):
+    """Allarme o promemoria per la famiglia, mostrato nella web app (Telegram tolto: Marco, 02/12)."""
+
+    # Stabile: la web app ricorda nel browser quelli già mostrati e non rifà la notifica.
+    id: str
+    tipo: TipoAvviso
+    # True per caduta, uscita e inattività: riquadro rosso e notifica del browser.
+    urgente: bool
+    ora: AwareDatetime
+    # Frase in inglese per la web app, es. "Possible fall in the kitchen at 10:05".
+    testo: str
+    # L'evento coordinato da aprire in History (con la foto); None per i promemoria.
+    evento_id: str | None = None
+
+
 # in_attesa: la finestra della dose non è ancora finita e la presa non si è vista.
 StatoDose = Literal["in_orario", "in_ritardo", "saltata", "in_attesa"]
 
