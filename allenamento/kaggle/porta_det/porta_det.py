@@ -11,6 +11,14 @@ grigio (infrarosso), bassa risoluzione, rumore e a volte una prospettiva dall'al
 Non allegati: `thepbordin/indoor-object-detection` segna come "door" l'anta sia chiusa sia aperta e come
 "openedDoor" il vano della porta aperta (controllato su 4 immagini il 24/11), quindi non dice se una porta è chiusa;
 `mariamelghandoor/openclosedooryolo11` ha la sola classe "door".
+v2 (2/12, Marco: dataset ripresi dall'alto e in infrarosso): in più il dataset privato `sage-roboflow-porta-alto`, il
+modello di prima su queste viste faceva mAP50 0,07 e 0,03 (provato in locale):
+- `object-detection-dd0tg/door-open-close-detection` (CC BY 4.0, 147 immagini): telecamera di sorveglianza in alto in
+  un angolo di un ufficio, porte aperte e chiuse;
+- `khu-uwwss/cpfd-front-door` (CC BY 4.0, 1.530 immagini, 3 copie per foto): telecamera sul soffitto che guarda in giù
+  il portone, anche di notte in infrarosso. Nelle versioni pubbliche c'è solo "door-open": si tengono solo le immagini
+  con una porta aperta (DATASET_SOLO_APERTA), perché nelle altre la porta chiusa non è segnata e diventerebbe sfondo.
+Il modello nuovo si tiene solo se sulla validazione di prima non peggiora (si controlla in locale).
 Uscita: pesi, metriche, tempi e ONNX in /kaggle/working/porta/ (vedi il blocco comune).
 """
 import csv
@@ -292,6 +300,7 @@ def riassumi(percorso_yaml: Path, nome: str, nomi_classi: list, segmentazione: b
 
 CLASSI = ["porta_aperta", "porta_chiusa"]
 DATASET_ESCLUSI = ["shao-ex3mj", "vikashs-workspace"]
+DATASET_SOLO_APERTA = ["khu-uwwss"]
 QUOTA_COPIE_DEGRADATE = 0.3
 # 5 h di allenamento: con preparazione e riassunto la sessione resta sotto le 6 h (limite Kaggle 12 h)
 ORE_ALLENAMENTO = 5.0
@@ -359,6 +368,30 @@ def copia_come_telecamera(percorso_immagine: Path, righe: list, generatore: rand
     return cv2.cvtColor(grigia, cv2.COLOR_GRAY2BGR), righe
 
 
+def togli_senza_porta_aperta(conteggio: dict) -> None:
+    """Nei dataset di DATASET_SOLO_APERTA la porta chiusa non è segnata: via le immagini senza una porta aperta."""
+    tolte = 0
+    for divisione in ["train", "val"]:
+        for etichetta in sorted((DATI / "labels" / divisione).iterdir()):
+            da_controllare = False
+            for nome in DATASET_SOLO_APERTA:
+                if etichetta.name.startswith(nome):
+                    da_controllare = True
+            if not da_controllare:
+                continue
+            aperta = False
+            for riga in etichetta.read_text().splitlines():
+                if riga.startswith("0 "):
+                    aperta = True
+            if aperta:
+                continue
+            for immagine in (DATI / "images" / divisione).glob(etichetta.stem + ".*"):
+                immagine.unlink()
+            etichetta.unlink()
+            tolte += 1
+    conteggio["tolte senza porta aperta"] = tolte
+
+
 def aggiungi_copie_degradate(conteggio: dict) -> None:
     cartella_immagini = DATI / "images" / "train"
     cartella_etichette = DATI / "labels" / "train"
@@ -393,6 +426,7 @@ for radice in radici_dataset():
                 escluso = True
         if cartella.is_dir() and not escluso:
             importa_yolo(cartella, cartella.name.replace("_", "-"), classe_porta, False, conteggio)
+togli_senza_porta_aperta(conteggio)
 aggiungi_copie_degradate(conteggio)
 print("esempi per divisione e dataset:", conteggio, flush=True)
 print(f"preparazione: {time.perf_counter() - inizio_preparazione:.0f} s", flush=True)

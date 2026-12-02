@@ -9,7 +9,8 @@
   "enable_internet": true,
   "machine_shape": "NvidiaTeslaT4",
   "dataset_sources": [
-    "KAGGLE_UTENTE/sage-roboflow-porta"
+    "KAGGLE_UTENTE/sage-roboflow-porta",
+    "KAGGLE_UTENTE/sage-roboflow-porta-alto"
   ],
   "kernel_sources": [],
   "competition_sources": [],
