@@ -104,10 +104,11 @@ class ValoriAlzataNotturna(BaseModel):
 
 
 class ValoriSonno(BaseModel):
-    """Sonno a letto (Marco, 25/11): inizio = si addormenta (sdraiato nella zona letto e quasi fermo), fine = si sveglia
-    (si siede, si alza o si muove a lungo). Una notte può avere più pezzi: le ore di sonno le somma il backend."""
+    """Sonno a letto: dorme quando la posa vede la persona dentro il box del letto trovato dal rilevatore di oggetti
+    (regola di Marco, 02/12: il 99% sui dati pubblici non si raggiungeva). inizio = entra nel box del letto, fine = ne
+    esce. Una notte può avere più pezzi: le ore di sonno le somma il backend."""
 
-    # La zona "letto" dove dorme.
+    # Il letto: id della zona "letto" se c'è, altrimenti quello che il programma di casa dà al letto rilevato.
     zona_id: str
 
 
