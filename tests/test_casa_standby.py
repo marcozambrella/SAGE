@@ -217,8 +217,8 @@ def test_di_notte_un_fotogramma_ogni_3_secondi(tmp_path):
 
 def test_di_notte_qualcuno_compare_bisezione_e_ritmo_pieno(tmp_path):
     # stanza vuota con la televisione; una persona entra a 10,3 s: al fotogramma di 12 s si cerca il momento tra
-    # quelli a 5 al secondo da 9,1 s (4 pose senza tracker), si rianalizza da un secondo prima (9,3 s) a 5 al secondo
-    # e si resta a ritmo pieno 5 s
+    # quelli a 5 al secondo da 9,2 s (4 pose senza tracker): 10,4 s; si rianalizza da un secondo prima (9,4 s) a 5 al
+    # secondo e si resta a ritmo pieno 5 s
     percezione = PercezioneScritta(Scena([], [persona_in(100)], 10.3), NOTTE)
     telecamera = telecamera_con([AnalizzatoreCaduta(SOGGIORNO)])
     fai_girare(telecamera, percezione, 25, registro_in(tmp_path), True)
@@ -228,25 +228,25 @@ def test_di_notte_qualcuno_compare_bisezione_e_ritmo_pieno(tmp_path):
         if secondi > 9.0:
             dopo.append(secondi)
     assert dopo[0] == 12.0  # il fotogramma a un passo ogni 3 s che vede la persona
-    assert dopo[1:6] == [9.3, 9.5, 9.7, 9.9, 10.1]
-    assert 11.9 in dopo
-    assert 16.9 in dopo
+    assert dopo[1:6] == [9.4, 9.6, 9.8, 10.0, 10.2]
+    assert 11.8 in dopo
+    assert 16.8 in dopo
     assert dopo[-1] - dopo[-2] >= 2.9  # finito il ritmo pieno, di nuovo ogni 3 s
 
 
 def test_di_notte_a_terra_si_ripassa_tutto_l_intervallo(tmp_path):
     # in piedi (con la televisione), cade a 10,5 s e resta a terra: al fotogramma di 12 s si rianalizza tutto da
-    # 9,1 s a ritmo pieno; la caduta parte e si resta a ritmo pieno finché è a terra
+    # 9,2 s a ritmo pieno; la caduta parte e si resta a ritmo pieno finché è a terra
     percezione = PercezioneScritta(Scena([persona_in(100)], [A_TERRA], 10.5), NOTTE)
     telecamera = telecamera_con([AnalizzatoreCaduta(SOGGIORNO)])
     registro = registro_in(tmp_path)
     fai_girare(telecamera, percezione, 30, registro, True)
-    assert 9.1 in percezione.analizzati
-    assert 9.3 in percezione.analizzati
+    assert 9.2 in percezione.analizzati
+    assert 9.4 in percezione.analizzati
     assert 29.9 in percezione.analizzati or 29.8 in percezione.analizzati
     cadute = registro.tutti()
     assert len(cadute) == 1
-    assert cadute[0].inizio == NOTTE + datetime.timedelta(seconds=10.5)
+    assert cadute[0].inizio == NOTTE + datetime.timedelta(seconds=10.6)  # il primo a terra sulla griglia dei 5 al secondo
 
 
 def test_senza_risparmio_come_prima(tmp_path):
@@ -301,3 +301,4 @@ def test_chi_aspetta_che_passi_il_tempo():
     assert not caduta.in_corso()
     assert caduta.a_terra_fuori_dal_letto([A_TERRA], 200, 200)
     assert not caduta.a_terra_fuori_dal_letto([IN_PIEDI], 200, 200)
+

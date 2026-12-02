@@ -32,7 +32,7 @@ from casa.agitazione import AnalizzatoreAgitazione
 from casa.alzata_notturna import AnalizzatoreAlzataNotturna, AnalizzatorePresenzaNotturna
 from casa.bagno import AnalizzatoreBagno
 from casa.bevuta import AnalizzatoreBevuta
-from casa.caduta import AnalizzatoreCaduta
+from casa.caduta import AnalizzatoreCaduta, in_piedi
 from casa.classificatore_cadute import ClassificatoreCadute
 from casa.configurazione import dentro_fascia, leggi_configurazione
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
@@ -210,6 +210,7 @@ class Telecamera:
     tracciate_ultimo_analizzato: int | None = None
     pieno_fino_a: datetime.datetime | None = None    # di notte a ritmo pieno fino a quest'ora
     a_terra_ultimo_analizzato: bool = False          # di notte: qualcuno a terra fuori dal letto
+    in_piedi_ultimo_analizzato: int = 0              # di notte: quante persone in piedi
 
 
 @dataclass
@@ -454,6 +455,24 @@ def qualcuno_a_terra(telecamera: Telecamera, osservazione: Osservazione) -> bool
     return False
 
 
+def quanti_in_piedi(telecamera: Telecamera, osservazione: Osservazione) -> int:
+    """Le persone in piedi, solo dove gira la regola delle cadute."""
+    if not ha_la_regola_delle_cadute(telecamera):
+        return 0
+    quanti = 0
+    for persona in persone_viste(osservazione):
+        if in_piedi(persona):
+            quanti = quanti + 1
+    return quanti
+
+
+def ha_la_regola_delle_cadute(telecamera: Telecamera) -> bool:
+    for analizzatore in telecamera.analizzatori:
+        if isinstance(analizzatore, AnalizzatoreCaduta):
+            return True
+    return False
+
+
 def caduta_in_corso(telecamera: Telecamera) -> bool:
     for analizzatore in telecamera.analizzatori:
         if isinstance(analizzatore, AnalizzatoreCaduta) and analizzatore.in_corso():
@@ -466,12 +485,12 @@ def momento_del_cambiamento(telecamera: Telecamera, numero_prima: int, numero_ad
     """Il primo fotogramma tra i due analizzati in cui la posa non vede più viste_prima persone, cercato per
     bisezione tra quelli a 5 al secondo (3-4 pose invece di 15). Il numero del fotogramma."""
     candidati = []
-    ultimo_secondo = None
+    ultimo_secondo = secondi_del_letto(telecamera, numero_prima)
     for letto in telecamera.letti:
         if letto.numero <= numero_prima or letto.numero >= numero_adesso:
             continue
         secondi = letto.fotogramma.secondi
-        if ultimo_secondo is None or secondi - ultimo_secondo >= SECONDI_TRA_ANALIZZATI:
+        if secondi - ultimo_secondo >= SECONDI_TRA_ANALIZZATI:
             candidati.append(letto)
             ultimo_secondo = secondi
     # basso: l'ultimo candidato con le persone di prima (-1: l'analizzato prima); alto: il primo cambiato
@@ -487,6 +506,23 @@ def momento_del_cambiamento(telecamera: Telecamera, numero_prima: int, numero_ad
     if alto == len(candidati):
         return numero_adesso
     return candidati[alto].numero
+
+
+def secondi_del_letto(telecamera: Telecamera, numero: int) -> float:
+    for letto in telecamera.letti:
+        if letto.numero == numero:
+            return letto.fotogramma.secondi
+    return telecamera.letti[0].fotogramma.secondi - 1.0  # già uscito dalla memoria: vanno bene tutti
+
+
+def primo_al_passo_dopo(telecamera: Telecamera, numero_prima: int) -> int:
+    """Il primo fotogramma in memoria a un passo dei 5 al secondo dopo l'analizzato prima: il ripasso resta sulla
+    stessa griglia degli analizzati (di giorno 0,0 0,2 0,4 ...)."""
+    secondi_prima = secondi_del_letto(telecamera, numero_prima)
+    for letto in telecamera.letti:
+        if letto.fotogramma.secondi - secondi_prima >= SECONDI_TRA_ANALIZZATI:
+            return letto.numero
+    return telecamera.letti[-1].numero
 
 
 def primo_del_secondo_prima(telecamera: Telecamera, numero: int, numero_prima: int) -> int:
@@ -512,17 +548,30 @@ def controlla_la_notte(telecamera: Telecamera, letto: Letto, analizzato: Analizz
     a_terra = qualcuno_a_terra(telecamera, osservazione)
     appena_a_terra = a_terra and not telecamera.a_terra_ultimo_analizzato
     telecamera.a_terra_ultimo_analizzato = a_terra
+    # una caduta comincia sempre in piedi: chi era in piedi all'analizzato prima e adesso non lo è più (a metà caduta,
+    # o a terra ma non ancora per la geometria) fa ripassare anche lui l'intervallo. Con il solo "a terra" sul test
+    # pubblico la posa s perdeva 6 cadute su 23: al fotogramma dopo la persona era a terra da più di 3 s dall'ultimo
+    # "in piedi" e la caduta non era più rapida
+    # (chi è uscito dalla vista non conta: per lui c'è la bisezione)
+    persone_in_piedi = quanti_in_piedi(telecamera, osservazione)
+    usciti = 0
+    if viste_prima is not None and viste < viste_prima:
+        usciti = viste_prima - viste
+    meno_in_piedi = persone_in_piedi + usciti < telecamera.in_piedi_ultimo_analizzato
+    telecamera.in_piedi_ultimo_analizzato = persone_in_piedi
+    giu = appena_a_terra or meno_in_piedi
     cambiate = False
     if viste_prima is not None:
         cambiate = viste != viste_prima or len(osservazione.persone) != tracciate_prima
-    if not appena_a_terra and not cambiate and not caduta_in_corso(telecamera):
+    if not giu and not cambiate and not caduta_in_corso(telecamera):
         return
     telecamera.pieno_fino_a = osservazione.ora + datetime.timedelta(seconds=SECONDI_A_RITMO_PIENO)
     if not era_lenta or numero_prima is None:
         return
-    if appena_a_terra:
+    if giu:
         # tutto l'intervallo: la caduta può essere cominciata subito dopo l'analizzato prima
-        rifai_l_ultimo(telecamera, numero_prima + 1, percezione, ora_inizio, registro, backend)
+        da_numero = primo_al_passo_dopo(telecamera, numero_prima)
+        rifai_l_ultimo(telecamera, da_numero, percezione, ora_inizio, registro, backend)
     elif viste != viste_prima:
         momento = momento_del_cambiamento(telecamera, numero_prima, letto.numero, viste_prima, percezione)
         da_numero = primo_del_secondo_prima(telecamera, momento, numero_prima)

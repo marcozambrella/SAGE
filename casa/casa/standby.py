@@ -15,7 +15,11 @@ e tengono la telecamera sveglia (niente zone da ignorare, scelta del coordinator
 import cv2
 import numpy as np
 
-# Soglie scelte sui video pubblici (cadute di test e Intel sample-videos), mai su quelli di Marco
+# Soglie scelte sui video pubblici, mai su quelli di Marco: 86 video di test delle cadute (CAUCAFall, GMDCSA24, Le2i)
+# e 6 Intel sample-videos, con gli scheletri della posa come verità. Con queste nessun movimento perso in standby (solo
+# 0,1 s in cui la posa perdeva la persona ferma) e standby nell'8,5% del tempo degli Intel; con il confronto con il
+# fotogramma prima, a pari standby, si perdevano decine di secondi di movimento. Soglie più larghe (25 livelli o
+# l'1% dei pixel) danno più standby ma perdono movimenti veri
 LARGHEZZA_PICCOLA = 64     # pixel; l'altezza segue le proporzioni del fotogramma
 SOGLIA_PIXEL = 15          # livelli di grigio: un pixel è cambiato se differisce di più
 QUOTA_CAMBIATA = 0.003     # parte dei pixel cambiati oltre la quale il fotogramma è cambiato
