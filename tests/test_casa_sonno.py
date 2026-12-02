@@ -1,4 +1,5 @@
-"""Test dell'analizzatore del sonno (regole provvisorie): persone scritte a mano, un fotogramma al secondo."""
+"""Test del sonno come "persona nel box del letto" (regola di Marco, 02/12): persone scritte a mano, un fotogramma al
+secondo, letto dalla zona letto o da un rilevatore finto."""
 
 import datetime
 from zoneinfo import ZoneInfo
@@ -11,36 +12,49 @@ from contratti.eventi import LETTORE_EVENTO, leggi_evento
 from casa.percezione import Osservazione, Persona
 from casa.principale import Specialisti, crea_analizzatori
 from casa.segni import RilevatoreSegni
-from casa.sonno import AnalizzatoreSonno
+from casa.sonno import SECONDI_PER_ENTRARE, AnalizzatoreSonno
 
 ROMA = ZoneInfo("Europe/Rome")
 INIZIO = datetime.datetime(2026, 12, 1, 22, 0, tzinfo=ROMA)
-# camera da letto 200×200: il letto è la metà destra
+# camera da letto 200×200: la zona letto è il quarto in basso a destra (box 100-200 × 100-200; il box interno ×0,75
+# va da 112,5 a 187,5)
 CAMERA = TelecameraLocale.model_validate({
     "id": "camera", "nome": "Bedroom", "stanza": "bedroom", "sorgente": "x.mp4", "analizzatori": ["sonno"],
-    "zone": [{"id": "letto", "tipo": "letto", "punti": [[0.5, 0], [1, 0], [1, 1], [0.5, 1]]}],
+    "zone": [{"id": "letto-camera", "tipo": "letto", "punti": [[0.5, 0.5], [1, 0.5], [1, 1], [0.5, 1]]}],
 })
+SENZA_ZONA = TelecameraLocale.model_validate({
+    "id": "camera", "nome": "Bedroom", "stanza": "bedroom", "sorgente": "x.mp4", "analizzatori": ["sonno"]})
 
 
-def persona(id_traccia: int, spalle: list, anche: list, box: list) -> Persona:
+def persona(id_traccia: int, anche: list | None, box: list) -> Persona:
     keypoint = np.zeros((17, 3), np.float32)
-    keypoint[5] = [spalle[0][0], spalle[0][1], 0.9]
-    keypoint[6] = [spalle[1][0], spalle[1][1], 0.9]
-    keypoint[11] = [anche[0][0], anche[0][1], 0.9]
-    keypoint[12] = [anche[1][0], anche[1][1], 0.9]
+    if anche is not None:
+        keypoint[11] = [anche[0], anche[1], 0.9]
+        keypoint[12] = [anche[0] + 10, anche[1], 0.9]
     return Persona(id_traccia, np.array(box, np.float32), 0.8, keypoint)
 
 
-def sdraiata(spostamento: float = 0.0) -> Persona:
-    """Sdraiata nel letto (busto orizzontale, box alto 35 px), spostata a destra di `spostamento` pixel."""
-    dx = spostamento
-    return persona(1, [[120 + dx, 100], [120 + dx, 115]], [[170 + dx, 102], [170 + dx, 117]],
-                   [110 + dx, 90, 190 + dx, 125])
+# sdraiata nel letto: anche in (150, 140)
+NEL_LETTO = persona(1, [145, 140], [110, 120, 190, 160])
+# in piedi a sinistra, fuori dal letto
+FUORI = persona(3, [45, 90], [30, 20, 70, 140])
+# seduta sul bordo del letto: anche dentro il box del letto ma fuori dal box interno
+SUL_BORDO = persona(1, [100, 150], [90, 100, 125, 170])
+# anche coperte: conta il centro del box, nel letto
+SOTTO_LE_COPERTE = persona(1, None, [120, 130, 180, 170])
 
 
-SEDUTA = persona(1, [[150, 40], [170, 40]], [[152, 90], [168, 90]], [140, 20, 180, 95])
-# in piedi nella metà sinistra, fuori dal letto
-FUORI = persona(3, [[40, 40], [60, 40]], [[42, 90], [58, 90]], [30, 20, 70, 95])
+class RilevatoreFinto:
+    """Dà i letti scritti nel test, uno per chiamata (poi l'ultimo); conta le chiamate."""
+
+    def __init__(self, letti: list):
+        self.letti = letti
+        self.chiamate = 0
+
+    def letto_piu_sicuro(self, immagine):
+        indice = min(self.chiamate, len(self.letti) - 1)
+        self.chiamate = self.chiamate + 1
+        return self.letti[indice]
 
 
 def ripeti(persone: list, quante: int) -> list:
@@ -50,20 +64,9 @@ def ripeti(persone: list, quante: int) -> list:
     return sequenza
 
 
-def girarsi(secondi: int) -> list:
-    """Si muove nel letto: 10 px avanti e indietro ogni secondo (10/35 altezze al secondo)."""
-    sequenza = []
-    for secondo in range(secondi):
-        if secondo % 2 == 0:
-            sequenza.append([sdraiata(10)])
-        else:
-            sequenza.append([sdraiata(0)])
-    return sequenza
-
-
-def scena(sequenza: list, con_fine: bool = True) -> list:
+def scena(sequenza: list, telecamera: TelecameraLocale = CAMERA, rilevatore=None, con_fine: bool = True) -> list:
     """sequenza[i] = le persone viste al secondo i."""
-    analizzatore = AnalizzatoreSonno(CAMERA)
+    analizzatore = AnalizzatoreSonno(telecamera, rilevatore)
     immagine = np.zeros((200, 200, 3), np.uint8)
     eventi = []
     for secondo in range(len(sequenza)):
@@ -82,86 +85,110 @@ def secondi(numero: float) -> datetime.datetime:
 
 
 def test_un_pezzo_di_sonno():
-    # in giro 10 s, ferma a letto 20 minuti, poi seduta: dorme dal secondo 10, si sveglia al 1210 (quando si siede)
-    eventi = scena(ripeti([FUORI], 10) + ripeti([sdraiata()], 1200) + ripeti([SEDUTA], 70))
+    # a letto 400 s, poi fuori per più di 3 minuti: il pezzo va da quando entra al primo momento fuori (con un
+    # fotogramma al secondo la maggioranza sugli ultimi 2 s lo dice al secondo fotogramma fuori)
+    eventi = scena(ripeti([NEL_LETTO], 400) + ripeti([FUORI], 200))
     assert len(eventi) == 1
     evento = eventi[0]
     assert evento.tipo == "sonno"
-    assert evento.valori.zona_id == "letto"
-    assert evento.inizio == secondi(10)
-    assert evento.fine == secondi(1210)
+    assert evento.inizio == secondi(0)
+    assert evento.fine == secondi(401)
+    assert evento.valori.zona_id == "letto-camera"
     assert evento.confidenza == 0.8
     assert leggi_evento(LETTORE_EVENTO.dump_python(evento, mode="json")) == evento
 
 
-def test_ferma_per_meno_di_5_minuti_non_e_sonno():
-    assert scena(ripeti([sdraiata()], 240) + ripeti([SEDUTA], 70)) == []
-
-
-def test_seduta_per_poco_non_sveglia():
-    # seduta 30 s e di nuovo giù: il pezzo continua (esce a fine video con fine None)
-    eventi = scena(ripeti([sdraiata()], 400) + ripeti([SEDUTA], 30) + ripeti([sdraiata()], 100))
+def test_un_minuto_dentro_non_conta_tre_minuti_si():
+    # Marco, 02/12: "a letto" solo dopo 3 minuti di fila dentro
+    assert scena(ripeti([NEL_LETTO], 60) + ripeti([FUORI], 200)) == []
+    eventi = scena(ripeti([FUORI], 10) + ripeti([NEL_LETTO], 181))
     assert len(eventi) == 1
-    assert eventi[0].fine is None
+    assert eventi[0].inizio == secondi(10)
 
 
-def test_girarsi_nel_sonno_non_sveglia():
-    eventi = scena(ripeti([sdraiata()], 400) + girarsi(10) + ripeti([sdraiata()], 100), con_fine=False)
-    assert eventi == []
+def test_seduta_sul_bordo_non_conta():
+    # il box interno: seduta sul bordo anche per 5 minuti non è a letto
+    assert scena(ripeti([SUL_BORDO], 300)) == []
 
 
-def test_muoversi_tanto_sveglia():
-    eventi = scena(ripeti([sdraiata()], 400) + girarsi(70), con_fine=False)
-    assert len(eventi) == 1
-    assert eventi[0].inizio == secondi(0)
-    assert eventi[0].fine == secondi(400)
-
-
-def test_sotto_le_coperte_dorme_ancora():
-    # la posa non la vede per mezz'ora: non è sveglia, il pezzo esce solo a fine video
-    sequenza = ripeti([sdraiata()], 400) + ripeti([], 1800) + ripeti([sdraiata()], 10)
-    assert scena(sequenza, con_fine=False) == []
-    eventi = scena(sequenza)
+def test_sotto_le_coperte_conta_il_centro_del_box():
+    eventi = scena(ripeti([SOTTO_LE_COPERTE], 200))
     assert len(eventi) == 1
     assert eventi[0].inizio == secondi(0)
     assert eventi[0].fine is None
 
 
-def test_alzata_fuori_dal_letto():
-    # sparisce sotto le coperte, poi qualcuno è fuori dal letto per 10 s: sveglia da quando è fuori
-    eventi = scena(ripeti([sdraiata()], 400) + ripeti([], 20) + ripeti([FUORI], 10), con_fine=False)
+def test_sparita_nel_letto_dorme_ancora():
+    # a letto 200 s, poi la posa non la vede per 10 minuti, poi è fuori: il pezzo finisce al primo momento fuori
+    analizzatore = AnalizzatoreSonno(CAMERA)
+    immagine = np.zeros((200, 200, 3), np.uint8)
+    sequenza = ripeti([NEL_LETTO], 200) + ripeti([], 600) + ripeti([FUORI], 200)
+    eventi = []
+    for secondo in range(len(sequenza)):
+        ora = secondi(secondo)
+        for evento in analizzatore.elabora(Osservazione("camera", "bedroom", ora, immagine, sequenza[secondo], [])):
+            eventi.append(evento)
+        if secondo == 500:
+            assert analizzatore.dorme()
+            assert not analizzatore.in_corso()  # pezzo aperto, nessuno in vista: va bene in standby
     assert len(eventi) == 1
-    assert eventi[0].fine == secondi(420)
+    assert eventi[0].fine == secondi(800)
 
 
-def test_fuori_per_un_attimo_non_sveglia():
-    eventi = scena(ripeti([sdraiata()], 400) + ripeti([FUORI], 3) + ripeti([], 20), con_fine=False)
-    assert eventi == []
+def test_fuori_per_meno_di_tre_minuti_non_sveglia():
+    eventi = scena(ripeti([NEL_LETTO], 200) + ripeti([FUORI], 120) + ripeti([NEL_LETTO], 20), con_fine=True)
+    assert len(eventi) == 1
+    assert eventi[0].fine is None
 
 
 def test_il_compagno_in_giro_non_sveglia():
-    eventi = scena(ripeti([sdraiata()], 400) + ripeti([sdraiata(), FUORI], 120), con_fine=False)
-    assert eventi == []
+    eventi = scena(ripeti([NEL_LETTO], 200) + ripeti([NEL_LETTO, FUORI], 60), con_fine=True)
+    assert len(eventi) == 1
+    assert eventi[0].fine is None
 
 
-def test_due_pezzi_con_un_alzata_in_mezzo():
-    eventi = scena(ripeti([sdraiata()], 400) + ripeti([FUORI], 60) + ripeti([sdraiata()], 400))
-    assert len(eventi) == 2
-    assert eventi[0].inizio == secondi(0)
-    assert eventi[0].fine == secondi(400)
-    assert eventi[1].inizio == secondi(460)
-    assert eventi[1].fine is None
+def test_letto_dal_rilevatore_il_piu_sicuro_ogni_10_minuti():
+    # senza zona: il letto è il box del rilevatore (in alto a sinistra), zona_id "letto"; una ricerca dopo dieci
+    # minuti trova un box meno sicuro che non sostituisce il primo
+    nel_letto_rilevato = persona(1, [40, 40], [10, 20, 80, 60])
+    rilevatore = RilevatoreFinto([(np.array([0, 20, 100, 80], np.float32), 0.7),
+                                  (np.array([100, 100, 200, 200], np.float32), 0.5)])
+    eventi = scena(ripeti([nel_letto_rilevato], 700) + ripeti([FUORI], 200), SENZA_ZONA, rilevatore)
+    assert rilevatore.chiamate == 2
+    assert len(eventi) == 1
+    assert eventi[0].valori.zona_id == "letto"
+    assert eventi[0].confidenza == 0.7  # la minore tra persona (0,8) e letto (0,7)
+    assert eventi[0].fine == secondi(701)
 
 
-def test_sonno_solo_con_la_zona_letto_e_non_e_un_primo_segno():
+def test_senza_letto_trovato_vale_la_zona_e_senza_zona_niente(capsys):
+    rilevatore = RilevatoreFinto([None])
+    eventi = scena(ripeti([NEL_LETTO], 200), CAMERA, rilevatore)
+    assert len(eventi) == 1
+    assert eventi[0].valori.zona_id == "letto-camera"
+    assert scena(ripeti([NEL_LETTO], 200), SENZA_ZONA, RilevatoreFinto([None])) == []
+    assert "disegna la zona letto" in capsys.readouterr().out
+
+
+def test_in_corso_solo_mentre_entra_o_esce():
+    analizzatore = AnalizzatoreSonno(CAMERA)
+    immagine = np.zeros((200, 200, 3), np.uint8)
+    for secondo in range(int(SECONDI_PER_ENTRARE) + 10):
+        analizzatore.elabora(Osservazione("camera", "bedroom", secondi(secondo), immagine, [NEL_LETTO], []))
+        if secondo == 10:
+            assert analizzatore.in_corso()  # sta entrando: il tempo deve passare
+    assert analizzatore.dorme()
+    assert not analizzatore.in_corso()  # dorme ferma nel letto: va bene in standby
+
+
+def test_sonno_con_rilevatore_o_zona_e_non_e_un_primo_segno():
     personalizzazione = Personalizzazione.model_validate({"anziano": {"nome": "Anna"}})
     analizzatori = crea_analizzatori(CAMERA, personalizzazione, Specialisti())
     assert len(analizzatori) == 1
     assert isinstance(analizzatori[0], AnalizzatoreSonno)
-    senza_letto = TelecameraLocale.model_validate({
-        "id": "soggiorno", "nome": "Living room", "stanza": "living room", "sorgente": "x.mp4",
-        "analizzatori": ["sonno"]})
-    assert crea_analizzatori(senza_letto, personalizzazione, Specialisti()) == []
+    assert crea_analizzatori(SENZA_ZONA, personalizzazione, Specialisti()) == []
+    con_rilevatore = crea_analizzatori(SENZA_ZONA, personalizzazione, Specialisti(letti=RilevatoreFinto([None])))
+    assert len(con_rilevatore) == 1
     # chi dorme non fa passare a 10 fotogrammi al secondo
-    osservazione = Osservazione("camera", "bedroom", INIZIO, np.zeros((200, 200, 3), np.uint8), [sdraiata()], [])
+    osservazione = Osservazione("camera", "bedroom", INIZIO, np.zeros((200, 200, 3), np.uint8), [NEL_LETTO], [])
     assert not RilevatoreSegni(CAMERA, None).c_e_un_segno(osservazione)

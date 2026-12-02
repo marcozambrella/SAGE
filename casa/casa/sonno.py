@@ -1,17 +1,23 @@
-"""Sonno (Marco, 25/11): i pezzi di sonno nella zona letto, inizio = si addormenta, fine = si sveglia. Regole
-PROVVISORIE, finché l'agente di allenamento non manda soglie o modello provati sui dataset pubblici:
-- dorme: una persona con i piedi o il busto nella zona letto, sdraiata (busto ad almeno 60° dalla verticale, o non
-  visto: sotto le coperte) e quasi ferma (i suoi punti si muovono meno di 0,15 altezze del box al secondo) per
-  5 minuti; l'inizio è quando è diventata ferma;
-- si sveglia: è seduta (busto entro 30°) o si muove tanto per almeno 1 minuto (le pause tranquille di meno di 15 s
-  non lo interrompono, e girarsi nel sonno per pochi secondi non sveglia); oppure qualcuno è visto fuori dal letto per
-  5 s mentre nel letto non si vede nessuno. La fine è quando ha cominciato a sedersi, muoversi o stare fuori;
-- nel letto la sparizione non sveglia (sotto le coperte la posa la perde): conta come "dorme ancora" finché non si
-  vede qualcuno fuori dal letto, come per l'alzata notturna. Chi è fuori dal letto mentre un altro dorme visibile
-  (il compagno) non sveglia nessuno.
-Un evento per ogni pezzo di sonno, quando finisce (a fine sorgente con fine None); le alzate notturne sono i buchi
-tra un pezzo e l'altro. Lo stato è per zona letto, non per traccia: chi dorme cambia spesso id. Il sonno non è un
-primo segno: resta a 5 fotogrammi al secondo.
+"""Sonno, cioè le ore a letto (regola di Marco, 02/12: "se yolo pose vede la persona dentro la box oggetto di un letto
+la persona sta dormendo"; nella web app "in bed": dalle telecamere non si sa se dorme davvero). Scelte e soglie
+dell'agente di allenamento sulla validazione pubblica (Charades e GMDCSA, allenamento/tara_letto.py, 02/12) e di Marco
+(02/12 sera: box interno, 3 minuti):
+- il letto lo trova il rilevatore pre-allenato (COCO, classe "bed", da 0,4 in su) al primo fotogramma e poi ogni
+  SECONDI_TRA_RICERCHE_LETTO (il letto non si muove). Si tiene il box più sicuro mai visto: di solito è quando il letto
+  è libero, una persona sdraiata lo copre e la confidenza scende. Senza letto trovato vale la zona "letto" della
+  configurazione (il suo rettangolo); senza nemmeno quella niente sonno e un avviso ("disegna la zona letto");
+- conta un box interno più piccolo, con lo stesso centro (FATTORE_BOX_INTERNO): chi sta seduto sul bordo o davanti al
+  letto si sovrappone al box intero (sul test pubblico preso per "a letto" nel 63% delle finestre);
+- una persona è dentro se il punto medio delle anche cade nel box interno (se le anche non si vedono, sotto le
+  coperte, il centro del suo box). "A letto" in un momento se negli ultimi 2 s qualcuno era dentro in almeno metà dei
+  fotogrammi in cui si vedeva qualcuno;
+- dorme: a letto per 3 minuti di fila; inizio = quando è entrata;
+- si sveglia: fuori dal letto (qualcuno visto, nessuno dentro) per 3 minuti di fila; fine = quando è uscita;
+- la sparizione nel letto non sveglia (sotto le coperte la posa la perde): conta come "dorme ancora" finché qualcuno
+  non è visto fuori dal letto, come per l'alzata notturna.
+zona_id è l'id della zona letto se c'è, altrimenti LETTO_RILEVATO. Un evento per ogni pezzo di sonno, quando finisce
+(a fine sorgente con fine None); le alzate notturne sono i buchi tra un pezzo e l'altro. Il sonno non è un primo segno:
+resta a 5 fotogrammi al secondo.
 """
 
 from dataclasses import dataclass
@@ -20,183 +26,200 @@ import uuid
 
 import numpy as np
 
-from contratti.configurazione import TelecameraLocale, Zona
+from contratti.configurazione import TelecameraLocale
 from contratti.eventi import EventoSonno, Fonte, ValoriSonno
 
 from casa.percezione import Osservazione, Persona, foto_prova
-from casa.scheletro import (ANCA_DX, ANCA_SX, SPALLA_DX, SPALLA_SX, VISIBILITA_MINIMA, angolo_del_busto,
-                            media_dei_punti)
-from casa.zone import dentro_zona, zona_della_persona, zone_del_tipo
+from casa.scheletro import ANCA_DX, ANCA_SX, media_dei_punti
+from casa.zone import zone_del_tipo
 
-ANGOLO_SDRAIATO = 60.0             # come "a terra" nelle cadute
-ANGOLO_SEDUTO = 30.0               # come "in piedi" nelle cadute: busto quasi verticale
-VELOCITA_MOSSO = 0.15              # altezze del box al secondo (mediana dei punti): il tremolio della posa sta sotto
-SECONDI_PER_ADDORMENTARSI = 300.0  # "quasi fermo per qualche minuto"
-SECONDI_SVEGLIO = 60.0             # seduto o in movimento per tanto: si è svegliato
-SECONDI_CALMA = 15.0               # tranquillo per tanto dopo un movimento: era solo girarsi nel sonno
-SECONDI_FUORI_PER_SVEGLIA = 5.0    # visto fuori dal letto per tanto (un fotogramma può essere un errore della posa)
-SECONDI_PUNTI_DIMENTICATI = 10.0   # punti di una traccia non vista da tanto: non servono più per il movimento
+CONFIDENZA_LETTO = 0.4
+LATO_RILEVATORE_LETTI = 640
+SECONDI_TRA_RICERCHE_LETTO = 600.0
+# lati del box interno rispetto al box del letto: 0,75 (25% più piccolo) finché l'agente di allenamento non manda il
+# valore misurato (0,75 o 0,65)
+FATTORE_BOX_INTERNO = 0.75
+SECONDI_FINESTRA = 2.0            # "a letto" a maggioranza sugli ultimi 2 s
+SECONDI_PER_ENTRARE = 180.0       # Marco, 02/12: "a letto" solo dopo 3 minuti di fila dentro
+SECONDI_PER_USCIRE = 180.0        # e fuori dopo 3 minuti di fila fuori
+LETTO_RILEVATO = "letto"          # zona_id del letto rilevato quando la telecamera non ha una zona letto
+
+
+class RilevatoreLetti:
+    """Il rilevatore pre-allenato (COCO) che cerca solo i letti."""
+
+    def __init__(self, percorso: str):
+        from ultralytics import YOLO  # lento da importare: solo quando serve davvero
+
+        self.modello = YOLO(percorso)
+        self.classe_letto = None
+        for indice in self.modello.names:
+            if self.modello.names[indice] == "bed":
+                self.classe_letto = indice
+
+    def __deepcopy__(self, memo: dict) -> "RilevatoreLetti":
+        # il modello non è stato: le copie per tornare indietro di un secondo (principale.py) lo condividono
+        return self
+
+    def letto_piu_sicuro(self, immagine: np.ndarray) -> tuple[np.ndarray, float] | None:
+        """(box, confidenza) del letto più sicuro da CONFIDENZA_LETTO in su; None se non ce n'è."""
+        risultato = self.modello.predict(immagine, conf=CONFIDENZA_LETTO, classes=[self.classe_letto],
+                                         imgsz=LATO_RILEVATORE_LETTI, device="cpu", verbose=False)[0]
+        if len(risultato.boxes) == 0:
+            return None
+        confidenze = risultato.boxes.conf.cpu().numpy()
+        migliore = int(np.argmax(confidenze))
+        box = risultato.boxes.xyxy.cpu().numpy()[migliore].astype(np.float32)
+        return box, float(confidenze[migliore])
 
 
 @dataclass
-class PuntiVisti:
+class VistaNelLetto:
     ora: datetime.datetime
-    keypoint: np.ndarray
+    dentro: bool       # in questo fotogramma qualcuno era dentro il letto
 
 
 @dataclass
 class SonnoNelLetto:
-    """Lo stato di una zona letto."""
-
-    fermo_da: datetime.datetime | None        # qualcuno sdraiato e quasi fermo da (prima di dormire)
-    inizio: datetime.datetime | None          # si è addormentato: pezzo di sonno in corso
-    sveglio_da: datetime.datetime | None      # mentre dorme: seduto o in movimento da
-    ultimo_sveglio: datetime.datetime | None  # ultimo fotogramma seduto o in movimento
-    fuori_da: datetime.datetime | None        # mentre dorme: qualcuno fuori dal letto e nessuno nel letto, da
+    dentro_da: datetime.datetime | None   # prima di dormire: a letto da
+    inizio: datetime.datetime | None      # dorme: pezzo di sonno in corso
+    fuori_da: datetime.datetime | None    # mentre dorme: fuori dal letto da
     confidenza: float
     foto: np.ndarray | None
 
 
 def stato_vuoto() -> SonnoNelLetto:
-    return SonnoNelLetto(None, None, None, None, None, 0.0, None)
+    return SonnoNelLetto(None, None, None, 0.0, None)
+
+
+def box_della_zona(punti: list, larghezza: int, altezza: int) -> np.ndarray:
+    """Il rettangolo che contiene la zona (coordinate da 0 a 1) in pixel."""
+    xs = []
+    ys = []
+    for punto in punti:
+        xs.append(punto[0] * larghezza)
+        ys.append(punto[1] * altezza)
+    return np.array([min(xs), min(ys), max(xs), max(ys)], np.float32)
+
+
+def box_interno(box: np.ndarray) -> np.ndarray:
+    """Il box più piccolo di FATTORE_BOX_INTERNO, con lo stesso centro."""
+    centro_x = float(box[0] + box[2]) / 2
+    centro_y = float(box[1] + box[3]) / 2
+    mezza_larghezza = float(box[2] - box[0]) / 2 * FATTORE_BOX_INTERNO
+    mezza_altezza = float(box[3] - box[1]) / 2 * FATTORE_BOX_INTERNO
+    return np.array([centro_x - mezza_larghezza, centro_y - mezza_altezza, centro_x + mezza_larghezza,
+                     centro_y + mezza_altezza], np.float32)
+
+
+def punto_della_persona(persona: Persona) -> np.ndarray:
+    """Il punto medio delle anche; se non si vedono, il centro del box."""
+    anche = media_dei_punti(persona, [ANCA_SX, ANCA_DX])
+    if anche is not None:
+        return anche
+    return np.array([(persona.box[0] + persona.box[2]) / 2, (persona.box[1] + persona.box[3]) / 2], np.float32)
+
+
+def dentro_il_box(punto: np.ndarray, box: np.ndarray) -> bool:
+    return bool(box[0] <= punto[0] <= box[2] and box[1] <= punto[1] <= box[3])
 
 
 class AnalizzatoreSonno:
     usa_oggetti = False
 
-    def __init__(self, telecamera: TelecameraLocale):
+    def __init__(self, telecamera: TelecameraLocale, rilevatore: RilevatoreLetti | None = None):
         self.telecamera_id = telecamera.id
         self.stanza = telecamera.stanza
-        self.letti = zone_del_tipo(telecamera, "letto")
-        self.stati = {}         # id zona letto → SonnoNelLetto
-        for zona in self.letti:
-            self.stati[zona.id] = stato_vuoto()
-        self.punti_prima = {}   # id traccia → PuntiVisti del fotogramma prima
-        self.qualcuno_visto = False  # qualcuno nell'ultimo fotogramma analizzato
+        self.rilevatore = rilevatore
+        self.zone = zone_del_tipo(telecamera, "letto")
+        self.letto_id = LETTO_RILEVATO
+        if len(self.zone) > 0:
+            self.letto_id = self.zone[0].id
+        self.box_rilevato = None         # il box del letto più sicuro visto dal rilevatore
+        self.confidenza_letto = 0.0
+        self.box_zona = None             # il rettangolo della zona letto, misurato sul primo fotogramma
+        self.ultima_ricerca = None
+        self.avviso_dato = False
+        self.viste = []                  # VistaNelLetto degli ultimi SECONDI_FINESTRA
+        # un letto per telecamera; il dizionario per id resta per l'inattività e per l'evento
+        self.stati = {self.letto_id: stato_vuoto()}
+        self.qualcuno_visto = False      # qualcuno nell'ultimo fotogramma analizzato
 
-    def zona_del_letto(self, persona: Persona, larghezza: int, altezza: int) -> Zona | None:
-        """La zona letto con i piedi o il centro del busto della persona."""
-        zona = zona_della_persona(persona, self.letti, larghezza, altezza)
-        if zona is not None:
-            return zona
-        busto = media_dei_punti(persona, [SPALLA_SX, SPALLA_DX, ANCA_SX, ANCA_DX])
-        if busto is None:
-            return None
-        for zona in self.letti:
-            if dentro_zona(float(busto[0]), float(busto[1]), zona, larghezza, altezza):
-                return zona
+    def cerca_il_letto(self, osservazione: Osservazione) -> None:
+        immagine = osservazione.immagine
+        if len(self.zone) > 0 and self.box_zona is None:
+            self.box_zona = box_della_zona(self.zone[0].punti, immagine.shape[1], immagine.shape[0])
+        if self.rilevatore is not None:
+            ora = osservazione.ora
+            if self.ultima_ricerca is None or (ora - self.ultima_ricerca).total_seconds() >= SECONDI_TRA_RICERCHE_LETTO:
+                self.ultima_ricerca = ora
+                trovato = self.rilevatore.letto_piu_sicuro(immagine)
+                if trovato is not None and trovato[1] > self.confidenza_letto:
+                    self.box_rilevato = trovato[0]
+                    self.confidenza_letto = trovato[1]
+        if self.box_del_letto() is None and not self.avviso_dato:
+            self.avviso_dato = True
+            print("telecamera " + self.telecamera_id + ": letto non trovato, disegna la zona letto")
+
+    def box_del_letto(self) -> np.ndarray | None:
+        if self.box_rilevato is not None:
+            return box_interno(self.box_rilevato)
+        if self.box_zona is not None:
+            return box_interno(self.box_zona)
         return None
-
-    def velocita(self, persona: Persona, ora: datetime.datetime) -> float | None:
-        """Quanto si muovono i punti dal fotogramma prima: mediana sui punti visti tutte e due le volte, in altezze del
-        box al secondo (così non conta se si analizzano 5 o 10 fotogrammi al secondo). None se non si sa."""
-        prima = self.punti_prima.get(persona.id_traccia)
-        if prima is None:
-            return None
-        secondi = (ora - prima.ora).total_seconds()
-        altezza = float(persona.box[3] - persona.box[1])
-        if secondi <= 0 or altezza <= 0:
-            return None
-        visti = (persona.keypoint[:, 2] >= VISIBILITA_MINIMA) & (prima.keypoint[:, 2] >= VISIBILITA_MINIMA)
-        if not visti.any():
-            return None
-        spostamenti = np.linalg.norm(persona.keypoint[visti, 0:2] - prima.keypoint[visti, 0:2], axis=1)
-        return float(np.median(spostamenti)) / altezza / secondi
 
     def elabora(self, osservazione: Osservazione) -> list[EventoSonno]:
         ora = osservazione.ora
-        altezza = osservazione.immagine.shape[0]
-        larghezza = osservazione.immagine.shape[1]
-        nel_letto = {}    # id zona → persone nella zona
-        quieta = {}       # id zona → qualcuno lì è sdraiato e quasi fermo
-        sveglia = {}      # id zona → qualcuno lì è seduto o si muove
-        for zona in self.letti:
-            nel_letto[zona.id] = []
-            quieta[zona.id] = False
-            sveglia[zona.id] = False
-        qualcuno_fuori = False
+        self.cerca_il_letto(osservazione)
         self.qualcuno_visto = len(osservazione.persone) > 0
+        box = self.box_del_letto()
+        if box is None:
+            return []
+        persone_dentro = []
         for persona in osservazione.persone:
-            zona = self.zona_del_letto(persona, larghezza, altezza)
-            if zona is None:
-                qualcuno_fuori = True
-                continue
-            nel_letto[zona.id].append(persona)
-            angolo = angolo_del_busto(persona)
-            velocita = self.velocita(persona, ora)
-            mosso = velocita is not None and velocita > VELOCITA_MOSSO
-            sdraiato = angolo is None or angolo >= ANGOLO_SDRAIATO
-            seduto = angolo is not None and angolo <= ANGOLO_SEDUTO
-            if sdraiato and not mosso:
-                quieta[zona.id] = True
-            if seduto or mosso:
-                sveglia[zona.id] = True
-        self.ricorda_punti(osservazione)
+            if dentro_il_box(punto_della_persona(persona), box):
+                persone_dentro.append(persona)
+        recenti = []
+        for vista in self.viste:
+            if (ora - vista.ora).total_seconds() < SECONDI_FINESTRA:
+                recenti.append(vista)
+        self.viste = recenti
+        if self.qualcuno_visto:
+            self.viste.append(VistaNelLetto(ora, len(persone_dentro) > 0))
+        if len(self.viste) == 0 or not self.qualcuno_visto:
+            return []  # nessuno visto: sotto le coperte o fuori dalla stanza, resta com'è
+        quante_dentro = 0
+        for vista in self.viste:
+            if vista.dentro:
+                quante_dentro = quante_dentro + 1
+        a_letto = 2 * quante_dentro >= len(self.viste)
+        return self.aggiorna(self.stati[self.letto_id], a_letto, persone_dentro, osservazione)
 
-        eventi = []
-        for zona in self.letti:
-            stato = self.stati[zona.id]
-            # con qualcuno tranquillo nel letto, chi si muove accanto (il compagno) non sveglia
-            sveglia_zona = sveglia[zona.id] and not quieta[zona.id]
-            for evento in self.aggiorna(zona.id, stato, nel_letto[zona.id], quieta[zona.id], sveglia_zona,
-                                        qualcuno_fuori, osservazione):
-                eventi.append(evento)
-        return eventi
-
-    def ricorda_punti(self, osservazione: Osservazione) -> None:
-        for persona in osservazione.persone:
-            self.punti_prima[persona.id_traccia] = PuntiVisti(osservazione.ora, persona.keypoint)
-        vecchi = []
-        for id_traccia in self.punti_prima:
-            if (osservazione.ora - self.punti_prima[id_traccia].ora).total_seconds() > SECONDI_PUNTI_DIMENTICATI:
-                vecchi.append(id_traccia)
-        for id_traccia in vecchi:
-            self.punti_prima.pop(id_traccia)
-
-    def aggiorna(self, zona_id: str, stato: SonnoNelLetto, persone_nel_letto: list, quieta: bool, sveglia: bool,
-                 qualcuno_fuori: bool, osservazione: Osservazione) -> list[EventoSonno]:
+    def aggiorna(self, stato: SonnoNelLetto, a_letto: bool, persone_dentro: list,
+                 osservazione: Osservazione) -> list[EventoSonno]:
         ora = osservazione.ora
-        visti_nel_letto = len(persone_nel_letto) > 0
-        if stato.inizio is None:
-            if quieta:
-                if stato.fermo_da is None:
-                    stato.fermo_da = ora
-                    stato.foto = osservazione.immagine
-                    stato.confidenza = 0.0
-                for persona in persone_nel_letto:
-                    stato.confidenza = max(stato.confidenza, persona.confidenza)
-                if (ora - stato.fermo_da).total_seconds() >= SECONDI_PER_ADDORMENTARSI:
-                    stato.inizio = stato.fermo_da
-            elif visti_nel_letto or qualcuno_fuori:
-                # nel letto ma non tranquillo, o in giro per la stanza: non si sta addormentando
-                stato.fermo_da = None
-            # nessuno visto: sotto le coperte, resta com'è
-            return []
-
-        for persona in persone_nel_letto:
+        for persona in persone_dentro:
             stato.confidenza = max(stato.confidenza, persona.confidenza)
-        if visti_nel_letto:
-            stato.fuori_da = None
-        elif qualcuno_fuori:
-            if stato.fuori_da is None:
-                stato.fuori_da = ora
-            if (ora - stato.fuori_da).total_seconds() >= SECONDI_FUORI_PER_SVEGLIA:
-                # si è alzato: dall'inizio del movimento nel letto, se c'era, se no da quando è fuori
-                sveglio = stato.fuori_da
-                if stato.sveglio_da is not None and stato.sveglio_da < sveglio:
-                    sveglio = stato.sveglio_da
-                return self.svegliato(zona_id, stato, sveglio)
+        if stato.inizio is None:
+            if not a_letto:
+                stato.dentro_da = None
+                return []
+            if stato.dentro_da is None:
+                stato.dentro_da = ora
+                stato.foto = osservazione.immagine
+                stato.confidenza = 0.0
+                for persona in persone_dentro:
+                    stato.confidenza = max(stato.confidenza, persona.confidenza)
+            if (ora - stato.dentro_da).total_seconds() >= SECONDI_PER_ENTRARE:
+                stato.inizio = stato.dentro_da
             return []
-        if sveglia:
-            if stato.sveglio_da is None:
-                stato.sveglio_da = ora
-            stato.ultimo_sveglio = ora
-            if (ora - stato.sveglio_da).total_seconds() >= SECONDI_SVEGLIO:
-                return self.svegliato(zona_id, stato, stato.sveglio_da)
-        elif quieta and stato.ultimo_sveglio is not None:
-            if (ora - stato.ultimo_sveglio).total_seconds() >= SECONDI_CALMA:
-                stato.sveglio_da = None
-                stato.ultimo_sveglio = None
+        if a_letto:
+            stato.fuori_da = None
+            return []
+        if stato.fuori_da is None:
+            stato.fuori_da = ora
+        if (ora - stato.fuori_da).total_seconds() >= SECONDI_PER_USCIRE:
+            return self.svegliato(stato, stato.fuori_da)
         return []
 
     def dorme(self) -> bool:
@@ -207,43 +230,46 @@ class AnalizzatoreSonno:
         return False
 
     def in_corso(self) -> bool:
-        """Un pezzo di sonno aperto va bene in standby (coordinatore, 02/12). Niente standby mentre un cambiamento
-        aspetta la conferma con qualcuno in vista: chi è fermo non cambia i pixel, ma i minuti per addormentarsi o il
-        minuto da seduto devono passare. Senza nessuno in vista lo stato non cambia comunque."""
+        """Un pezzo di sonno aperto va bene in standby (coordinatore, 02/12): chi dorme fermo nel letto non cambia i
+        pixel e il pezzo resta aperto. Niente standby mentre l'entrata o l'uscita aspettano la conferma con qualcuno
+        in vista; senza nessuno in vista lo stato non cambia comunque."""
         if not self.qualcuno_visto:
             return False
         for stato in self.stati.values():
-            if stato.inizio is None and stato.fermo_da is not None:
+            if stato.inizio is None and stato.dentro_da is not None:
                 return True
-            if stato.sveglio_da is not None or stato.fuori_da is not None:
+            if stato.fuori_da is not None:
                 return True
         return False
 
-    def svegliato(self, zona_id: str, stato: SonnoNelLetto, fine: datetime.datetime) -> list[EventoSonno]:
-        evento = self.evento(zona_id, stato, fine)
-        self.stati[zona_id] = stato_vuoto()
+    def svegliato(self, stato: SonnoNelLetto, fine: datetime.datetime) -> list[EventoSonno]:
+        evento = self.evento(stato, fine)
+        self.stati[self.letto_id] = stato_vuoto()
         return [evento]
 
     def fine(self) -> list[EventoSonno]:
         """A fine sorgente un pezzo di sonno ancora in corso esce con fine None."""
         eventi = []
-        for zona in self.letti:
-            stato = self.stati[zona.id]
-            if stato.inizio is not None:
-                eventi.append(self.evento(zona.id, stato, None))
-            self.stati[zona.id] = stato_vuoto()
+        stato = self.stati[self.letto_id]
+        if stato.inizio is not None:
+            eventi.append(self.evento(stato, None))
+        self.stati[self.letto_id] = stato_vuoto()
         return eventi
 
-    def evento(self, zona_id: str, stato: SonnoNelLetto, fine: datetime.datetime | None) -> EventoSonno:
-        fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="sonno", confidenza=stato.confidenza)
+    def evento(self, stato: SonnoNelLetto, fine: datetime.datetime | None) -> EventoSonno:
+        # come per la bevuta: la minore tra la persona e il letto rilevato (la zona disegnata è sicura)
+        confidenza = stato.confidenza
+        if self.box_rilevato is not None:
+            confidenza = min(confidenza, self.confidenza_letto)
+        fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="sonno", confidenza=confidenza)
         return EventoSonno(
             id=str(uuid.uuid4()),
             tipo="sonno",
             inizio=stato.inizio,
             fine=fine,
             stanza=self.stanza,
-            confidenza=stato.confidenza,
+            confidenza=confidenza,
             fonti=[fonte],
             foto_prova=foto_prova(stato.foto),
-            valori=ValoriSonno(zona_id=zona_id),
+            valori=ValoriSonno(zona_id=self.letto_id),
         )

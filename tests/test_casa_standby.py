@@ -18,10 +18,12 @@ from casa.percezione import Osservazione, Persona
 from casa.principale import FOTOGRAMMI_IN_MEMORIA_DI_NOTTE, Telecamera, fine_sorgente, nuovo_fotogramma
 from casa.registro import RegistroLocale
 from casa.segni import RilevatoreSegni
+from casa.sonno import SECONDI_PER_ENTRARE, AnalizzatoreSonno
 from casa.sorgenti import Fotogramma
 from casa.standby import SECONDI_FERMA_PER_STANDBY, ControlloPixel, immagine_piccola, quota_cambiata
 from casa.uscita import AnalizzatoreUscita
 from test_casa_caduta import A_TERRA, IN_PIEDI, ClassificatoreFinto
+from test_casa_sonno import CAMERA, NEL_LETTO
 
 ROMA = ZoneInfo("Europe/Rome")
 GIORNO = datetime.datetime(2026, 12, 2, 10, 0, tzinfo=ROMA)
@@ -246,7 +248,8 @@ def test_di_notte_a_terra_si_ripassa_tutto_l_intervallo(tmp_path):
     assert 29.9 in percezione.analizzati or 29.8 in percezione.analizzati
     cadute = registro.tutti()
     assert len(cadute) == 1
-    assert cadute[0].inizio == NOTTE + datetime.timedelta(seconds=10.6)  # il primo a terra sulla griglia dei 5 al secondo
+    # il primo fotogramma a terra sulla griglia dei 5 al secondo
+    assert cadute[0].inizio == NOTTE + datetime.timedelta(seconds=10.6)
 
 
 def test_senza_risparmio_come_prima(tmp_path):
@@ -284,7 +287,8 @@ def test_chi_aspetta_che_passi_il_tempo():
     assert agitazione.in_corso()
 
     camera_locale = TelecameraLocale.model_validate({
-        "id": "camera", "nome": "Bedroom", "stanza": "bedroom", "sorgente": "x.mp4", "analizzatori": ["alzata_notturna"],
+        "id": "camera", "nome": "Bedroom", "stanza": "bedroom", "sorgente": "x.mp4",
+        "analizzatori": ["alzata_notturna"],
         "zone": [{"id": "letto", "tipo": "letto", "punti": [[0.5, 0], [1, 0], [1, 1], [0.5, 1]]}],
     })
     alzata = AnalizzatoreAlzataNotturna(camera_locale, ORARI_NOTTE)
@@ -302,3 +306,19 @@ def test_chi_aspetta_che_passi_il_tempo():
     assert caduta.a_terra_fuori_dal_letto([A_TERRA], 200, 200)
     assert not caduta.a_terra_fuori_dal_letto([IN_PIEDI], 200, 200)
 
+
+def test_chi_dorme_fermo_manda_in_standby_e_il_sonno_resta_aperto(tmp_path):
+    # di notte a letto, ferma: finché il pezzo di sonno non comincia si analizza (ogni 3 s), poi standby fino alla
+    # fine; il pezzo resta aperto ed esce a fine sorgente con fine None
+    percezione = PercezioneScritta(Scena([NEL_LETTO], [NEL_LETTO], 0), NOTTE)
+    telecamera = telecamera_con([AnalizzatoreSonno(CAMERA)])
+    registro = registro_in(tmp_path)
+    standby = fai_girare(telecamera, percezione, 400, registro)
+    assert not standby[int(SECONDI_PER_ENTRARE * 10) - 10]
+    assert all(standby[int(SECONDI_PER_ENTRARE * 10) + 40:])
+    assert max(percezione.analizzati) <= SECONDI_PER_ENTRARE + 3.1
+    eventi = registro.tutti()
+    assert len(eventi) == 1
+    assert eventi[0].tipo == "sonno"
+    assert eventi[0].inizio == NOTTE
+    assert eventi[0].fine is None

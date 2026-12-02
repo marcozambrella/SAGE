@@ -43,7 +43,7 @@ from casa.percezione import POSA_PREDEFINITA, RILEVATORE_PREDEFINITO, Osservazio
 from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
 from casa.segni import RilevatoreSegni
-from casa.sonno import AnalizzatoreSonno
+from casa.sonno import AnalizzatoreSonno, RilevatoreLetti
 from casa.sorgenti import Fotogramma, apri_sorgente
 from casa.standby import ControlloPixel
 from casa.uscita import AnalizzatoreUscita, ModelloPorta
@@ -115,6 +115,7 @@ class Specialisti:
     piatto: ModelloPiatto | None = None
     cadute: ClassificatoreCadute | None = None
     farmaci: ModelloFarmaci | None = None
+    letti: RilevatoreLetti | None = None
 
 
 def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str) -> Specialisti:
@@ -142,6 +143,12 @@ def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str) -> Special
             specialisti.piatto = ModelloPiatto(PESI_CIBO)
         else:
             print("pesi del cibo mancanti (" + PESI_CIBO + "): quanto ha mangiato non si misura")
+    if "sonno" in nomi:
+        # il letto lo trova il rilevatore pre-allenato (COCO, "bed"), lo stesso degli oggetti
+        if Path(RILEVATORE_PREDEFINITO).exists():
+            specialisti.letti = RilevatoreLetti(RILEVATORE_PREDEFINITO)
+        else:
+            print("pesi del rilevatore mancanti (" + RILEVATORE_PREDEFINITO + "): il letto è la zona letto")
     if "caduta" in nomi:
         pesi = PESI_CADUTE.get(posa)
         if pesi is None:
@@ -251,11 +258,11 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
         elif nome == "agitazione":
             analizzatori.append(AnalizzatoreAgitazione(telecamera))
         elif nome == "sonno":
-            # il pezzo di sonno è di una zona letto (valori.zona_id)
-            if len(zone_del_tipo(telecamera, "letto")) > 0:
-                analizzatori.append(AnalizzatoreSonno(telecamera))
+            # il letto lo trova il rilevatore; senza rilevatore serve la zona letto
+            if specialisti.letti is not None or len(zone_del_tipo(telecamera, "letto")) > 0:
+                analizzatori.append(AnalizzatoreSonno(telecamera, specialisti.letti))
             else:
-                print("telecamera " + telecamera.id + ": il sonno ha bisogno di una zona letto")
+                print("telecamera " + telecamera.id + ": il sonno ha bisogno del rilevatore o di una zona letto")
         else:
             print("telecamera " + telecamera.id + ": analizzatore " + nome + " non ancora disponibile")
     return analizzatori

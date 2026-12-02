@@ -32,6 +32,7 @@ from casa.principale import (FPS_LETTURA, PESI_CADUTE, PESI_CIBO, PESI_FARMACI, 
                              prepara_telecamere)
 from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import crea_riconoscitore
+from casa.sonno import RilevatoreLetti
 from casa.sorgenti import VideoRegistrato
 from casa.uscita import ModelloPorta
 from casa.zone import zone_del_tipo
@@ -108,6 +109,7 @@ def carica_specialisti_per_la_prova(configurazione, posa: str) -> Specialisti:
     specialisti.porta = ModelloPorta(PESI_PORTA)
     specialisti.piatto = ModelloPiatto(PESI_CIBO)
     specialisti.farmaci = ModelloFarmaci(PESI_FARMACI)
+    specialisti.letti = RilevatoreLetti(RILEVATORE_PREDEFINITO)
     pesi = PESI_CADUTE[posa]
     specialisti.cadute = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila, pesi.soglia_sicura,
                                               pesi.finestre_sicure)
