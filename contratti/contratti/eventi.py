@@ -14,7 +14,7 @@ TipoContenitore = Literal["bicchiere", "bottiglia", "tazza"]
 # per un numero (Marco, 25/11). La arrotonda il programma di casa.
 QuantoMangiato = Literal["meno_di_meta", "meta", "tutto"]
 
-# Questi tipi fanno partire subito l'allarme Telegram (D10, D16, inattività: Marco 25/11); gli altri vanno solo nel registro e nei report.
+# Questi tipi fanno partire subito un avviso urgente nella web app (D16, D60; inattività: Marco 25/11); gli altri vanno solo nel registro e nei report.
 TIPI_URGENTI = ["caduta", "uscita", "inattivita"]
 
 
@@ -39,7 +39,7 @@ class EventoBase(BaseModel):
     confidenza: float = Field(ge=0, le=1)
     # Le telecamere e gli analizzatori che hanno visto l'evento: più di una se l'unione ha fuso dei doppioni.
     fonti: list[Fonte]
-    # Fotogramma di prova, JPEG piccolo in base64 (allarmi Telegram e storico).
+    # Fotogramma di prova, JPEG piccolo in base64 (avvisi urgenti e storico).
     foto_prova: str | None = None
     # Lo mette il backend: True se l'evento ha una foto di prova (nelle liste foto_prova è sempre None).
     ha_foto: bool = False
@@ -120,7 +120,7 @@ class ValoriAgitazione(BaseModel):
 
 
 class ValoriInattivita(BaseModel):
-    """Di giorno nessuno si è visto davanti alle telecamere per troppe ore (Marco, 25/11): allarme Telegram.
+    """Di giorno nessuno si è visto davanti alle telecamere per troppe ore (Marco, 25/11): avviso urgente.
     inizio = l'ultima volta che si è vista una persona, fine = quando ricompare (None finché non ricompare)."""
 
     # La telecamera dove la persona si è vista l'ultima volta.

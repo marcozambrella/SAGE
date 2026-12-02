@@ -28,7 +28,7 @@ __pycache__/
 # node
 node_modules/
 webapp/dist/
-# segreti (token Telegram, Kaggle, database)
+# segreti (token, Kaggle, database)
 .env
 .env.*
 kaggle.json

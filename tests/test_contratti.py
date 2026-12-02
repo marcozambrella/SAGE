@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from contratti.configurazione import ConfigurazioneCasa, Personalizzazione
 from contratti.eventi import LETTORE_EVENTO, TIPI_URGENTI, leggi_evento
-from contratti.report import ReportGiornaliero, ReportPeriodo
+from contratti.report import Avviso, ReportGiornaliero, ReportPeriodo
 
 INIZIO = "2026-12-01T08:05:00+01:00"
 FONTI = [{"telecamera_id": "cucina", "analizzatore": "bevuta", "confidenza": 0.8}]
@@ -179,3 +179,13 @@ def test_aderenza_senza_dosi_valutate_e_none():
         "aderenza_farmaci_percentuale": None, "cadute": 0, "uscite_in_orario_vietato": 0, "alzate_notturne_medie": 0,
     })
     assert periodo.aderenza_farmaci_percentuale is None
+
+
+def test_avviso_si_legge():
+    avviso = Avviso.model_validate({"id": "caduta-id-caduta", "tipo": "caduta", "urgente": True,
+                                    "ora": INIZIO, "testo": "Possible fall in the kitchen at 08:05",
+                                    "evento_id": "id-caduta"})
+    assert avviso.urgente
+    promemoria = Avviso.model_validate({"id": "acqua-2026-12-01", "tipo": "acqua_poca", "urgente": False,
+                                        "ora": "2026-12-01T16:00:00+01:00", "testo": "Drank 500 ml of 1500 ml"})
+    assert promemoria.evento_id is None
