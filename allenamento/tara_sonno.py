@@ -395,12 +395,24 @@ def valuta_postura(elenco: list, soglia_angolo: float, soglia_coscia: float) -> 
     return {"accuratezza": round(accuratezza, 4), "finestre": int(confusione.sum()), "confusione": confusione.tolist()}
 
 
+def richiamo_medio(confusione: np.ndarray) -> float:
+    """Media sulle classi della quota di finestre riconosciute: con pochi "dorme" l'accuratezza la darebbe vinta a chi
+    risponde sempre "sveglia"."""
+    richiami = []
+    for classe in range(len(confusione)):
+        totale = confusione[classe].sum()
+        if totale > 0:
+            richiami.append(confusione[classe, classe] / totale)
+    return float(np.mean(richiami))
+
+
 def valuta(elenco: list, soglia_angolo: float, soglia_movimento: float, soglia_coscia: float) -> dict:
     confusione = np.zeros((3, 3), dtype=np.int64)
     for misure, stato in elenco:
         confusione[stato, stato_della_regola(misure, soglia_angolo, soglia_movimento, soglia_coscia)] += 1
     accuratezza = float(np.trace(confusione)) / max(int(confusione.sum()), 1)
-    return {"accuratezza": round(accuratezza, 4), "finestre": int(confusione.sum()), "confusione": confusione.tolist()}
+    return {"accuratezza": round(accuratezza, 4), "richiamo_medio": round(richiamo_medio(confusione), 4),
+            "finestre": int(confusione.sum()), "confusione": confusione.tolist()}
 
 
 if __name__ == "__main__":
@@ -421,11 +433,14 @@ if __name__ == "__main__":
                 if chiave == "posture":
                     movimenti = [None]
                 for soglia_movimento in movimenti:
+                    # per gli stati si sceglie sul richiamo medio, per le posture sull'accuratezza
                     if chiave == "posture":
                         prova = valuta_postura(elenchi["val"], soglia_angolo, soglia_coscia)
+                        prova["punteggio"] = prova["accuratezza"]
                     else:
                         prova = valuta(elenchi["val"], soglia_angolo, soglia_movimento, soglia_coscia)
-                    if migliore is None or prova["accuratezza"] > migliore["accuratezza"]:
+                        prova["punteggio"] = prova["richiamo_medio"]
+                    if migliore is None or prova["punteggio"] > migliore["punteggio"]:
                         migliore = prova
                         migliore["soglie"] = (soglia_angolo, soglia_coscia, soglia_movimento)
         print(f"{chiave}: regole scelte sulla validazione (angolo, coscia, movimento):", migliore, flush=True)
@@ -439,5 +454,7 @@ if __name__ == "__main__":
                 confusione = np.zeros((3, 3), dtype=np.int64)
                 for misure, stato in elenchi[divisione]:
                     confusione[stato, stato_regole_casa(misure)] += 1
-                print(f"{chiave}, {divisione}, regole provvisorie di casa (fb4dc7e):", confusione.tolist(), flush=True)
+                accuratezza = round(float(np.trace(confusione)) / confusione.sum(), 4)
+                print(f"{chiave}, {divisione}, regole provvisorie di casa (fb4dc7e): accuratezza {accuratezza},",
+                      f"richiamo medio {richiamo_medio(confusione):.4f},", confusione.tolist(), flush=True)
         print("righe = vero, colonne = regola, nell'ordine", nomi, flush=True)

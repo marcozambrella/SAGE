@@ -31,7 +31,7 @@ COMPITO = sys.argv[3]
 NOMI_CLASSI = NOMI_POSTURE
 if COMPITO == "etichette":
     NOMI_CLASSI = NOMI_STATI
-EPOCHE = 30
+EPOCHE = 15                 # la migliore sulla validazione arriva presto (posture: epoca 16 di 30, 0,943 già alla 1)
 LOTTO = 64
 # coppie sinistra/destra dei 17 punti COCO, per lo specchio orizzontale
 COPPIE_SPECCHIO = [(1, 2), (3, 4), (5, 6), (7, 8), (9, 10), (11, 12), (13, 14), (15, 16)]
@@ -87,6 +87,24 @@ def specchia(finestre: torch.Tensor) -> torch.Tensor:
     return uscita
 
 
+def richiamo_medio(matrice: np.ndarray) -> float:
+    """Media sulle classi della quota di finestre riconosciute: con pochi "dorme" l'accuratezza la darebbe vinta a chi
+    risponde sempre "sveglia"."""
+    richiami = []
+    for classe in range(len(matrice)):
+        totale = matrice[classe].sum()
+        if totale > 0:
+            richiami.append(matrice[classe, classe] / totale)
+    return float(np.mean(richiami))
+
+
+def punteggio(matrice: np.ndarray) -> float:
+    """Per gli stati si sceglie sul richiamo medio, per le posture sull'accuratezza (come nella prima prova)."""
+    if COMPITO == "etichette":
+        return richiamo_medio(matrice)
+    return float(np.trace(matrice)) / matrice.sum()
+
+
 def confusione(modello: nn.Module, finestre: torch.Tensor, classi: torch.Tensor) -> np.ndarray:
     modello.eval()
     with torch.no_grad():
@@ -121,10 +139,10 @@ for epoca in range(EPOCHE):
         errore.backward()
         ottimizzatore.step()
     matrice_val = confusione(modello, finestre_val, classi_val)
-    accuratezza_val = float(np.trace(matrice_val)) / matrice_val.sum()
-    print(f"epoca {epoca + 1}: accuratezza val {accuratezza_val:.4f}", flush=True)
-    if migliore is None or accuratezza_val > migliore["accuratezza_val"]:
-        migliore = {"epoca": epoca + 1, "accuratezza_val": accuratezza_val,
+    punteggio_val = punteggio(matrice_val)
+    print(f"epoca {epoca + 1}: punteggio val {punteggio_val:.4f}", matrice_val.tolist(), flush=True)
+    if migliore is None or punteggio_val > migliore["punteggio_val"]:
+        migliore = {"epoca": epoca + 1, "punteggio_val": punteggio_val,
                     "stato": copy.deepcopy(modello.state_dict())}
 modello.load_state_dict(migliore["stato"])
 matrice_val = confusione(modello, finestre_val, classi_val)
@@ -132,6 +150,8 @@ matrice_test = confusione(modello, finestre_test, classi_test)
 risultati = {"epoca": migliore["epoca"], "classi": NOMI_CLASSI,
              "accuratezza_val": round(float(np.trace(matrice_val)) / matrice_val.sum(), 4),
              "accuratezza_test": round(float(np.trace(matrice_test)) / matrice_test.sum(), 4),
+             "richiamo_medio_val": round(richiamo_medio(matrice_val), 4),
+             "richiamo_medio_test": round(richiamo_medio(matrice_test), 4),
              "confusione_val": matrice_val.tolist(), "confusione_test": matrice_test.tolist()}
 print(json.dumps(risultati), flush=True)
 CARTELLA_USCITA.mkdir(parents=True, exist_ok=True)
