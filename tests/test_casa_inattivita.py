@@ -99,7 +99,7 @@ def test_una_inattivita_per_tutta_la_casa(tmp_path):
         "personalizzazione": {"anziano": {"nome": "Anna"}},
         "cartella_foto_farmaci": "data/foto_farmaci",
     })
-    telecamere = prepara_telecamere(configurazione, 5, Specialisti())
+    telecamere = prepara_telecamere(configurazione, 5, Specialisti(), False)
     assert telecamere[0].inattivita is not None
     assert telecamere[1].inattivita is telecamere[0].inattivita
     # non è un analizzatore della telecamera; guarda le telecamere per sapere se qualcuno dorme
