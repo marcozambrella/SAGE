@@ -74,15 +74,22 @@ class AnalizzatoreInattivita:
             if self.ultimo_sonno is None or ora > self.ultimo_sonno:
                 self.ultimo_sonno = ora
             return []
-        if self.allarme_mandato or dentro_fascia(ora, self.notte):
-            return []
-        da_quando = max(self.ultima_vista, fine_della_notte(ora, self.notte))
-        if self.ultimo_sonno is not None:
-            da_quando = max(da_quando, self.ultimo_sonno)
-        if (ora - da_quando).total_seconds() < self.secondi_inattivita:
+        if not self.scade(ora):
             return []
         self.allarme_mandato = True
         return [self.evento(None, self.immagini[self.ultima_telecamera_id])]
+
+    def scade(self, ora: datetime.datetime) -> bool:
+        """True se adesso, senza nessuno in vista, partirebbe l'allarme. Prima di farlo partire il ciclo principale fa
+        una posa di controllo sulle telecamere in standby (chi dorme fermo sul divano non cambia i pixel)."""
+        if self.ultima_vista is None or self.allarme_mandato or dentro_fascia(ora, self.notte):
+            return False
+        if self.qualcuno_dorme():
+            return False
+        da_quando = max(self.ultima_vista, fine_della_notte(ora, self.notte))
+        if self.ultimo_sonno is not None:
+            da_quando = max(da_quando, self.ultimo_sonno)
+        return (ora - da_quando).total_seconds() >= self.secondi_inattivita
 
     def qualcuno_dorme(self) -> bool:
         for telecamera in self.telecamere:

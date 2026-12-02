@@ -365,6 +365,11 @@ class AnalizzatoreBevuta:
             if sorso.finito and sorso.classe == oggetto.classe:
                 sorso.dopo.append(nuova)
 
+    def in_corso(self) -> bool:
+        """Un gesto o un sorso che aspetta le misure del livello: il contenitore appoggiato si misura proprio quando la
+        stanza è ferma."""
+        return len(self.sorsi) > 0 or len(self.gesti) > 0
+
     def fine(self) -> list[EventoBevuta]:
         eventi = []
         # i sorsi nascono solo da gesti abbastanza lunghi: valgono tutti

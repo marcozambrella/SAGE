@@ -72,6 +72,7 @@ class AnalizzatoreSonno:
         for zona in self.letti:
             self.stati[zona.id] = stato_vuoto()
         self.punti_prima = {}   # id traccia → PuntiVisti del fotogramma prima
+        self.qualcuno_visto = False  # qualcuno nell'ultimo fotogramma analizzato
 
     def zona_del_letto(self, persona: Persona, larghezza: int, altezza: int) -> Zona | None:
         """La zona letto con i piedi o il centro del busto della persona."""
@@ -114,6 +115,7 @@ class AnalizzatoreSonno:
             quieta[zona.id] = False
             sveglia[zona.id] = False
         qualcuno_fuori = False
+        self.qualcuno_visto = len(osservazione.persone) > 0
         for persona in osservazione.persone:
             zona = self.zona_del_letto(persona, larghezza, altezza)
             if zona is None:
@@ -201,6 +203,19 @@ class AnalizzatoreSonno:
         """C'è un pezzo di sonno aperto (anche se sotto le coperte non si vede)?"""
         for stato in self.stati.values():
             if stato.inizio is not None:
+                return True
+        return False
+
+    def in_corso(self) -> bool:
+        """Un pezzo di sonno aperto va bene in standby (coordinatore, 02/12). Niente standby mentre un cambiamento
+        aspetta la conferma con qualcuno in vista: chi è fermo non cambia i pixel, ma i minuti per addormentarsi o il
+        minuto da seduto devono passare. Senza nessuno in vista lo stato non cambia comunque."""
+        if not self.qualcuno_visto:
+            return False
+        for stato in self.stati.values():
+            if stato.inizio is None and stato.fermo_da is not None:
+                return True
+            if stato.sveglio_da is not None or stato.fuori_da is not None:
                 return True
         return False
 

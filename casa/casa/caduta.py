@@ -293,6 +293,25 @@ class AnalizzatoreCaduta:
     def fine(self) -> list[EventoCaduta]:
         return []
 
+    def in_corso(self) -> bool:
+        """Qualcuno a terra dopo una caduta (l'allarme dei 30 s deve partire anche se resta fermo) o il classificatore
+        che vede una caduta adesso: niente standby (coordinatore, 02/12: "mai standby con una persona a terra")."""
+        for stato in self.persone.values():
+            if stato.a_terra_da is not None:
+                return True
+            if self.classificatore is not None and len(stato.probabilita_recenti) > 0:
+                if stato.probabilita_recenti[-1] >= self.classificatore.soglia:
+                    return True
+        return False
+
+    def a_terra_fuori_dal_letto(self, persone: list, larghezza: int, altezza: int) -> bool:
+        """Qualcuna di queste persone è a terra (la regola del primo fotogramma, senza isteresi) fuori dal letto: di
+        notte fa rianalizzare a ritmo pieno gli ultimi secondi (principale.py)."""
+        for persona in persone:
+            if a_terra(persona) and zona_della_persona(persona, self.letti, larghezza, altezza) is None:
+                return True
+        return False
+
     def evento(self, stato: StatoPersona, fine: datetime.datetime | None) -> EventoCaduta:
         secondi_a_terra = None
         if fine is not None:

@@ -102,3 +102,16 @@ def test_bagno_solo_con_la_zona_bagno():
     senza_zona = TelecameraLocale.model_validate({
         "id": "corridoio", "nome": "Hallway", "stanza": "hallway", "sorgente": "x.mp4", "analizzatori": ["bagno"]})
     assert crea_analizzatori(senza_zona, personalizzazione, Specialisti()) == []
+
+
+def test_troppo_lunga_anche_senza_fotogrammi_in_mezzo():
+    # telecamera in standby mentre la persona è in bagno: nessun fotogramma tra l'entrata (8 s dopo, la visita
+    # comincia) e l'uscita 3 ore dopo; la visita è troppo lunga anche così
+    passi = []
+    for secondo in range(3):
+        passi.append((secondo, [persona(1, 20)]))
+    passi.append((12, []))
+    uscita = 3 * 3600
+    passi.append((uscita, [persona(2, 20)]))
+    passi.append((uscita + 1, [persona(2, 150)]))
+    assert scena(passi) == []

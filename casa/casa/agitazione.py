@@ -171,6 +171,13 @@ class AnalizzatoreAgitazione:
         self.camminate = {}
         return eventi
 
+    def in_corso(self) -> bool:
+        """Un episodio aperto si chiude dopo SECONDI_FERMO senza movimento: deve veder passare il tempo."""
+        for camminata in self.camminate.values():
+            if camminata.inizio is not None:
+                return True
+        return False
+
     def evento(self, camminata: Camminata) -> EventoAgitazione:
         fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="agitazione", confidenza=camminata.confidenza)
         return EventoAgitazione(

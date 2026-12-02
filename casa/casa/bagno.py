@@ -82,9 +82,11 @@ class AnalizzatoreBagno:
             visita = self.visite.get(zona.id)
             appena_comparsa = (ora - traccia.prima_vista).total_seconds() <= SECONDI_PER_COMPARIRE
             if visita is not None and appena_comparsa:
-                # esce dal bagno
+                # esce dal bagno; il massimo si controlla anche qui: con la telecamera in standby nessun fotogramma
+                # chiude le visite troppo lunghe mentre la persona è dentro
                 self.visite.pop(zona.id)
-                if (ora - visita.inizio).total_seconds() >= SECONDI_MINIMI_VISITA:
+                durata = (ora - visita.inizio).total_seconds()
+                if SECONDI_MINIMI_VISITA <= durata <= SECONDI_MASSIMI_VISITA:
                     eventi.append(self.evento(visita, ora))
 
         sparite = []
@@ -112,6 +114,14 @@ class AnalizzatoreBagno:
         # una visita ancora aperta non si sa come è finita: niente evento
         self.visite = {}
         return []
+
+    def in_corso(self) -> bool:
+        """Qualcuno davanti alla porta del bagno o appena sparito lì: la visita comincia dopo SECONDI_SPARIZIONE
+        anche se la stanza resta ferma. Una visita aperta invece va bene in standby: chi esce cambia i pixel."""
+        for traccia in self.tracce.values():
+            if traccia.zona_id is not None:
+                return True
+        return False
 
     def evento(self, visita: Visita, fine: datetime.datetime) -> EventoVisitaBagno:
         fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="bagno", confidenza=visita.confidenza)

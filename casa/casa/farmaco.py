@@ -289,6 +289,10 @@ class AnalizzatoreFarmaco:
         self.prese = {}
         return []
 
+    def in_corso(self) -> bool:
+        """Una presa dal portapillole aspetta la mano alla bocca per SECONDI_DALLA_PRESA_ALLA_BOCCA."""
+        return len(self.prese) > 0
+
     def evento(self, presa: Presa, ora_bocca: datetime.datetime) -> EventoFarmaco:
         farmaco_id = None
         somiglianza = None

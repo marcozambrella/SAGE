@@ -121,6 +121,11 @@ class AnalizzatoreAlzataNotturna:
         fuori_abbastanza = (fino_a - self.inizio).total_seconds() >= SECONDI_FUORI_DAL_LETTO
         return fuori_abbastanza and dentro_fascia(self.inizio, self.orari_notte)
 
+    def in_corso(self) -> bool:
+        """Di nuovo a letto ma il ritorno non è ancora confermato (SECONDI_RITORNO): chi torna a letto e resta fermo
+        non cambia i pixel. Un'alzata con la stanza vuota va bene in standby: chi rientra cambia i pixel."""
+        return self.ritorno_da is not None
+
     def fine(self) -> list[EventoAlzataNotturna]:
         """A fine sorgente un'alzata ancora in corso (già fuori da 30 s) esce con fine None."""
         eventi = []
@@ -176,3 +181,7 @@ class AnalizzatorePresenzaNotturna:
         if self.inizio is None:
             return []
         return self.chiudi()
+
+    def in_corso(self) -> bool:
+        """Una presenza aperta si chiude dopo SECONDI_FINE_PRESENZA senza nessuno: deve veder passare il tempo."""
+        return self.inizio is not None
