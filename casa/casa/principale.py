@@ -254,7 +254,7 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
 
 
 def registra(eventi: list, registro: RegistroLocale, backend: Backend | None) -> None:
-    """Salva gli eventi grezzi degli analizzatori; se c'è un urgente lo manda subito (allarme Telegram, D10).
+    """Salva gli eventi grezzi degli analizzatori; se c'è un urgente lo manda subito (allarme nella web app, D10).
     Niente fusione qui: i doppioni tra telecamere li coordina il backend (API.md, Marco 24/11)."""
     c_e_un_urgente = False
     for evento in eventi:

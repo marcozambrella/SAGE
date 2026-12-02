@@ -33,7 +33,7 @@ CONFIDENZA_MINIMA_OGGETTI = 0.25
 CLASSI_CONTENITORI = ("bottle", "wine glass", "cup")
 CONFIDENZA_MINIMA_CONTENITORI = 0.05
 
-# Foto di prova degli eventi: JPEG piccolo (va nel JSON dell'evento e su Telegram).
+# Foto di prova degli eventi: JPEG piccolo (va nel JSON dell'evento, negli avvisi e in History della web app).
 LATO_MASSIMO_FOTO = 640
 QUALITA_FOTO = 70
 

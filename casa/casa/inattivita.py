@@ -1,6 +1,6 @@
 """Inattività (Marco, 25/11): di giorno, fuori da orari_notte, nessuna persona vista da nessuna telecamera per
-regole.ore_inattivita ore (di base 3). È urgente (Telegram): l'allarme parte subito, con inizio = l'ultima volta che
-si è vista una persona; quando la persona ricompare parte un secondo evento grezzo con la fine.
+regole.ore_inattivita ore (di base 3). È urgente (avviso nella web app): l'allarme parte subito, con inizio =
+l'ultima volta che si è vista una persona; quando la persona ricompare parte un secondo evento grezzo con la fine.
 
 Le ore si contano solo di giorno: chi è stato visto l'ultima volta la sera conta dalla fine della notte (se alle 10
 nessuno si è ancora visto, con la notte fino alle 7, parte l'allarme). Mentre l'analizzatore del sonno di una

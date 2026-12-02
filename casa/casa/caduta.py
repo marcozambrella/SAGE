@@ -16,9 +16,9 @@ tracker):
 - il classificatore molto sicuro (le ultime finestre_sicure finestre sopra soglia_sicura) fa partire l'allarme anche
   senza la geometria (Marco, 25/11 sera; regola dell'agente di allenamento). Una persona non dà mai due allarmi a meno
   di 10 s l'uno dall'altro, e una serie di conferme sicure di fila è un allarme solo.
-L'evento parte subito (urgente, Telegram) con secondi_a_terra None. Quando la persona si rialza si manda un secondo
-evento grezzo con la fine e i secondi a terra: il backend lo coordina con il primo (API.md, "la stessa telecamera in
-pezzi vicini") e non rimanda l'allarme.
+L'evento parte subito (urgente: avviso nella web app) con secondi_a_terra None. Quando la persona si rialza si manda
+un secondo evento grezzo con la fine e i secondi a terra: il backend lo coordina con il primo (API.md, "la stessa
+telecamera in pezzi vicini") e non rimanda l'allarme.
 """
 
 from dataclasses import dataclass
