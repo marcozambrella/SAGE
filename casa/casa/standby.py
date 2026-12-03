@@ -6,7 +6,8 @@ che differisce da quella dell'ultimo cambiamento. Il confronto è con l'ultimo f
 subito prima: un movimento lento (chi si alza piano dal letto) cambia poco da un fotogramma all'altro ma si somma
 (sui video di test pubblici il confronto con il fotogramma prima perde molto più movimento). La scena è ferma se
 nessun fotogramma cambia per SECONDI_FERMA_PER_STANDBY: allora, se nessun analizzatore aspetta qualcosa, la telecamera
-va in standby (principale.py). Costa meno di un millisecondo a fotogramma.
+va in standby (principale.py). Su un fotogramma 1080p costa circa 2,5 ms (quasi tutto il rimpicciolimento); in standby
+la parte più grossa del calcolo resta la lettura del video (sorgenti.py).
 
 Limite: una televisione accesa, una finestra con le foglie mosse dal vento o una luce che lampeggia cambiano i pixel
 e tengono la telecamera sveglia (niente zone da ignorare, scelta del coordinatore).
