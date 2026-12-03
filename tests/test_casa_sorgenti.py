@@ -87,6 +87,13 @@ def test_video_registrato_a_5_fotogrammi_al_secondo(tmp_path):
     assert secondi == pytest.approx([0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8])
 
 
+def test_video_decodificato_con_un_filo(tmp_path):
+    percorso = tmp_path / "prova.mp4"
+    scrivi_video(percorso, 10, 25)
+    video = VideoRegistrato(str(percorso), 5, "prova")
+    assert video.cattura.get(cv2.CAP_PROP_N_THREADS) == sorgenti.FILI_DECODIFICA
+
+
 def test_video_con_meno_fotogrammi_di_quelli_chiesti(tmp_path):
     percorso = tmp_path / "lento.mp4"
     scrivi_video(percorso, 10, 5)

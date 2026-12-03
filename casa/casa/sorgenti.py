@@ -17,6 +17,10 @@ PREFISSI_DAL_VIVO = ("rtsp://", "rtsps://", "http://", "https://")
 # Riconnessione di un flusso dal vivo caduto: attesa che raddoppia a ogni tentativo, al massimo un minuto.
 ATTESA_MINIMA_SECONDI = 1.0
 ATTESA_MASSIMA_SECONDI = 60.0
+# Decodifica con un filo solo: OpenCV di base ne usa uno per core, che su un video 1080p a 30 al secondo costano
+# 0,26 s di CPU per secondo di video (decodifica e conversione in BGR) invece di 0,10. I pixel sono gli stessi (FFmpeg
+# decodifica uguale con qualunque numero di fili). Pesa soprattutto in standby, dove la decodifica è quasi tutto.
+FILI_DECODIFICA = 1
 
 
 @dataclass
@@ -39,7 +43,7 @@ def nuova_cattura(sorgente: str) -> cv2.VideoCapture:
     """Apre la sorgente con OpenCV (può non riuscire: va controllato isOpened)."""
     if sorgente.isdigit():
         return cv2.VideoCapture(int(sorgente))
-    return cv2.VideoCapture(sorgente)
+    return cv2.VideoCapture(sorgente, cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, FILI_DECODIFICA])
 
 
 def apri_cattura(sorgente: str, telecamera_id: str) -> cv2.VideoCapture:
