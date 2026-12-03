@@ -1,5 +1,5 @@
 """Regole che calcola il backend e non il programma di casa (contratti/API.md): fasce orarie, stato delle dosi,
-uscite in orario vietato, alzate di notte, ore di sonno.
+uscite in orario vietato, alzate di notte, ore di sonno, livello della bottiglia dalle 21 alle 21.
 
 Logica pura: niente database e niente orologio, l'ora attuale ("adesso") arriva come parametro.
 Gli orari della personalizzazione ("HH:MM") sono ore locali della casa, nel suo fuso_orario.
@@ -9,7 +9,7 @@ import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from contratti.configurazione import Farmaco, FasciaOraria, Personalizzazione
-from contratti.eventi import EventoAlzataNotturna, EventoBase, EventoFarmaco, EventoUscita
+from contratti.eventi import EventoAlzataNotturna, EventoBase, EventoBottigliaGiorno, EventoFarmaco, EventoUscita
 from contratti.report import DoseFarmaco
 
 # Lo stesso valore predefinito di Personalizzazione.fuso_orario: serve solo se la casa non è ancora configurata.
@@ -25,6 +25,11 @@ MINUTI_RITARDO_MASSIMO = 120
 # notte fino a 4 ore dopo la fine, per chi va a letto presto o dorme fino a tardi.
 ORE_PRIMA_DELLA_NOTTE = 2
 ORE_DOPO_LA_NOTTE = 4
+
+# Livello della bottiglia dalle 21 alle 21 (API.md, Marco 04/12): i ml bevuti dalla bottiglia diventano una media
+# pesata tra il calo del livello e la somma delle bevute viste dalla bottiglia.
+PESO_LIVELLO_BOTTIGLIA = 0.6
+PESO_BEVUTE_BOTTIGLIA = 0.4
 
 
 def inizio_evento(evento: EventoBase) -> datetime.datetime:
@@ -91,11 +96,37 @@ def finestra_del_sonno(
     return inizio, fine
 
 
+def correzione_della_bottiglia(bottiglia: EventoBottigliaGiorno, eventi: list[EventoBase]) -> float | None:
+    """Quanti ml aggiungere (o togliere) a quelli bevuti dalla bottiglia nelle 24 ore dell'evento: la media pesata
+    meno la somma delle bevute dalla bottiglia. None se la regola non vale: più persone, bottiglia riempita, un livello
+    non letto, il livello salito o l'evento senza fine.
+    `eventi`: le bevute coordinate, con i ml già ricalcolati (con_regole_del_backend)."""
+    valori = bottiglia.valori
+    if valori.piu_persone or valori.riempita:
+        return None
+    if valori.livello_inizio is None or valori.livello_fine is None or bottiglia.fine is None:
+        return None
+    ml_livello = (valori.livello_inizio - valori.livello_fine) / 100 * valori.capienza_ml
+    # il livello è salito senza che risulti riempita: una lettura sbagliata, la regola non vale
+    if ml_livello < 0:
+        return None
+    # bicchieri e tazze restano come sono: la media pesata è solo sulla bottiglia (Marco, 04/12)
+    somma_bottiglia = 0.0
+    for evento in eventi:
+        if evento.tipo != "bevuta" or evento.valori.contenitore != "bottiglia":
+            continue
+        if bottiglia.inizio <= evento.inizio < bottiglia.fine:
+            somma_bottiglia = somma_bottiglia + evento.valori.ml
+    pesati = PESO_LIVELLO_BOTTIGLIA * ml_livello + PESO_BEVUTE_BOTTIGLIA * somma_bottiglia
+    return round(pesati - somma_bottiglia, 1)
+
+
 def con_regole_del_backend(evento: EventoBase, personalizzazione: Personalizzazione | None) -> EventoBase:
     """I valori che scrive il backend (API.md, "Regole che calcola il backend"):
     - bevuta: se contenitore_id è nella personalizzazione, ml = percentuale / 100 × capienza di quel contenitore
       (la percentuale vale anche se il contenitore è più vicino o più lontano); altrimenti restano i ml mandati;
-    - uscita: in_orario_vietato secondo gli orari vietati (D16).
+    - uscita: in_orario_vietato secondo gli orari vietati (D16);
+    - bottiglia_giorno: come per le bevute, la capienza del contenitore della personalizzazione se c'è.
     Senza personalizzazione l'evento resta com'è."""
     if personalizzazione is None:
         return evento
@@ -111,6 +142,12 @@ def con_regole_del_backend(evento: EventoBase, personalizzazione: Personalizzazi
         vietato = uscita_in_orario_vietato(evento, personalizzazione)
         valori = evento.valori.model_copy(update={"in_orario_vietato": vietato})
         return evento.model_copy(update={"valori": valori})
+    if evento.tipo == "bottiglia_giorno":
+        for contenitore in personalizzazione.contenitori:
+            if contenitore.id == evento.valori.contenitore_id:
+                valori = evento.valori.model_copy(update={"capienza_ml": float(contenitore.capienza_ml)})
+                return evento.model_copy(update={"valori": valori})
+        return evento
     return evento
 
 

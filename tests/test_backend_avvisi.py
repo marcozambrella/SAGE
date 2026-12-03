@@ -149,6 +149,17 @@ def test_niente_acqua_poca_se_ha_bevuto_meta_o_promemoria_spento_o_casa_spenta()
     assert solo_acqua(avvisi([], alle("16:10"), acqua=True)) == []
 
 
+def test_acqua_poca_senza_la_bottiglia_delle_21():
+    poca = [bevuta("b1", "2026-12-01T09:00:00+01:00", 250), bevuta("b2", "2026-12-01T13:00:00+01:00", 250)]
+    # alle 21 il livello dice che ha bevuto 900 ml dalla bottiglia: alle 16 quella lettura non c'era ancora
+    bottiglia = evento("bg1", "bottiglia_giorno", "2026-11-30T21:00:00+01:00", {
+        "capienza_ml": 1500, "livello_inizio": 90, "livello_fine": 30, "piu_persone": False, "riempita": False})
+    bottiglia["fine"] = "2026-12-01T21:00:00+01:00"
+    trovati = solo_acqua(avvisi(poca + [bottiglia], alle("22:00"), acqua=True))
+    assert len(trovati) == 1
+    assert trovati[0].testo == "Drank 500 ml of 1500 ml today: remind Anna to drink"
+
+
 def test_avvisi_in_ordine_di_ora():
     caduta = leggi_evento(evento("c1", "caduta", "2026-12-01T12:00:00+01:00", {}))
     eventi = [leggi_evento(ATTIVA), caduta]

@@ -188,3 +188,34 @@ def test_agitazione_e_bagno_da_due_telecamere():
     # l'agitazione vista da due telecamere è un episodio solo, con le inversioni del più sicuro
     assert tipi == ["agitazione", "visita_bagno", "visita_bagno"]
     assert coordinati[0].evento.valori.inversioni == 12
+
+
+def bottiglia(id_evento: str, giorno: int, telecamera: str, confidenza: float, livello_fine: float,
+              secondi_in_piu: float = 0):
+    """Le 24 ore dalle 21 del giorno prima alle 21 del giorno `giorno` di dicembre."""
+    fine = datetime.datetime(2026, 12, giorno, 21, 0, tzinfo=ORA.tzinfo) + datetime.timedelta(seconds=secondi_in_piu)
+    inizio = fine - datetime.timedelta(days=1)
+    dati = {
+        "id": id_evento, "tipo": "bottiglia_giorno", "inizio": inizio.isoformat(), "fine": fine.isoformat(),
+        "stanza": "kitchen", "confidenza": confidenza,
+        "fonti": [{"telecamera_id": telecamera, "analizzatore": "bevuta", "confidenza": confidenza}],
+        "valori": {"capienza_ml": 1500, "livello_inizio": 90, "livello_fine": livello_fine, "piu_persone": False,
+                   "riempita": False},
+    }
+    return leggi_evento(dati)
+
+
+def test_bottiglia_di_due_giorni_di_fila_sono_due_fatti():
+    # le 24 ore si toccano alle 21 del primo dicembre
+    primo = bottiglia("b-1", 1, "cucina", 0.9, 50)
+    secondo = bottiglia("b-2", 2, "cucina", 0.9, 40)
+    assert len(coordina([primo, secondo])) == 2
+
+
+def test_bottiglia_da_due_telecamere_tiene_la_piu_sicura():
+    dalla_cucina = bottiglia("b-cucina", 1, "cucina", 0.6, 55)
+    dal_salotto = bottiglia("b-salotto", 1, "salotto", 0.9, 50, secondi_in_piu=4)
+    coordinati = coordina([dalla_cucina, dal_salotto])
+    assert len(coordinati) == 1
+    assert coordinati[0].evento.valori.livello_fine == 50
+    assert coordinati[0].grezzi == ["b-cucina", "b-salotto"]

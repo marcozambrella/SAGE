@@ -43,7 +43,8 @@ NUOVO_GREZZO = (
     "INSERT INTO eventi_grezzi (id, tipo, inizio_utc, dati) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING"
 )
 LEGGI_GREZZO = "SELECT dati FROM eventi_grezzi WHERE id = ?"
-PRIMO_E_ULTIMO = "SELECT MIN(inizio_utc), MAX(inizio_utc) FROM eventi_grezzi"
+# senza bottiglia_giorno: comincia alle 21 del giorno prima e allargherebbe il periodo di un giorno quasi vuoto
+PRIMO_E_ULTIMO = "SELECT MIN(inizio_utc), MAX(inizio_utc) FROM eventi_grezzi WHERE tipo <> 'bottiglia_giorno'"
 NUOVA_FOTO = "INSERT INTO foto (id_grezzo, jpeg) VALUES (?, ?) ON CONFLICT (id_grezzo) DO NOTHING"
 LEGGI_FOTO = "SELECT jpeg FROM foto WHERE id_grezzo = ?"
 NUOVO_ALLARME = "INSERT INTO allarmi_mandati (id_grezzo) VALUES (?) ON CONFLICT (id_grezzo) DO NOTHING"

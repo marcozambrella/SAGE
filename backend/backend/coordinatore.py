@@ -11,6 +11,8 @@ grezzo arrivato in ritardo trova sempre il suo gruppo.
 Stesso fatto: stesso tipo e intervalli di tempo che si sovrappongono o distano al massimo FINESTRA_SECONDI (la
 finestra dell'unione del programma di casa, casa/unione.py), da qualunque telecamera. In più, per buon senso:
 - due prese di farmaci riconosciuti diversi sono due fatti (due pillole prese una dopo l'altra);
+- due bottiglia_giorno sono lo stesso fatto solo se finiscono alla stessa ora: le 24 ore di due giorni di fila si
+  toccano alle 21;
 - un evento simulato e uno vero non sono mai lo stesso fatto.
 """
 
@@ -65,7 +67,7 @@ def intervallo(gruppo: list[EventoBase]) -> tuple[datetime.datetime, datetime.da
 
 
 def compatibile(gruppo: list[EventoBase], grezzo: EventoBase) -> bool:
-    """Se il grezzo può essere lo stesso fatto del gruppo (senza guardare il tempo)."""
+    """Se il grezzo può essere lo stesso fatto del gruppo (la distanza nel tempo la guarda raggruppa)."""
     primo = gruppo[0]
     if primo.tipo != grezzo.tipo:
         return False
@@ -75,6 +77,11 @@ def compatibile(gruppo: list[EventoBase], grezzo: EventoBase) -> bool:
         for altro in gruppo:
             altro_id = altro.valori.farmaco_id
             if altro_id is not None and altro_id != grezzo.valori.farmaco_id:
+                return False
+    if grezzo.tipo == "bottiglia_giorno":
+        for altro in gruppo:
+            secondi_tra_le_fini = (fine_o_inizio(altro) - fine_o_inizio(grezzo)).total_seconds()
+            if abs(secondi_tra_le_fini) > FINESTRA_SECONDI:
                 return False
     return True
 

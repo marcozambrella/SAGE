@@ -422,6 +422,47 @@ def test_cambiamenti_confrontati_con_le_4_settimane_prima(client):
     ]
 
 
+def bottiglia_giorno(id_evento: str, fine: str, livello_inizio: float, livello_fine: float) -> dict:
+    inizio = (datetime.datetime.fromisoformat(fine) - datetime.timedelta(days=1)).isoformat()
+    dati = evento(id_evento, "bottiglia_giorno", inizio, {
+        "contenitore_id": "bottiglia", "capienza_ml": 1000, "livello_inizio": livello_inizio,
+        "livello_fine": livello_fine, "piu_persone": False, "riempita": False})
+    dati["fine"] = fine
+    return dati
+
+
+def test_bottiglia_giorno_nei_report_ma_non_nella_lista_degli_eventi(client):
+    con_bottiglia = dict(PERSONALIZZAZIONE)
+    con_bottiglia["contenitori"] = [{"id": "bottiglia", "nome": "Water bottle", "tipo": "bottiglia",
+                                     "capienza_ml": 1500}]
+    client.put("/programma-casa/personalizzazione", json=con_bottiglia, headers=CON_TOKEN)
+    dalla_bottiglia = bevuta("b1", "2025-12-01T10:00:00+01:00", 300)
+    dalla_bottiglia["valori"]["contenitore"] = "bottiglia"
+    # il primo giorno con eventi è il primo dicembre: la bottiglia comincia alle 21 del 30 novembre
+    eventi = [dalla_bottiglia, bottiglia_giorno("bg1", "2025-12-01T21:00:00+01:00", 80, 50)]
+    client.post("/programma-casa/eventi", json=eventi, headers=CON_TOKEN)
+
+    # la web app non conosce bottiglia_giorno: senza tipo non c'è, con il tipo sì
+    tipi = []
+    for dati in client.get("/demo/eventi").json():
+        tipi.append(dati["tipo"])
+    assert tipi == ["bevuta"]
+    bottiglie = client.get("/demo/eventi", params={"tipo": "bottiglia_giorno"}).json()
+    assert len(bottiglie) == 1
+    # capienza dalla personalizzazione (1500), non quella mandata (1000)
+    assert bottiglie[0]["valori"]["capienza_ml"] == 1500
+    # e non allarga il periodo
+    assert client.get("/demo/periodo").json() == {"dal": "2025-12-01", "al": "2025-12-01"}
+
+    # calo 30% di 1500 = 450; pesati 0.6 × 450 + 0.4 × 300 = 390; correzione 90
+    report = client.get("/demo/report/giornaliero", params={"data": "2025-12-01"}).json()
+    assert report["correzione_bottiglia_ml"] == 90
+    assert report["acqua_ml"] == 390
+    settimana = client.get("/demo/report/settimanale", params={"dal": "2025-12-01"}).json()
+    assert settimana["giorni"][0]["correzione_bottiglia_ml"] == 90
+    assert settimana["giorni"][0]["acqua_ml"] == 390
+
+
 # --- valori scritti dal backend e periodo ---
 
 def test_eventi_con_i_valori_del_backend(client):

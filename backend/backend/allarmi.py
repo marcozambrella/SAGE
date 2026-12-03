@@ -193,10 +193,10 @@ def avvisi_acqua_poca(
         return []
     if not casa_attiva(eventi, alle_16, fuso_orario):
         return []
-    # l'acqua bevuta fino alle 16
+    # l'acqua bevuta fino alle 16, senza la bottiglia dalle 21 alle 21: a quell'ora la lettura delle 21 non c'è ancora
     prima_delle_16 = []
     for evento in eventi:
-        if evento.inizio < alle_16:
+        if evento.inizio < alle_16 and evento.tipo != "bottiglia_giorno":
             prima_delle_16.append(evento)
     report = calcola_report_giornaliero(data, prima_delle_16, personalizzazione, adesso)
     obiettivo = personalizzazione.anziano.obiettivo_acqua_ml

@@ -14,6 +14,7 @@ from contratti.report import CambiamentoRoutine, PastoDelGiorno, ReportGiornalie
 
 from backend.regole import (
     alzata_di_notte,
+    correzione_della_bottiglia,
     finestra_del_sonno,
     giorno_locale,
     inizio_evento,
@@ -53,8 +54,9 @@ def calcola_report_giornaliero(
 ) -> ReportGiornaliero:
     """Il report del giorno `data`, contato nel fuso orario della casa (API.md).
 
-    `eventi` può contenere anche eventi del giorno prima e dopo: servono alle dosi vicine alla mezzanotte e al sonno
-    iniziato la sera prima, mentre tutto il resto conta solo gli eventi che iniziano nel giorno.
+    `eventi` può contenere anche eventi del giorno prima e dopo: servono alle dosi vicine alla mezzanotte, al sonno
+    iniziato la sera prima e alla bottiglia dalle 21 di ieri, mentre tutto il resto conta solo gli eventi che iniziano
+    nel giorno.
     """
     eventi_in_ordine = sorted(eventi, key=inizio_evento)
     acqua_ml = 0.0
@@ -73,6 +75,7 @@ def calcola_report_giornaliero(
     eventi_farmaco = []
     pezzi_di_sonno = []
     inizio_finestra_sonno, fine_finestra_sonno = finestra_del_sonno(data, personalizzazione)
+    bottiglia = None
 
     for evento in eventi_in_ordine:
         if evento.tipo == "farmaco":
@@ -83,6 +86,12 @@ def calcola_report_giornaliero(
             # un pezzo ancora in corso (fine None) non ha ancora una durata: non conta, come i minuti delle alzate
             if dentro and evento.fine is not None:
                 pezzi_di_sonno.append(evento)
+            continue
+        # la bottiglia dalle 21 alle 21 conta nel giorno in cui finiscono le 24 ore (API.md); se per errore ce ne
+        # fossero due, vale l'ultima
+        if evento.tipo == "bottiglia_giorno":
+            if evento.fine is not None and giorno_locale(evento.fine, personalizzazione.fuso_orario) == data:
+                bottiglia = evento
             continue
         if giorno_locale(evento.inizio, personalizzazione.fuso_orario) != data:
             continue
@@ -143,10 +152,21 @@ def calcola_report_giornaliero(
                 simulato = True
         sonno_minuti = round(sonno_minuti, 1)
 
+    # None se la regola della bottiglia non vale quel giorno: acqua_ml resta la somma delle bevute
+    correzione_bottiglia_ml = None
+    if bottiglia is not None:
+        correzione_bottiglia_ml = correzione_della_bottiglia(bottiglia, eventi)
+        if bottiglia.simulato:
+            simulato = True
+    if correzione_bottiglia_ml is not None:
+        # il totale non va mai sotto zero
+        acqua_ml = max(acqua_ml + correzione_bottiglia_ml, 0.0)
+
     dosi = stato_delle_dosi(data, personalizzazione, eventi_farmaco, adesso)
     return ReportGiornaliero(
         data=data,
         acqua_ml=round(acqua_ml, 1),
+        correzione_bottiglia_ml=correzione_bottiglia_ml,
         obiettivo_acqua_ml=personalizzazione.anziano.obiettivo_acqua_ml,
         bevute=bevute,
         dosi=dosi,
@@ -189,6 +209,7 @@ def riassunto_del_giorno(report: ReportGiornaliero) -> RiassuntoGiorno:
     return RiassuntoGiorno(
         data=report.data,
         acqua_ml=report.acqua_ml,
+        correzione_bottiglia_ml=report.correzione_bottiglia_ml,
         dosi_previste=len(report.dosi),
         dosi_in_orario=in_orario,
         dosi_in_ritardo=in_ritardo,
@@ -287,8 +308,10 @@ def giorni_da_confrontare(
     giorni_con_eventi = set()
     for evento in eventi:
         momento = evento.inizio
-        # il sonno è del giorno in cui finisce la notte: la sera prima, da solo, sembrerebbe un giorno senza acqua
-        if evento.tipo == "sonno" and evento.fine is not None:
+        # il sonno e la bottiglia sono del giorno in cui finiscono: la sera prima, da soli, sembrerebbe un giorno
+        # senza acqua
+        dal_giorno_della_fine = evento.tipo == "sonno" or evento.tipo == "bottiglia_giorno"
+        if dal_giorno_della_fine and evento.fine is not None:
             momento = evento.fine
         giorni_con_eventi.add(giorno_locale(momento, fuso_orario))
     scelti = []

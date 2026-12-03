@@ -404,6 +404,111 @@ def test_sonno_medio_senza_notti_viste():
     assert report.sonno_medio_minuti is None
 
 
+# --- bottiglia dalle 21 alle 21 (API.md, "Livello della bottiglia dalle 21 alle 21") ---
+
+def bevuta_bottiglia(inizio: str, ml: float):
+    valori = {"contenitore": "bottiglia", "capienza_ml": 1500, "altezza_contenitore_px": 300,
+              "livello_sceso_px": ml / 1500 * 300, "percentuale": ml / 1500 * 100, "ml": ml}
+    return crea_evento("bevuta", inizio, valori)
+
+
+def bottiglia_giorno(livello_inizio: float | None, livello_fine: float | None, piu_persone: bool = False,
+                     riempita: bool = False, capienza_ml: float = 1500, contenitore_id: str | None = None,
+                     fine: str = "2026-12-01T21:00:00+01:00"):
+    """Le 24 ore che finiscono alle 21 del primo dicembre (di base)."""
+    inizio = datetime.datetime.fromisoformat(fine) - datetime.timedelta(days=1)
+    valori = {"contenitore_id": contenitore_id, "capienza_ml": capienza_ml, "livello_inizio": livello_inizio,
+              "livello_fine": livello_fine, "piu_persone": piu_persone, "riempita": riempita}
+    return crea_evento("bottiglia_giorno", inizio.isoformat(), valori, fine=fine)
+
+
+# 500 ml dalla bottiglia e 250 da un bicchiere nel primo dicembre
+BEVUTE_DEL_GIORNO = [
+    bevuta_bottiglia("2026-12-01T09:00:00+01:00", 300),
+    bevuta("2026-12-01T12:00:00+01:00", 250),
+    bevuta_bottiglia("2026-12-01T15:00:00+01:00", 200),
+]
+
+
+def test_bottiglia_giorno_valido():
+    # calo 90% → 50% di 1500 ml = 600 ml; pesati 0.6 × 600 + 0.4 × 500 = 560; correzione 560 - 500 = 60
+    eventi = BEVUTE_DEL_GIORNO + [bottiglia_giorno(90, 50)]
+    report = calcola_report_giornaliero(GIORNO, eventi, crea_personalizzazione(), DOPO)
+    assert report.correzione_bottiglia_ml == 60
+    assert report.acqua_ml == 810
+    assert report.bevute == 3
+    periodo = calcola_report_periodo("settimanale", GIORNO, datetime.date(2026, 12, 7), eventi,
+                                     crea_personalizzazione(), DOPO)
+    assert periodo.giorni[0].correzione_bottiglia_ml == 60
+    assert periodo.giorni[0].acqua_ml == 810
+    assert periodo.giorni[1].correzione_bottiglia_ml is None
+    assert periodo.acqua_media_ml == round(810 / 7, 1)
+
+
+@pytest.mark.parametrize("bottiglia", [
+    # una visita: almeno un fotogramma con due o più persone
+    bottiglia_giorno(90, 50, piu_persone=True),
+    # riempita o cambiata nelle 24 ore
+    bottiglia_giorno(90, 50, riempita=True),
+    # un livello non letto (bottiglia non visibile alle 21)
+    bottiglia_giorno(90, None),
+    bottiglia_giorno(None, 50),
+    # il livello è salito senza che risulti riempita: lettura sbagliata
+    bottiglia_giorno(50, 60),
+])
+def test_bottiglia_quando_la_regola_non_vale(bottiglia):
+    eventi = BEVUTE_DEL_GIORNO + [bottiglia]
+    report = calcola_report_giornaliero(GIORNO, eventi, crea_personalizzazione(), DOPO)
+    assert report.correzione_bottiglia_ml is None
+    assert report.acqua_ml == 750
+
+
+def test_bevute_da_bicchiere_non_toccate():
+    bicchieri = [bevuta("2026-12-01T09:00:00+01:00", 250), bevuta("2026-12-01T13:00:00+01:00", 250)]
+    # niente bevute viste dalla bottiglia, ma il livello è sceso del 10%: 150 ml, pesati 0.6 × 150 = 90
+    eventi = bicchieri + [bottiglia_giorno(80, 70)]
+    report = calcola_report_giornaliero(GIORNO, eventi, crea_personalizzazione(), DOPO)
+    assert report.correzione_bottiglia_ml == 90
+    assert report.acqua_ml == 500 + 90
+
+
+def test_correzione_nel_giorno_in_cui_finiscono_le_24_ore():
+    # bevuta dalla bottiglia alle 22 del 30 novembre: dentro le 24 ore che finiscono alle 21 del primo dicembre
+    eventi = [bevuta_bottiglia("2026-11-30T22:00:00+01:00", 400), bottiglia_giorno(90, 60)]
+    personalizzazione = crea_personalizzazione()
+    # calo 30% di 1500 = 450 ml; pesati 0.6 × 450 + 0.4 × 400 = 430; correzione 30, il primo dicembre
+    primo = calcola_report_giornaliero(GIORNO, eventi, personalizzazione, DOPO)
+    assert primo.correzione_bottiglia_ml == 30
+    assert primo.acqua_ml == 30
+    # la bevuta resta nel giorno in cui è iniziata, senza correzione
+    ieri = calcola_report_giornaliero(datetime.date(2026, 11, 30), eventi, personalizzazione, DOPO)
+    assert ieri.correzione_bottiglia_ml is None
+    assert ieri.acqua_ml == 400
+
+
+def test_acqua_con_la_correzione_mai_sotto_zero():
+    # 1000 ml visti dalla bottiglia la sera prima, ma il livello non è sceso: correzione -600 il giorno dopo
+    eventi = [bevuta_bottiglia("2026-11-30T22:00:00+01:00", 1000), bottiglia_giorno(80, 80)]
+    report = calcola_report_giornaliero(GIORNO, eventi, crea_personalizzazione(), DOPO)
+    assert report.correzione_bottiglia_ml == -600
+    assert report.acqua_ml == 0
+
+
+def test_capienza_della_bottiglia_dalla_personalizzazione():
+    personalizzazione = Personalizzazione.model_validate({
+        "anziano": {"nome": "Anna"},
+        "contenitori": [{"id": "bottiglia-anna", "nome": "Water bottle", "tipo": "bottiglia", "capienza_ml": 2000}],
+    })
+    riconosciuta = con_regole_del_backend(bottiglia_giorno(90, 50, contenitore_id="bottiglia-anna"), personalizzazione)
+    assert riconosciuta.valori.capienza_ml == 2000
+    # contenitore che non c'è nella personalizzazione: resta la capienza mandata
+    sconosciuta = con_regole_del_backend(bottiglia_giorno(90, 50, contenitore_id="altra"), personalizzazione)
+    assert sconosciuta.valori.capienza_ml == 1500
+    # calo 40% di 2000 = 800; pesati 0.6 × 800 + 0.4 × 500 = 680; correzione 180
+    report = calcola_report_giornaliero(GIORNO, BEVUTE_DEL_GIORNO + [riconosciuta], personalizzazione, DOPO)
+    assert report.correzione_bottiglia_ml == 180
+
+
 # --- agitazione, inattività, bagno (API.md, "Funzioni dalla ricerca su Alzheimer e demenza") ---
 
 def test_agitazione_inattivita_e_bagno_nel_report():

@@ -253,9 +253,17 @@ def eventi_demo(
     al: datetime.date | None = None,
     tipo: str | None = None,
 ) -> list[EventoBase]:
-    """Eventi dei giorni da `dal` ad `al` compresi, in ordine di inizio; `foto_prova` sempre null (c'è /foto)."""
+    """Eventi dei giorni da `dal` ad `al` compresi, in ordine di inizio; `foto_prova` sempre null (c'è /foto).
+    Senza `tipo` niente bottiglia_giorno: servono ai report e la web app non li conosce (API.md)."""
     archivio = request.app.state.archivio
-    return eventi_dei_giorni(archivio, dal, al, fuso_della_casa(archivio), tipo)
+    eventi = eventi_dei_giorni(archivio, dal, al, fuso_della_casa(archivio), tipo)
+    if tipo is not None:
+        return eventi
+    scelti = []
+    for evento in eventi:
+        if evento.tipo != "bottiglia_giorno":
+            scelti.append(evento)
+    return scelti
 
 
 @app.get(
