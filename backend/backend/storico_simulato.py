@@ -608,7 +608,8 @@ def main() -> None:
         print("Manca TOKEN_CASA (in backend/.env o nell'ambiente).", file=sys.stderr)
         sys.exit(1)
 
-    with httpx2.Client(base_url=argomenti.url, timeout=60) as client:
+    # 300 s: online le centinaia di eventi in una chiamata e il risveglio del server gratuito superano il minuto (03/12)
+    with httpx2.Client(base_url=argomenti.url, timeout=300) as client:
         risultato = carica_storico(client, token, argomenti.settimane, argomenti.seme, argomenti.fino_al)
     print("Eventi simulati ricevuti:", risultato["ricevuti"], "- nuovi:", risultato["nuovi"])
 
