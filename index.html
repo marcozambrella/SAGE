@@ -1,0 +1,584 @@
+<!doctype html>
+<!--
+  Sito vetrina di SAGE: una sola pagina statica, senza JavaScript e senza build, pubblicata sul ramo gh-pages da
+  sito/pubblica.sh (Marco, 03/12).
+  - Immagini: schermate vere della web app (storico simulato) in immagini/; NON sono nel repo (Marco: nel repo solo
+    codice), le copia pubblica.sh da runs/sito-immagini/.
+  - Web app: i collegamenti usano il segnaposto WEB_APP tra doppi trattini bassi, che pubblica.sh sostituisce con
+    l'indirizzo su Render. Finché l'indirizzo non c'è, toglie le righe con data-web-app e lascia quelle con
+    data-senza-web-app: per questo ogni collegamento alla web app e ogni frase "in arrivo" sta su una riga sola.
+  - Numeri: solo quelli misurati sui dati pubblici. Tempo a letto: nessun numero né limite di accuratezza, e sempre
+    "in bed", mai "sleep" (Marco, 02/12 e 03/12).
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f0ea" />
+    <title>SAGE · Safety Alert Guardian Engine</title>
+    <meta
+      name="description"
+      content="SAGE helps families look after an older relative living with Alzheimer's through the cameras at home: falls, exits, water, medication, meals and nights, in one calm web app."
+    />
+    <meta property="og:title" content="SAGE · Safety Alert Guardian Engine" />
+    <meta
+      property="og:description"
+      content="Home cameras that notice falls, exits, water, medication, meals and nights. The video never leaves the home."
+    />
+    <meta property="og:image" content="https://marcozambrella.github.io/SAGE/immagini/today.jpg" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="stile.css" />
+  </head>
+  <body>
+    <!-- Icone (le stesse della web app), usate più sotto con <use href="#nome"> -->
+    <svg class="nascosto" aria-hidden="true">
+      <symbol id="cuore" viewBox="0 0 24 24">
+        <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+      </symbol>
+      <symbol id="pillola" viewBox="0 0 24 24">
+        <g transform="rotate(-45 12 12)">
+          <rect x="3" y="8.5" width="18" height="7" rx="3.5" />
+          <path d="M12 8.5v7" />
+        </g>
+      </symbol>
+      <symbol id="goccia" viewBox="0 0 24 24">
+        <path d="M12 3.5c-3.5 4.5-6 7.8-6 10.8a6 6 0 0 0 12 0c0-3-2.5-6.3-6-10.8z" />
+      </symbol>
+      <symbol id="pasto" viewBox="0 0 24 24">
+        <path d="M3.5 12h17a8.5 7.5 0 0 1-17 0z" />
+        <path d="M9 8.5c0-1.5 1-1.5 1-3M14 8.5c0-1.5 1-1.5 1-3" />
+      </symbol>
+      <symbol id="luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></symbol>
+      <symbol id="letto" viewBox="0 0 24 24">
+        <path d="M3 6v13M3 15h18v4M21 15v-2a3 3 0 0 0-3-3h-7v5" />
+        <circle cx="7" cy="12" r="2" />
+      </symbol>
+      <symbol id="passi" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4" /></symbol>
+      <symbol id="clessidra" viewBox="0 0 24 24">
+        <path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" />
+      </symbol>
+      <symbol id="bagno" viewBox="0 0 24 24">
+        <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M4 21h16" />
+        <path d="M12 8c-1.5 2-2.2 3.2-2.2 4.2a2.2 2.2 0 0 0 4.4 0c0-1-.7-2.2-2.2-4.2z" />
+      </symbol>
+      <symbol id="avviso" viewBox="0 0 24 24">
+        <path d="M10.3 4.6a2 2 0 0 1 3.4 0l7.4 12.9a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3z" />
+        <path d="M12 10v4M12 17.3v.01" />
+      </symbol>
+      <symbol id="porta" viewBox="0 0 24 24">
+        <path d="M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7" />
+        <path d="M11 12h10M17 8l4 4-4 4" />
+      </symbol>
+      <symbol id="telecamera" viewBox="0 0 24 24">
+        <rect x="2.5" y="7" width="13" height="10" rx="3" />
+        <path d="M15.5 10.5l5-3v9l-5-3" />
+      </symbol>
+      <symbol id="scudo" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" /></symbol>
+      <symbol id="chip" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="3" />
+        <path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3" />
+      </symbol>
+      <symbol id="elenco" viewBox="0 0 24 24">
+        <path d="M9 6h11M9 12h11M9 18h11" />
+        <circle cx="4.5" cy="6" r="1" />
+        <circle cx="4.5" cy="12" r="1" />
+        <circle cx="4.5" cy="18" r="1" />
+      </symbol>
+      <symbol id="telefono" viewBox="0 0 24 24">
+        <rect x="6" y="2.5" width="12" height="19" rx="3" />
+        <path d="M10.5 18.5h3" />
+      </symbol>
+      <symbol id="casa" viewBox="0 0 24 24">
+        <path d="M4 11l8-7 8 7v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+        <path d="M10 21v-6h4v6" />
+      </symbol>
+      <symbol id="pausa" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" /></symbol>
+      <symbol id="codice" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></symbol>
+      <symbol id="freccia" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+      <symbol id="lucchetto" viewBox="0 0 24 24">
+        <rect x="5" y="10.5" width="14" height="10" rx="3" />
+        <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+      </symbol>
+    </svg>
+
+    <header class="testata">
+      <a class="logo" href="#inizio" aria-label="SAGE, back to the top">
+        <span class="logo-pallina"
+          ><svg class="icona"><use href="#cuore" /></svg
+        ></span>
+        <span class="logo-nome">SAGE</span>
+      </a>
+      <nav class="menu" aria-label="Sections">
+        <a href="#funzioni">What it notices</a>
+        <a href="#come-funziona">How it works</a>
+        <a href="#risultati">Results</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+      <a class="pulsante pulsante-principale pulsante-piccolo" data-web-app href="https://sage-4z02.onrender.com/#/demo/today">Try the demo</a>
+    </header>
+
+    <main id="inizio">
+      <!-- Apertura -->
+      <section class="eroe">
+        <div class="eroe-testi">
+          <p class="occhiello">Safety Alert Guardian Engine</p>
+          <h1>A gentle eye on the people you love</h1>
+          <p class="eroe-sotto">
+            SAGE helps families look after an older relative living with Alzheimer's at home. The cameras in the house
+            notice falls, exits, water, pills, meals and nights, and the family sees what matters in one calm web app.
+          </p>
+          <div class="pulsanti">
+            <a class="pulsante pulsante-principale" data-web-app href="https://sage-4z02.onrender.com/#/demo/today">Open the demo home <svg class="icona"><use href="#freccia" /></svg></a>
+            <a class="pulsante pulsante-secondario" href="#come-funziona">How it works</a>
+          </div>
+        </div>
+        <figure class="telefono telefono-eroe">
+          <div class="schermo">
+            <img
+              src="immagini/today.jpg"
+              alt="SAGE web app: Anna's day in the demo home, with the water she drank and her medications"
+            />
+          </div>
+          <figcaption>Today, in the demo home</figcaption>
+        </figure>
+      </section>
+
+      <!-- Per chi -->
+      <section class="sezione" aria-labelledby="titolo-per-chi">
+        <p class="occhiello">Who it is for</p>
+        <h2 id="titolo-per-chi">For families who can't be there all day</h2>
+        <p class="sezione-sotto">
+          Many people living with Alzheimer's stay in their own home, alone or with a carer for a few hours a day.
+          Their children often live elsewhere and worry about quiet risks that are easy to miss from far away.
+        </p>
+        <div class="griglia-tre">
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#pillola" /></svg
+            ></span>
+            <h3>Forgotten or doubled pills</h3>
+            <p>Memory loss makes it hard to know whether today's dose was already taken.</p>
+          </article>
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#goccia" /></svg
+            ></span>
+            <h3>Not drinking, not eating</h3>
+            <p>Thirst and appetite fade with age and dementia, and dehydration creeps in unnoticed.</p>
+          </article>
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#luna" /></svg
+            ></span>
+            <h3>Falls, nights and wandering</h3>
+            <p>A fall when nobody is around, restless evenings, or the front door opening at 3 a.m.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Cosa riconosce -->
+      <section class="sezione" id="funzioni" aria-labelledby="titolo-funzioni">
+        <p class="occhiello">What it notices</p>
+        <h2 id="titolo-funzioni">Ten things SAGE notices</h2>
+        <p class="sezione-sotto">
+          Falls, exits at the wrong time and long inactivity are urgent: they appear in red in the web app at once,
+          with a notification on the device while the app is open. Everything else becomes the day's summary, the
+          trends and the reports.
+        </p>
+        <div class="griglia-funzioni">
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#avviso" /></svg
+            ></span>
+            <div>
+              <h3>Falls <span class="etichetta etichetta-urgente">Urgent</span></h3>
+              <p>A fall and time on the floor: an alert with a photo, so someone can call or go round straight away.</p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#porta" /></svg
+            ></span>
+            <div>
+              <h3>Exits at the wrong time <span class="etichetta etichetta-urgente">Urgent</span></h3>
+              <p>
+                The front door used during the hours you choose, such as at night. Pause it or switch it off in the
+                app.
+              </p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#goccia" /></svg
+            ></span>
+            <div>
+              <h3>Water in millilitres</h3>
+              <p>
+                How far the level drops in their usual glass or bottle: a drop of 30% in a 1,000 ml bottle is 300 ml.
+                A reminder in the afternoon if they drank too little.
+              </p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#pillola" /></svg
+            ></span>
+            <div>
+              <h3>Medications</h3>
+              <p>
+                The pill box, the blister and the pill in the hand around each dose time: on time, late or missed,
+                with a reminder when a dose is missed.
+              </p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#pasto" /></svg
+            ></span>
+            <div>
+              <h3>Meals</h3>
+              <p>What was on the plate, and how much was eaten: less than half, about half or everything.</p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#luna" /></svg
+            ></span>
+            <div>
+              <h3>Night-time rises</h3>
+              <p>How many times they got out of bed at night, for how long, and where they went.</p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#letto" /></svg
+            ></span>
+            <div>
+              <h3>Time in bed</h3>
+              <p>When they went to bed, when they got up, and the hours in between spent in bed.</p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#passi" /></svg
+            ></span>
+            <div>
+              <h3>Agitation</h3>
+              <p>
+                Minutes of restless pacing and the hours when it happens: in dementia, restlessness often grows in the
+                late afternoon and evening.
+              </p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#clessidra" /></svg
+            ></span>
+            <div>
+              <h3>Inactivity <span class="etichetta etichetta-urgente">Urgent</span></h3>
+              <p>
+                Nobody seen for some hours during the day (three by default): an alert with the time and the room where
+                they were last seen.
+              </p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#bagno" /></svg
+            ></span>
+            <div>
+              <h3>Bathroom visits <span class="etichetta">Off by default</span></h3>
+              <p>
+                How many times a day and at night. The family can switch it on: a sudden rise can be a sign of a urinary
+                infection.
+              </p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Come funziona -->
+      <section class="sezione" id="come-funziona" aria-labelledby="titolo-come">
+        <p class="occhiello">How it works</p>
+        <h2 id="titolo-come">The video stays at home. Only the events leave.</h2>
+        <ol class="passi">
+          <li class="scheda passo">
+            <span class="passo-numero">1</span>
+            <span class="bolla"
+              ><svg class="icona"><use href="#telecamera" /></svg
+            ></span>
+            <h3>Cameras at home</h3>
+            <p>Ordinary IP cameras in the rooms that matter: the kitchen, the living room, the hallway, the bedroom.</p>
+          </li>
+          <li class="scheda passo">
+            <span class="passo-numero">2</span>
+            <span class="bolla"
+              ><svg class="icona"><use href="#chip" /></svg
+            ></span>
+            <h3>Models on a home computer</h3>
+            <p>
+              Object detection, body pose and tracking run on a computer in the house, with small analysers on top: a
+              drink, a pill, a meal, a fall, an exit.
+            </p>
+          </li>
+          <li class="scheda passo">
+            <span class="passo-numero">3</span>
+            <span class="bolla"
+              ><svg class="icona"><use href="#elenco" /></svg
+            ></span>
+            <h3>Only events leave</h3>
+            <p>
+              Short records such as "drank 200 ml at 10:30" go to the server, sometimes with one small photo as
+              evidence. The video is never uploaded.
+            </p>
+          </li>
+          <li class="scheda passo">
+            <span class="passo-numero">4</span>
+            <span class="bolla"
+              ><svg class="icona"><use href="#telefono" /></svg
+            ></span>
+            <h3>Web app and alerts</h3>
+            <p>
+              The family reads the day, the trends and the reports. Urgent alerts show up in red at once, with a
+              notification on the device.
+            </p>
+          </li>
+        </ol>
+
+        <h3 class="titolo-calcolo">Less computing, same alerts</h3>
+        <p class="sezione-sotto">
+          A camera watching an empty room all day does not need every model on every frame. Two simple ideas cut the
+          work of the home computer.
+        </p>
+        <div class="griglia-due">
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#pausa" /></svg
+            ></span>
+            <div>
+              <h3>Standby</h3>
+              <p>
+                When nothing changes in front of a camera for a few seconds, the models stop and only a light pixel
+                check runs. As soon as something moves, the camera wakes up and looks back one second, so nothing is
+                lost. Never with someone on the floor.
+              </p>
+            </div>
+          </article>
+          <article class="scheda funzione">
+            <span class="bolla"
+              ><svg class="icona"><use href="#luna" /></svg
+            ></span>
+            <div>
+              <h3>Slow nights</h3>
+              <p>
+                At night the body pose runs on one second out of three. When someone appears or disappears, SAGE looks
+                back to find the exact moment; at the first sign of a fall it goes back to full speed.
+              </p>
+            </div>
+          </article>
+        </div>
+        <p class="nota-fonte">
+          On the public fall test videos, standby and slow nights catch the same falls as the full pipeline: 23 of 39.
+        </p>
+      </section>
+
+      <!-- Schermate -->
+      <section class="sezione" aria-labelledby="titolo-schermate">
+        <p class="occhiello">The web app</p>
+        <h2 id="titolo-schermate">Made to be read on a phone, in a few seconds</h2>
+        <p class="sezione-sotto">
+          Real screens of the demo home. Here the web app reads a simulated month of events from the server, marked
+          "Simulated".
+        </p>
+        <!-- Scorre di lato: tabindex permette di scorrerla anche con le frecce della tastiera -->
+        <div class="galleria" tabindex="0" role="region" aria-label="Screens of the web app">
+          <figure class="telefono">
+            <div class="schermo">
+              <img
+                src="immagini/history.jpg"
+                alt="History: the timeline of a day, with a fall in the living room highlighted in red"
+                loading="lazy"
+              />
+            </div>
+            <figcaption>A fall, in History</figcaption>
+          </figure>
+          <figure class="telefono">
+            <div class="schermo">
+              <img
+                src="immagini/night.jpg"
+                alt="Today: last night's time in bed, times up at night, and the safety counters"
+                loading="lazy"
+              />
+            </div>
+            <figcaption>Last night</figcaption>
+          </figure>
+          <figure class="telefono">
+            <div class="schermo">
+              <img
+                src="immagini/trends.jpg"
+                alt="Trends: water drunk each day of the week against the goal"
+                loading="lazy"
+              />
+            </div>
+            <figcaption>Water over the week</figcaption>
+          </figure>
+          <figure class="telefono">
+            <div class="schermo">
+              <img
+                src="immagini/in-bed.jpg"
+                alt="Trends: hours in bed each night with the average, and night-time rises"
+                loading="lazy"
+              />
+            </div>
+            <figcaption>Time in bed and rises</figcaption>
+          </figure>
+          <figure class="telefono">
+            <div class="schermo">
+              <img
+                src="immagini/agitation.jpg"
+                alt="Trends: minutes of restless pacing by hour of the day, mostly between 5 and 7 pm"
+                loading="lazy"
+              />
+            </div>
+            <figcaption>Agitation by hour</figcaption>
+          </figure>
+          <figure class="telefono">
+            <div class="schermo">
+              <img
+                src="immagini/alerts.jpg"
+                alt="Alerts: turn on notifications on this device, and the exit alarm with its pause"
+                loading="lazy"
+              />
+            </div>
+            <figcaption>Alerts and the exit alarm</figcaption>
+          </figure>
+          <figure class="telefono">
+            <div class="schermo">
+              <img
+                src="immagini/reports.jpg"
+                alt="Weekly report: what changed this week, less water and more pacing than usual"
+                loading="lazy"
+              />
+            </div>
+            <figcaption>Weekly report</figcaption>
+          </figure>
+          <figure class="telefono">
+            <div class="schermo">
+              <img
+                src="immagini/setup.jpg"
+                alt="Setting up a home: a medication with its time of day and its on-time window"
+                loading="lazy"
+              />
+            </div>
+            <figcaption>Setting up a home</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- Risultati -->
+      <section class="sezione" id="risultati" aria-labelledby="titolo-risultati">
+        <p class="occhiello">Results</p>
+        <h2 id="titolo-risultati">Measured on public data</h2>
+        <p class="sezione-sotto">
+          Thresholds and rules are chosen on public datasets only, never on the videos recorded for the demo. These
+          are the numbers so far.
+        </p>
+        <div class="griglia-tre">
+          <article class="scheda numero">
+            <span class="bolla"
+              ><svg class="icona"><use href="#avviso" /></svg
+            ></span>
+            <h3>Falls</h3>
+            <p class="numero-grande">23 <span>of 39</span></p>
+            <p>falls caught on the public test videos, with 8 false alarms per hour.</p>
+            <p class="numero-nota">
+              Public clips are short and full of falls and people lying down, so false alarms per hour look worse than
+              in a real home.
+            </p>
+          </article>
+          <article class="scheda numero">
+            <span class="bolla"
+              ><svg class="icona"><use href="#porta" /></svg
+            ></span>
+            <h3>Front door</h3>
+            <p class="numero-grande">0.97</p>
+            <p>detection score for open and closed doors on 1,780 public images.</p>
+            <p class="numero-nota">0.84 on cameras looking down from the ceiling, also in infrared.</p>
+          </article>
+          <article class="scheda numero">
+            <span class="bolla"
+              ><svg class="icona"><use href="#pillola" /></svg
+            ></span>
+            <h3>Pills</h3>
+            <p class="numero-grande">0.96</p>
+            <p>detection score for pills, blisters, medicine boxes and pill organisers on public images.</p>
+          </article>
+        </div>
+        <p class="nota-fonte">
+          The detection score is mAP@50, the usual measure for object detectors: it goes from 0 to 1, where 1 would
+          find every object in the right place with no false ones.
+        </p>
+      </section>
+
+      <!-- Privacy -->
+      <section class="sezione" id="privacy" aria-labelledby="titolo-privacy">
+        <div class="scheda privacy">
+          <span class="bolla bolla-grande"
+            ><svg class="icona"><use href="#lucchetto" /></svg
+          ></span>
+          <div>
+            <p class="occhiello">Privacy</p>
+            <h2 id="titolo-privacy">The video never leaves the home</h2>
+            <ul class="lista-privacy">
+              <li>
+                <svg class="icona"><use href="#casa" /></svg>
+                <span>All video is processed on a computer in the house. It is never uploaded or stored online.</span>
+              </li>
+              <li>
+                <svg class="icona"><use href="#elenco" /></svg>
+                <span>
+                  Only short event records leave the home ("drank 200 ml at 10:30"), sometimes with one small photo as
+                  evidence.
+                </span>
+              </li>
+              <li>
+                <svg class="icona"><use href="#scudo" /></svg>
+                <span>No face recognition. The family's setup stays in their own browser, with no account.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Prova e squadra -->
+      <section class="sezione" id="prova" aria-labelledby="titolo-prova">
+        <div class="scheda squadra">
+          <p class="occhiello">Try it</p>
+          <h2 id="titolo-prova">Built for the Arbiter Hackathon, December 2026</h2>
+          <p>
+            SAGE is a working prototype by Marco Zambrella: the models, the home program, the server and the web app
+            are all real. The demo home needs no account: it shows the models' results on videos recorded for the
+            demo, plus a simulated history. You can also set up your own home to see how it works.
+          </p>
+          <div class="pulsanti">
+            <a class="pulsante pulsante-principale" data-web-app href="https://sage-4z02.onrender.com/#/demo/today">Open the demo home <svg class="icona"><use href="#freccia" /></svg></a>
+            <a class="pulsante pulsante-secondario" data-web-app href="https://sage-4z02.onrender.com/">Open the web app</a>
+            <a class="pulsante pulsante-secondario" href="https://github.com/marcozambrella/SAGE">
+              <svg class="icona"><use href="#codice" /></svg> Source code on GitHub
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="piede">
+      <p>SAGE is a hackathon prototype, not a medical device. It does not replace care, supervision or a doctor.</p>
+    </footer>
+  </body>
+</html>
