@@ -32,6 +32,7 @@ from casa.agitazione import AnalizzatoreAgitazione
 from casa.alzata_notturna import AnalizzatoreAlzataNotturna, AnalizzatorePresenzaNotturna
 from casa.bagno import AnalizzatoreBagno
 from casa.bevuta import AnalizzatoreBevuta
+from casa.bottiglia_giorno import AnalizzatoreBottigliaGiorno
 from casa.caduta import AnalizzatoreCaduta, in_piedi
 from casa.classificatore_cadute import ClassificatoreCadute
 from casa.configurazione import dentro_fascia, leggi_configurazione
@@ -209,6 +210,8 @@ class Telecamera:
     veloce_fino_a: datetime.datetime | None = None  # 10 al secondo fino a quest'ora
     # una sola per tutta la casa, la stessa in tutte le telecamere (vede le persone di tutte)
     inattivita: AnalizzatoreInattivita | None = None
+    # livello della bottiglia dalle 21 alle 21: uno per la casa anche lui (conta le persone di tutte le telecamere)
+    bottiglia: AnalizzatoreBottigliaGiorno | None = None
     notte: FasciaOraria | None = None      # orari_notte della casa
     risparmio: bool = False                # standby e notte lenta
     pixel: ControlloPixel = field(default_factory=ControlloPixel)
@@ -273,6 +276,11 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
                        risparmio: bool) -> list:
     # inattività: basta che una telecamera la chieda; conta chi è visto da qualunque telecamera
     inattivita = None
+    # livello della bottiglia dalle 21 alle 21 (Marco, 04/12): sulla prima telecamera con le bevute
+    bottiglia = None
+    for telecamera_locale in configurazione.telecamere:
+        if "bevuta" in telecamera_locale.analizzatori and bottiglia is None:
+            bottiglia = AnalizzatoreBottigliaGiorno(telecamera_locale, configurazione.personalizzazione)
     for telecamera_locale in configurazione.telecamere:
         if "inattivita" in telecamera_locale.analizzatori and inattivita is None:
             inattivita = AnalizzatoreInattivita(configurazione.personalizzazione.regole)
@@ -292,6 +300,7 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
                                 segni)
         telecamera.inattivita = inattivita
+        telecamera.bottiglia = bottiglia
         telecamera.notte = configurazione.personalizzazione.regole.orari_notte
         telecamera.risparmio = risparmio
         telecamere.append(telecamera)
@@ -402,6 +411,9 @@ def analizza(telecamera: Telecamera, letto: Letto, percezione, ora_inizio: datet
             eventi.append(evento)
     # l'inattività non torna indietro con la telecamera (non è nello stato copiato): i suoi eventi partono subito,
     # altrimenti un ripasso li butterebbe senza rifarli
+    # anche la bottiglia è fuori dallo stato copiato: i suoi eventi partono subito
+    if telecamera.bottiglia is not None:
+        registra(telecamera.bottiglia.elabora(osservazione), registro, backend)
     if telecamera.inattivita is not None:
         if len(osservazione.persone) == 0 and telecamera.inattivita.scade(ora):
             controlla_le_telecamere_in_standby(telecamera.inattivita, ora, percezione, registro, backend)
@@ -591,6 +603,11 @@ def controlla_la_notte(telecamera: Telecamera, letto: Letto, analizzato: Analizz
     # cambiano solo le persone tracciate (il tracker ha perso chi si è mosso molto in 3 s): ritmo pieno da adesso
 
 
+def bottiglia_da_leggere(telecamera: Telecamera) -> bool:
+    """Dalle 21 finché non c'è la lettura della bottiglia la sua telecamera resta sveglia (bottiglia_giorno.py)."""
+    return telecamera.bottiglia is not None and telecamera.bottiglia.vuole_leggere(telecamera.id)
+
+
 def puo_andare_in_standby(telecamera: Telecamera, letto: Letto, ora: datetime.datetime) -> bool:
     if not telecamera.risparmio or not telecamera.pixel.ferma_da_abbastanza(letto.fotogramma.secondi):
         return False
@@ -598,7 +615,7 @@ def puo_andare_in_standby(telecamera: Telecamera, letto: Letto, ora: datetime.da
     ultimo = telecamera.secondi_ultimo_analizzato
     if ultimo is None or ultimo < telecamera.pixel.ferma_da:
         return False
-    if veloce(telecamera, ora):
+    if veloce(telecamera, ora) or bottiglia_da_leggere(telecamera):
         return False
     for analizzatore in telecamera.analizzatori:
         if analizzatore.in_corso():
@@ -643,7 +660,8 @@ def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.
     """Un fotogramma letto in standby: niente modelli. Se i pixel sono cambiati si torna normali e si rianalizza dal
     secondo prima (i fotogrammi in memoria)."""
     tieni_in_memoria(telecamera, FOTOGRAMMI_IN_MEMORIA)
-    if cambiata:
+    # alle 21 la telecamera della bottiglia si sveglia anche a scena ferma, per leggerne il livello
+    if cambiata or bottiglia_da_leggere(telecamera):
         telecamera.in_standby = False
         if ha_il_flusso_piccolo(telecamera):
             torna_al_flusso_grande(telecamera)
@@ -665,6 +683,8 @@ def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione,
     telecamera.letti_finora = telecamera.letti_finora + 1
     telecamera.letti.append(letto)
     ora = ora_del_letto(letto, ora_inizio)
+    if telecamera.bottiglia is not None:
+        registra(telecamera.bottiglia.passa_il_tempo(ora), registro, backend)
     cambiata = False
     if telecamera.risparmio:
         cambiata = telecamera.pixel.guarda(fotogramma.immagine, fotogramma.secondi)
@@ -719,6 +739,9 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
             ultimo_lotto = time.monotonic()
         if not elaborato_qualcosa:
             time.sleep(0.01)  # telecamere dal vivo: nessun fotogramma pronto, si aspetta un attimo
+    # video finiti: le 24 ore della bottiglia che aspettavano la lettura delle 21 si chiudono con quello che c'è
+    if len(telecamere) > 0 and telecamere[0].bottiglia is not None:
+        registra(telecamere[0].bottiglia.fine(), registro, backend)
     if backend is not None:
         invia_in_sospeso(registro, backend, False)
 
