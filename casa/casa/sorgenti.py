@@ -7,6 +7,7 @@ Gli indirizzi delle sorgenti restano sul PC di casa: non finiscono mai negli eve
 """
 
 from dataclasses import dataclass
+import math
 import queue
 import threading
 import time
@@ -68,10 +69,17 @@ class VideoRegistrato:
     di aspettare. I fotogrammi arrivano a `leggi` tutti e nello stesso ordine di prima: ritorni indietro, notte e
     standby lavorano sui fotogrammi già letti e non cambiano."""
 
-    def __init__(self, percorso: str, fps: float, telecamera_id: str):
+    def __init__(self, percorso: str, fps: float, telecamera_id: str, da_secondi: float = 0.0):
         self.cattura = apri_cattura(percorso, telecamera_id)
         self.passo = 1.0 / fps
         self.prossimo_secondo = 0.0
+        if da_secondi > 0:
+            # si parte da un istante del file (passaggio tra file grande e copia piccola). La ricerca di OpenCV può
+            # fermarsi un fotogramma prima o dopo: si va un secondo prima e i fotogrammi prima del turno si saltano
+            self.cattura.set(cv2.CAP_PROP_POS_MSEC, max(0.0, da_secondi - 1.0) * 1000)
+            # il turno in cui cade da_secondi, sulla stessa griglia (k × passo) della lettura dall'inizio: così si
+            # prendono gli stessi istanti che si sarebbero presi leggendo il file da capo
+            self.prossimo_secondo = math.floor((da_secondi + 0.001) / self.passo) * self.passo
         self.finita = False              # la usa solo il ciclo: True dopo aver ricevuto la fine del video
         # coda piccola: il thread va avanti al massimo di FOTOGRAMMI_IN_ANTICIPO e poi aspetta, senza buttarne
         self.coda = queue.Queue(maxsize=FOTOGRAMMI_IN_ANTICIPO)
@@ -141,10 +149,12 @@ class FlussoDalVivo:
     Un flusso dal vivo non finisce: se cade (rete, telecamera spenta, webcam staccata) il thread riapre la sorgente
     con attese crescenti (1, 2, 4, ... fino a 60 s) e intanto la telecamera risulta "persa" nel log."""
 
-    def __init__(self, sorgente: str, fps: float, telecamera_id: str):
+    def __init__(self, sorgente: str, fps: float, telecamera_id: str, apri_nel_thread: bool = False):
         self.sorgente = sorgente
         self.telecamera_id = telecamera_id
-        self.cattura = apri_cattura(sorgente, telecamera_id)
+        self.cattura = None
+        if not apri_nel_thread:
+            self.cattura = apri_cattura(sorgente, telecamera_id)
         self.passo = 1.0 / fps
         self.inizio = time.monotonic()
         self.ultimo_dato = None          # time.monotonic() dell'ultimo fotogramma dato
@@ -159,6 +169,10 @@ class FlussoDalVivo:
         self.lettore.start()
 
     def ricevi(self) -> None:
+        if self.cattura is None:
+            # flusso grande riaperto al risveglio: si apre qui perché ci vuole qualche secondo e il ciclo, che serve
+            # tutte le telecamere, non deve aspettare; se non si apre, ci pensano i tentativi qui sotto
+            self.cattura = nuova_cattura(self.sorgente)
         attesa = ATTESA_MINIMA_SECONDI
         while not self.fermo.is_set():
             riuscito, immagine = self.cattura.read()
@@ -200,8 +214,133 @@ class FlussoDalVivo:
         return Fotogramma(immagine, adesso - self.inizio)
 
 
-def apri_sorgente(sorgente: str, fps: float, telecamera_id: str):
-    """VideoRegistrato o FlussoDalVivo: tutte e due hanno `leggi()` e `finita`."""
+def ingrandito(fotogramma: Fotogramma, larghezza: int, altezza: int) -> Fotogramma:
+    """Il fotogramma portato alla misura del flusso grande: tracker e analizzatori lavorano in pixel, quindi un
+    fotogramma piccolo in mezzo ai grandi deve avere la stessa misura."""
+    if fotogramma.immagine.shape[1] == larghezza and fotogramma.immagine.shape[0] == altezza:
+        return fotogramma
+    immagine = cv2.resize(fotogramma.immagine, (larghezza, altezza), interpolation=cv2.INTER_LINEAR)
+    return Fotogramma(immagine, fotogramma.secondi)
+
+
+class VideoConCopiaPiccola:
+    """File video con la sua copia piccola (copia_piccola.py, stessi istanti) da leggere in standby (Marco, 03/12).
+    A ogni passaggio si apre l'altro file all'istante giusto: in standby la copia dal fotogramma dopo l'ultimo letto;
+    al risveglio il file grande dal primo fotogramma in memoria (un secondo prima). Così il ritorno indietro
+    rianalizza i fotogrammi grandi, gli stessi che si avrebbero senza copia piccola."""
+
+    def __init__(self, percorso: str, percorso_piccolo: str, fps: float, telecamera_id: str):
+        self.percorso = percorso
+        self.percorso_piccolo = percorso_piccolo
+        self.fps = fps
+        self.telecamera_id = telecamera_id
+        # la copia si prova subito: meglio un errore all'avvio che al primo standby
+        apri_cattura(percorso_piccolo, telecamera_id).release()
+        self.video = VideoRegistrato(percorso, fps, telecamera_id)
+        self.in_standby = False
+        self.finita = False
+        self.larghezza = 0    # misura dei fotogrammi grandi
+        self.altezza = 0
+
+    def leggi(self) -> Fotogramma | None:
+        fotogramma = self.video.leggi()
+        self.finita = self.video.finita
+        if fotogramma is not None and not self.in_standby:
+            self.altezza = fotogramma.immagine.shape[0]
+            self.larghezza = fotogramma.immagine.shape[1]
+        return fotogramma
+
+    def passa_alla_piccola(self, ultimi_secondi: float) -> None:
+        """Standby: da qui si legge la copia, dal fotogramma dopo quello dei secondi dati."""
+        self.video.ferma()
+        da_secondi = ultimi_secondi + 1.0 / self.fps
+        self.video = VideoRegistrato(self.percorso_piccolo, self.fps, self.telecamera_id, da_secondi)
+        self.in_standby = True
+
+    def passa_alla_grande(self, piccoli: list) -> list:
+        """Risveglio: i fotogrammi grandi degli stessi istanti dei fotogrammi in memoria; poi si continua dal grande."""
+        self.video.ferma()
+        self.video = VideoRegistrato(self.percorso, self.fps, self.telecamera_id, piccoli[0].secondi)
+        self.in_standby = False
+        grandi = []
+        for piccolo in piccoli:
+            fotogramma = self.video.leggi()
+            if fotogramma is None:
+                # il file grande finisce prima della copia: si usa il piccolo, alla misura giusta
+                fotogramma = ingrandito(piccolo, self.larghezza, self.altezza)
+            grandi.append(fotogramma)
+        return grandi
+
+    def ferma(self) -> None:
+        self.video.ferma()
+
+
+class FlussoConPiccolo:
+    """Telecamera dal vivo con il flusso piccolo per lo standby (Marco, 03/12). Il piccolo resta sempre aperto (costa
+    poco); il grande si chiude in standby e si riapre al risveglio, nel suo thread. Un flusso dal vivo non si può
+    riavvolgere e il grande, chiuso, non ha il secondo prima: il ritorno indietro rianalizza i fotogrammi piccoli in
+    memoria, ingranditi, e si usano i piccoli ingranditi anche finché il grande non arriva (qualche secondo). Il
+    modello della posa rimpicciolisce comunque l'immagine a 640 di lato, quindi vede quasi la stessa cosa.
+    I due flussi non sono sincronizzati al fotogramma: i loro fotogrammi non si accoppiano mai, conta solo che i
+    secondi partano dallo stesso istante."""
+
+    def __init__(self, sorgente: str, sorgente_piccola: str, fps: float, telecamera_id: str):
+        self.sorgente = sorgente
+        self.fps = fps
+        self.telecamera_id = telecamera_id
+        self.grande = FlussoDalVivo(sorgente, fps, telecamera_id)
+        self.piccolo = FlussoDalVivo(sorgente_piccola, fps, telecamera_id)
+        self.piccolo.inizio = self.grande.inizio
+        self.in_standby = False
+        self.grande_arrivato = True   # False dal risveglio finché il grande non dà il primo fotogramma
+        self.finita = False           # un flusso dal vivo non finisce
+        self.larghezza = 0            # misura dei fotogrammi grandi
+        self.altezza = 0
+
+    def leggi(self) -> Fotogramma | None:
+        if self.in_standby:
+            return self.piccolo.leggi()
+        fotogramma = self.grande.leggi()
+        if fotogramma is not None:
+            self.grande_arrivato = True
+            self.altezza = fotogramma.immagine.shape[0]
+            self.larghezza = fotogramma.immagine.shape[1]
+            return fotogramma
+        if self.grande_arrivato:
+            return None
+        piccolo = self.piccolo.leggi()
+        if piccolo is None:
+            return None
+        return ingrandito(piccolo, self.larghezza, self.altezza)
+
+    def passa_alla_piccola(self, ultimi_secondi: float) -> None:
+        """Standby: si chiude il grande e si legge il piccolo."""
+        self.grande.ferma()
+        self.in_standby = True
+
+    def passa_alla_grande(self, piccoli: list) -> list:
+        """Risveglio: si riapre il grande; per il secondo prima i piccoli in memoria, ingranditi."""
+        self.grande = FlussoDalVivo(self.sorgente, self.fps, self.telecamera_id, apri_nel_thread=True)
+        self.grande.inizio = self.piccolo.inizio
+        self.grande_arrivato = False
+        self.in_standby = False
+        grandi = []
+        for piccolo in piccoli:
+            grandi.append(ingrandito(piccolo, self.larghezza, self.altezza))
+        return grandi
+
+    def ferma(self) -> None:
+        self.grande.ferma()
+        self.piccolo.ferma()
+
+
+def apri_sorgente(sorgente: str, fps: float, telecamera_id: str, sorgente_piccola: str | None = None):
+    """VideoRegistrato o FlussoDalVivo: tutte e due hanno `leggi()`, `finita` e `ferma()`. Con il flusso piccolo per
+    lo standby VideoConCopiaPiccola o FlussoConPiccolo, che hanno anche `passa_alla_piccola` e `passa_alla_grande`."""
+    if sorgente_piccola is not None:
+        if e_dal_vivo(sorgente):
+            return FlussoConPiccolo(sorgente, sorgente_piccola, fps, telecamera_id)
+        return VideoConCopiaPiccola(sorgente, sorgente_piccola, fps, telecamera_id)
     if e_dal_vivo(sorgente):
         return FlussoDalVivo(sorgente, fps, telecamera_id)
     return VideoRegistrato(sorgente, fps, telecamera_id)
