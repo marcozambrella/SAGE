@@ -1,0 +1,202 @@
+/*
+  Materiale "gonfiabile" (Marco, 03/12): le superfici sembrano vinile bianco morbido gonfiato d'aria, come quello dei
+  robot gonfiabili dei film (solo il materiale, mai il personaggio). Si riconosce da tre cose:
+  1. la bombatura: un gradiente radiale chiaro dove batte la luce e un'ombra interna in basso, più un'ombra esterna
+     ampia e morbida sotto (il volume);
+  2. il riflesso lucido (::before): una macchia bianca sfumata che, con il mouse, segue il puntatore (luce.ts imposta
+     --luce-x e --luce-y sulla superficie);
+  3. la saldatura (::after): una cucitura morbida poco dentro il bordo, una riga scura sottile con la luce sotto.
+  Premuta, la superficie si schiaccia; lasciata, rimbalza con una molla (curva con un piccolo eccesso). Al passaggio
+  del mouse si gonfia un poco. Con "riduci movimento" niente di tutto questo si muove.
+  Sta dopo gli altri fogli di stile (main.tsx) e cambia solo l'aspetto delle superfici, non la loro disposizione.
+*/
+:root {
+  /* La molla: arriva oltre la misura e torna indietro, una volta sola */
+  --molla: cubic-bezier(0.34, 1.7, 0.5, 1);
+  --vinile: radial-gradient(
+    130% 120% at var(--luce-x, 30%) var(--luce-y, 16%),
+    #ffffff 0%,
+    #f9f8f6 36%,
+    #ece9e5 100%
+  );
+  --volume:
+    0 26px 44px -18px rgba(var(--ombra), 0.42),
+    0 8px 16px -6px rgba(var(--ombra), 0.16),
+    -8px -8px 22px rgba(255, 255, 255, 0.85),
+    inset 0 -12px 22px rgba(var(--ombra), 0.1),
+    inset 0 8px 12px rgba(255, 255, 255, 0.95);
+  --volume-piccolo:
+    0 12px 20px -8px rgba(var(--ombra), 0.4),
+    0 3px 6px rgba(var(--ombra), 0.12),
+    -4px -4px 12px rgba(255, 255, 255, 0.85),
+    inset 0 -6px 10px rgba(var(--ombra), 0.1),
+    inset 0 4px 6px rgba(255, 255, 255, 0.95);
+}
+
+/* ---------- Le superfici gonfie ---------- */
+.scheda,
+.striscia-demo,
+.pulsante {
+  position: relative;
+}
+
+.scheda,
+.striscia-demo,
+.barra-basso,
+.foglio {
+  isolation: isolate;
+  background: var(--vinile);
+  box-shadow: var(--volume);
+}
+
+.pulsante {
+  isolation: isolate;
+}
+
+.pulsante-secondario,
+.giorno-pallina,
+.segmento[aria-pressed="true"],
+.voce-barra.active,
+.voce-barra[aria-expanded="true"],
+.bolla-icona,
+.logo-pallina,
+.riquadro {
+  position: relative;
+  isolation: isolate;
+  background: var(--vinile);
+  box-shadow: var(--volume-piccolo);
+}
+
+/* Le icone dentro le bolle restano rosse: il vinile è bianco, il colore sta nel disegno */
+.bolla-icona,
+.logo-pallina {
+  color: var(--accento);
+}
+
+.pulsante-principale,
+.giorno-pallina[aria-pressed="true"] {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(
+    130% 120% at var(--luce-x, 30%) var(--luce-y, 16%),
+    var(--accento-alto) 0%,
+    var(--accento) 45%,
+    var(--accento-basso) 100%
+  );
+  box-shadow: var(--ombra-accento);
+}
+
+/* ---------- Riflesso lucido sulla bombatura ---------- */
+.scheda::before,
+.striscia-demo::before,
+.barra-basso::before,
+.pulsante::before,
+.giorno-pallina::before,
+.bolla-icona::before,
+.logo-pallina::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--luce-x, 30%) - 20%);
+  top: calc(var(--luce-y, 16%) - 12%);
+  z-index: -1;
+  width: 40%;
+  max-width: 260px;
+  height: 30%;
+  max-height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+  pointer-events: none;
+  transition:
+    left 0.3s ease,
+    top 0.3s ease;
+}
+
+/* Sul rosso il riflesso è più tenue e sta in alto: il testo bianco resta leggibile */
+.pulsante-principale::before,
+.giorno-pallina[aria-pressed="true"]::before {
+  top: 6%;
+  height: 34%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0));
+}
+
+.pulsante:disabled::before,
+.pulsante[aria-disabled="true"]::before {
+  content: none;
+}
+
+/* ---------- Saldatura morbida, poco dentro il bordo ---------- */
+.scheda::after,
+.striscia-demo::after,
+.barra-basso::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  z-index: -1;
+  border: 1px solid rgba(var(--ombra), 0.14);
+  border-radius: calc(var(--raggio-grande) - 8px);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  pointer-events: none;
+}
+
+.striscia-demo::after {
+  border-radius: calc(var(--raggio-medio) - 8px);
+}
+
+.barra-basso::after {
+  inset: 5px;
+  border-radius: 27px;
+}
+
+/* ---------- Schiacciare e gonfiare ---------- */
+.scheda,
+.pulsante,
+.giorno-pallina,
+.voce-barra,
+.segmento,
+.bolla-icona {
+  transition:
+    transform 0.55s var(--molla),
+    box-shadow 0.3s ease;
+}
+
+@media (hover: hover) {
+  .pulsante:not(:disabled):hover,
+  .giorno-pallina:hover,
+  .voce-barra:hover,
+  .segmento:hover {
+    transform: scale(1.04);
+  }
+
+  .scheda:hover {
+    transform: scale(1.005);
+  }
+}
+
+/* Premuto: più largo e più basso, come un pallone schiacciato con la mano. Si schiaccia in fretta, rimbalza piano. */
+.pulsante:not(:disabled):active,
+.giorno-pallina:active,
+.voce-barra:active,
+.segmento:active {
+  transform: scale(1.06, 0.9);
+  transition-duration: 0.09s;
+  transition-timing-function: ease-out;
+}
+
+.scheda:active {
+  transform: scale(1.006, 0.985);
+  transition-duration: 0.12s;
+  transition-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scheda,
+  .pulsante,
+  .giorno-pallina,
+  .voce-barra,
+  .segmento,
+  .bolla-icona {
+    transform: none !important;
+  }
+}

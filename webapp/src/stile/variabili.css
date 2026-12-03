@@ -4,24 +4,25 @@
   (almeno 4,5:1 sul fondo su cui stanno).
 */
 :root {
-  /* Bianco latte: fondo, schede, pozzetti */
-  --latte: #f4f0ea;
-  --latte-chiaro: #fcfaf7;
-  --latte-scuro: #e9e3db;
+  /* Bianco vinile (Marco, 03/12): fondo, schede, pozzetti. Un bianco appena grigio, meno beige di prima */
+  --latte: #efedea;
+  --latte-chiaro: #fbfaf8;
+  --latte-scuro: #e4e0db;
   --bianco: #ffffff;
 
-  /* Testo: 12,5:1 e 5,6:1 sul fondo */
+  /* Testo: 12,1:1 e 5,4:1 sul fondo */
   --testo: #2f2a27;
   --testo-secondario: #675e57;
 
-  /* Accento caldo (terracotta morbida). Testo bianco sopra: 4,7:1 */
-  --accento: #c0512f;
-  --accento-alto: #cb5b39;
-  --accento-basso: #b5482a;
-  --accento-chiaro: #e98a68;
-  --accento-tenue: #fbe3d8;
-  /* Accento usato come colore del testo su fondo chiaro: 5,6:1 */
-  --accento-testo: #a8462a;
+  /* Accento rosso caldo, vicino al rosso dei robot gonfiabili (Marco, 03/12). Testo bianco sopra: da 5,0:1 (alto)
+     a 6,9:1 (basso) */
+  --accento: #c4252d;
+  --accento-alto: #cf3236;
+  --accento-basso: #b01e27;
+  --accento-chiaro: #ec7a72;
+  --accento-tenue: #fbe1de;
+  /* Accento usato come colore del testo su fondo chiaro: 5,9:1 sul tenue, 6,6:1 sul bianco vinile */
+  --accento-testo: #a81f28;
 
   /* Perla fredda: solo per l'atmosfera dello sfondo, mai per il testo */
   --perla: #dfe5ee;
@@ -38,7 +39,7 @@
   --neutro-testo: #5c534c;
 
   /* Ombre morbide: il colore dell'ombra è un marrone caldo, non il nero, per restare "latte" */
-  --ombra: 118, 90, 68;
+  --ombra: 96, 82, 74;
   --ombra-gonfia:
     14px 18px 36px rgba(var(--ombra), 0.18),
     -10px -10px 26px rgba(255, 255, 255, 0.9),
@@ -60,10 +61,10 @@
     inset -3px -3px 8px rgba(255, 255, 255, 0.6);
   /* Pulsante colorato: luce interna in alto e ombra calda sotto */
   --ombra-accento:
-    8px 12px 24px rgba(181, 72, 42, 0.32),
+    0 14px 26px -6px rgba(176, 30, 39, 0.42),
     -6px -6px 16px rgba(255, 255, 255, 0.85),
-    inset 3px 5px 8px rgba(255, 255, 255, 0.28),
-    inset -4px -6px 10px rgba(120, 36, 14, 0.22);
+    inset 0 5px 8px rgba(255, 255, 255, 0.3),
+    inset 0 -7px 12px rgba(110, 10, 18, 0.3);
 
   /* Raggi: tutto arrotondato */
   --raggio-grande: 36px;

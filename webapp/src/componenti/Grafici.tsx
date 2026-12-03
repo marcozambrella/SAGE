@@ -18,9 +18,9 @@ import type { RiassuntoGiorno } from "../contratti";
 import { durata, giornoBreve, giornoDelMese, giornoLungo, millilitri } from "../formato";
 
 // Gli stessi colori di stile/variabili.css: gli attributi dei disegni SVG non leggono le variabili CSS.
-const ACCENTO = "#c0512f";
+const ACCENTO = "#c4252d";
 const SUPERFICIE = "#f8f5f0";
-const GRIGLIA = "#e6dfd6";
+const GRIGLIA = "#e2ddd8";
 const TESTO = "#2f2a27";
 const TESTO_SECONDARIO = "#675e57";
 // Dosi: in orario è il caso normale e resta in grigio; in ritardo e saltate sono i colori di stato.

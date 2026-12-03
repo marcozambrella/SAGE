@@ -83,7 +83,7 @@
   margin-bottom: var(--spazio-5);
   padding: var(--spazio-3) var(--spazio-4);
   border-radius: var(--raggio-medio);
-  background: linear-gradient(150deg, #fdf0e9, var(--accento-tenue));
+  background: linear-gradient(150deg, #fdf3f1, var(--accento-tenue));
   box-shadow: var(--ombra-gonfia-piccola);
 }
 
@@ -224,7 +224,7 @@
   bottom: 0;
   z-index: 10;
   padding: var(--spazio-4) var(--spazio-4) calc(var(--spazio-4) + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(244, 240, 234, 0), var(--latte) 35%);
+  background: linear-gradient(180deg, rgba(239, 237, 234, 0), var(--latte) 35%);
 }
 
 .barra-azioni-interno {
