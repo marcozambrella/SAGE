@@ -231,7 +231,7 @@
 }
 
 .entrata-singola {
-  animation: comparsa 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation: comparsa 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
 }
 
 /* ---------- In attesa delle telecamere ---------- */
@@ -710,4 +710,188 @@
   gap: var(--spazio-1);
   min-width: 0;
   padding-top: 5px;
+}
+
+/* ---------- Today come centro (Marco, 03/12): logo grande in mezzo, bolle del giorno ai lati ---------- */
+/* Telefono: il logo in alto e le bolle sotto, due per riga; la bolla aperta prende tutta la riga */
+.centro-oggi {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* dense: quando una bolla aperta prende tutta la riga, la bolla dopo riempie il posto rimasto accanto */
+  grid-auto-flow: row dense;
+  gap: var(--spazio-5) var(--spazio-3);
+  justify-items: center;
+}
+
+.centro-logo {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spazio-2);
+  padding-top: var(--spazio-2);
+  text-align: center;
+}
+
+.centro-logo h1 {
+  margin-top: var(--spazio-3);
+}
+
+.centro-colonna {
+  display: contents;
+}
+
+.logo-grande {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  color: var(--accento);
+}
+
+.bolla-giorno-blocco {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spazio-4);
+  width: 100%;
+  min-width: 0;
+}
+
+.bolla-giorno-blocco.aperta {
+  grid-column: 1 / -1;
+}
+
+.bolla-giorno {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 158px;
+  height: 158px;
+  padding: var(--spazio-3);
+  border: none;
+  border-radius: 50%;
+  color: var(--testo);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.bolla-giorno .bolla-icona {
+  margin-bottom: 2px;
+}
+
+.bolla-giorno-nome {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--testo-secondario);
+}
+
+.bolla-giorno-numero {
+  font-family: var(--carattere-titoli);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.bolla-giorno-sotto {
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--testo-secondario);
+}
+
+.bolla-giorno-dettagli {
+  width: 100%;
+  max-width: 560px;
+}
+
+/* Desktop: tre colonne, le bolle ad arco intorno al logo (quella di mezzo più lontana). La bolla aperta si espande
+   verso il centro: i dettagli le compaiono accanto, sopra al logo, senza spostare le altre bolle. */
+@media (min-width: 900px) {
+  .centro-oggi {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--spazio-5) var(--spazio-7);
+  }
+
+  .centro-logo {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 150px;
+    max-width: 320px;
+  }
+
+  .centro-colonna {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spazio-4);
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .bolla-giorno-blocco {
+    position: relative;
+  }
+
+  .bolla-giorno-blocco.aperta {
+    z-index: 2;
+  }
+
+  .centro-sinistra .bolla-giorno-dettagli,
+  .centro-destra .bolla-giorno-dettagli {
+    position: absolute;
+    top: 0;
+    width: 420px;
+  }
+
+  .centro-sinistra .bolla-giorno-dettagli {
+    left: calc(100% + var(--spazio-5));
+  }
+
+  .centro-destra .bolla-giorno-dettagli {
+    right: calc(100% + var(--spazio-5));
+  }
+
+  .centro-sinistra {
+    grid-column: 1;
+  }
+
+  .centro-destra {
+    grid-column: 3;
+  }
+
+  .centro-sinistra .bolla-giorno-blocco {
+    align-items: flex-end;
+  }
+
+  .centro-destra .bolla-giorno-blocco {
+    align-items: flex-start;
+  }
+
+  .centro-sinistra .bolla-giorno-blocco:nth-child(2) .bolla-giorno,
+  .centro-sinistra .bolla-giorno-blocco:nth-child(3):not(:last-child) .bolla-giorno {
+    margin-right: 80px;
+  }
+
+  .centro-destra .bolla-giorno-blocco:nth-child(2) .bolla-giorno,
+  .centro-destra .bolla-giorno-blocco:nth-child(3):not(:last-child) .bolla-giorno {
+    margin-left: 80px;
+  }
+
+  .logo-grande {
+    width: 210px;
+    height: 210px;
+  }
+
+  .bolla-giorno {
+    width: 156px;
+    height: 156px;
+  }
 }

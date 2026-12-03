@@ -1,7 +1,7 @@
 // Il riflesso lucido delle superfici gonfiabili segue il puntatore (gonfiabile.css): si aggiornano le variabili
 // --luce-x e --luce-y della superficie sotto il mouse. Niente sul telefono (il dito copre la luce) e niente con
 // "riduci movimento".
-const SUPERFICI = ".pulsante, .giorno-pallina, .bolla-icona, .bolla-giorno, .scheda, .striscia-demo, .barra-basso";
+const SUPERFICI = ".pulsante, .giorno-pallina, .bolla-giorno, .logo-grande, .scheda, .striscia-demo, .barra-basso";
 
 function segui(evento: PointerEvent) {
   if (evento.pointerType !== "mouse") {

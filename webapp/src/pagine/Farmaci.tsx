@@ -4,15 +4,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Farmaco, Personalizzazione, ReportPeriodo } from "../contratti";
 import { leggiReportSettimanale } from "../api";
-import { dosiDelGiornoCasa, dosiDelGiornoDemo, type DoseDelGiorno } from "../dosi";
+import { dosiDelGiornoCasa, dosiDelGiornoDemo } from "../dosi";
 import { giornoLungo, oggiNellaCasa, percentuale, spostaGiorno } from "../formato";
 import { giorniDellaStriscia, useCasaDemo, useReportDelGiorno } from "../giorni";
 import { aggiungiAlPeriodo, useInserimenti } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
-import EtichettaDose from "../componenti/EtichettaDose";
 import Icona from "../componenti/Icona";
 import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
-import RigaSemplice from "../componenti/RigaSemplice";
+import ListaDosi from "../componenti/ListaDosi";
 import Scheda from "../componenti/Scheda";
 import SegnaDose from "../componenti/SegnaDose";
 import StrisciaGiorni from "../componenti/StrisciaGiorni";
@@ -29,46 +28,6 @@ export default function Farmaci({ demo, personalizzazione }: Proprieta) {
     return <FarmaciCasaDemo />;
   }
   return <FarmaciCasaUtente personalizzazione={personalizzazione} />;
-}
-
-// "Planned 08:00 · taken 08:30 · pill not recognised"
-function testoOrari(dose: DoseDelGiorno): string {
-  let testo = "Planned " + dose.orario_previsto;
-  if (dose.ora_presa !== null) {
-    testo = testo + " · taken " + dose.ora_presa;
-  }
-  if (dose.farmaco_riconosciuto === false) {
-    testo = testo + " · pill not recognised";
-  }
-  return testo;
-}
-
-type ProprietaDosi = {
-  dosi: DoseDelGiorno[];
-  onCancella: (id: string) => void;
-};
-
-function ListaDosi({ dosi, onCancella }: ProprietaDosi) {
-  if (dosi.length === 0) {
-    return <p className="testo-secondario">No doses planned on this day.</p>;
-  }
-  return (
-    <ul className="lista-semplice">
-      {dosi.map((dose) => (
-        <RigaSemplice
-          key={dose.farmaco_id + dose.orario_previsto}
-          ora={dose.orario_previsto}
-          icona="pillola"
-          titolo={dose.nome}
-          dettaglio={testoOrari(dose)}
-          sotto={<EtichettaDose dose={dose} />}
-          aMano={dose.id_a_mano !== ""}
-          nomeCosa={"dose of " + dose.nome}
-          onCancella={() => onCancella(dose.id_a_mano)}
-        />
-      ))}
-    </ul>
-  );
 }
 
 function FarmaciCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {

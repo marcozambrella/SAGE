@@ -1,6 +1,9 @@
-// Today: la giornata in un colpo d'occhio. Casa dell'utente: in attesa delle telecamere, con acqua e pasti segnati a
-// mano dai familiari. Casa demo: report del giorno, più gli inserimenti a mano (solo nel browser).
-import { useEffect, useState } from "react";
+// Today come centro (Marco, 03/12): il logo grande e gonfio in mezzo, le sezioni del giorno ai lati come bolle che
+// mostrano solo il numero chiave e, toccate, si aprono con i dettagli. Sul telefono il logo sta in alto e le bolle
+// sotto, in griglia. Gli avvisi urgenti restano sopra, ben visibili.
+// Casa dell'utente: acqua, pasti e dosi segnati a mano, in attesa delle telecamere. Casa demo: il report del giorno,
+// più gli inserimenti a mano (solo nel browser).
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router";
 import type { Avviso, Personalizzazione, ReportGiornaliero } from "../contratti";
 import {
@@ -11,25 +14,26 @@ import {
   messaggioErrore,
 } from "../api";
 import { allarmeUscitaDemo, promemoria, senzaUsciteMute, urgenti } from "../avvisi";
-import { bevuteNonMisurate, orariDose, testoNonMisurate } from "../descrizioni";
-import { giornoLungo, millilitri, oggiNellaCasa } from "../formato";
-import { bevuteAMano, pastiAMano, sommaMl, useInserimenti } from "../inserimenti";
+import { bevuteNonMisurate, testoNonMisurate } from "../descrizioni";
+import { dosiDelGiornoCasa, dosiDelGiornoDemo, type DoseDelGiorno } from "../dosi";
+import { durata, giornoLungo, millilitri, oggiNellaCasa } from "../formato";
+import { bevuteAMano, pastiAMano, sommaMl, useInserimenti, type InserimentoAMano } from "../inserimenti";
 import AgitazioneDelGiorno from "../componenti/AgitazioneDelGiorno";
 import BagnoDelGiorno from "../componenti/BagnoDelGiorno";
+import BollaGiorno from "../componenti/BollaGiorno";
 import Caricamento from "../componenti/Caricamento";
-import EtichettaDose from "../componenti/EtichettaDose";
 import EtichettaSimulato from "../componenti/EtichettaSimulato";
-import Icona from "../componenti/Icona";
+import Icona, { type NomeIcona } from "../componenti/Icona";
 import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import InserisciAMano from "../componenti/InserisciAMano";
-import ListaBevuteAMano from "../componenti/ListaBevuteAMano";
+import ListaDosi from "../componenti/ListaDosi";
 import ListaPasti from "../componenti/ListaPasti";
 import ListaPromemoria from "../componenti/ListaPromemoria";
-import Misuratore from "../componenti/Misuratore";
 import RiquadroUrgenti from "../componenti/RiquadroUrgenti";
 import Scheda from "../componenti/Scheda";
+import SegnaDose from "../componenti/SegnaDose";
 import SonnoDellaNotte from "../componenti/SonnoDellaNotte";
-import TitoloPagina from "../componenti/TitoloPagina";
+import TotaleAcqua from "../componenti/TotaleAcqua";
 
 type Proprieta = {
   demo: boolean;
@@ -43,72 +47,223 @@ export default function Oggi({ demo, personalizzazione }: Proprieta) {
   return <OggiCasaUtente personalizzazione={personalizzazione} />;
 }
 
+// Una bolla del centro: il numero chiave e, sotto, i dettagli che si vedono aprendola.
+type Bolla = {
+  chiave: string;
+  nome: string;
+  icona: NomeIcona;
+  numero: string;
+  sotto: string;
+  attenzione: boolean;
+  dettagli: ReactNode;
+};
+
+type ProprietaCentro = {
+  titolo: string;
+  sotto: ReactNode;
+  bolle: Bolla[];
+};
+
+// Il logo in mezzo e le bolle divise tra sinistra e destra (sul telefono il CSS le mette tutte sotto il logo).
+function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
+  const [aperta, setAperta] = useState("");
+  const meta = Math.floor(bolle.length / 2);
+  const sinistra: Bolla[] = [];
+  const destra: Bolla[] = [];
+  for (let i = 0; i < bolle.length; i++) {
+    if (i < meta) {
+      sinistra.push(bolle[i]);
+    } else {
+      destra.push(bolle[i]);
+    }
+  }
+
+  // Toccare la bolla aperta la richiude; toccarne un'altra chiude la prima.
+  function tocca(chiave: string) {
+    if (aperta === chiave) {
+      setAperta("");
+    } else {
+      setAperta(chiave);
+    }
+  }
+
+  function disegna(bolla: Bolla) {
+    return (
+      <BollaGiorno
+        key={bolla.chiave}
+        nome={bolla.nome}
+        icona={bolla.icona}
+        numero={bolla.numero}
+        sotto={bolla.sotto}
+        attenzione={bolla.attenzione}
+        aperta={aperta === bolla.chiave}
+        onTocca={() => tocca(bolla.chiave)}
+      >
+        {bolla.dettagli}
+      </BollaGiorno>
+    );
+  }
+
+  return (
+    <div className="centro-oggi">
+      <div className="centro-logo">
+        <div className="logo-grande" aria-hidden="true">
+          <Icona nome="cuore" dimensione={64} />
+        </div>
+        <h1>{titolo}</h1>
+        <p className="testo-secondario">{sotto}</p>
+      </div>
+      <div className="centro-colonna centro-sinistra">{sinistra.map(disegna)}</div>
+      <div className="centro-colonna centro-destra">{destra.map(disegna)}</div>
+    </div>
+  );
+}
+
+// Un collegamento alla pagina intera della sezione, in fondo ai dettagli di una bolla.
+function VaiAllaPagina({ verso, testo }: { verso: string; testo: string }) {
+  return (
+    <Link to={verso} className="pulsante pulsante-secondario">
+      {testo} <Icona nome="freccia" />
+    </Link>
+  );
+}
+
+function quanteDosiPrese(dosi: DoseDelGiorno[]): number {
+  let prese = 0;
+  for (const dose of dosi) {
+    if (dose.stato === "in_orario" || dose.stato === "in_ritardo") {
+      prese = prese + 1;
+    }
+  }
+  return prese;
+}
+
+function qualcheDoseSaltata(dosi: DoseDelGiorno[]): boolean {
+  for (const dose of dosi) {
+    if (dose.stato === "saltata") {
+      return true;
+    }
+  }
+  return false;
+}
+
+type ProprietaBolle = {
+  prefisso: string;
+  giorno: string;
+  fusoOrario: string;
+  acquaMl: number;
+  obiettivoMl: number;
+  bevute: number;
+  dosi: DoseDelGiorno[];
+  aggiungi: (nuovo: InserimentoAMano) => void;
+  cancella: (id: string) => void;
+  dettagliAcqua: ReactNode;
+  dettagliPasti: ReactNode;
+  pasti: number;
+};
+
+// Le tre bolle che ci sono in tutte e due le case: acqua, medicine e pasti.
+function bolleDiBase(dati: ProprietaBolle): Bolla[] {
+  let numeroDosi = "—";
+  let sottoDosi = "no doses planned";
+  if (dati.dosi.length > 0) {
+    numeroDosi = quanteDosiPrese(dati.dosi) + " of " + dati.dosi.length;
+    sottoDosi = "doses taken";
+  }
+  let sottoPasti = "meals";
+  if (dati.pasti === 1) {
+    sottoPasti = "meal";
+  }
+  return [
+    {
+      chiave: "acqua",
+      nome: "Water",
+      icona: "goccia",
+      numero: millilitri(dati.acquaMl),
+      sotto: Math.round((dati.acquaMl / dati.obiettivoMl) * 100) + "% of the goal",
+      attenzione: false,
+      dettagli: (
+        <div className="pila-larga">
+          <TotaleAcqua ml={dati.acquaMl} obiettivoMl={dati.obiettivoMl} bevute={dati.bevute} />
+          {dati.dettagliAcqua}
+          <InserisciAMano cosa="bevuta" fusoOrario={dati.fusoOrario} giorno={dati.giorno} onAggiungi={dati.aggiungi} />
+          <VaiAllaPagina verso={dati.prefisso + "/water"} testo="All drinks" />
+        </div>
+      ),
+    },
+    {
+      chiave: "farmaci",
+      nome: "Medications",
+      icona: "pillola",
+      numero: numeroDosi,
+      sotto: sottoDosi,
+      attenzione: qualcheDoseSaltata(dati.dosi),
+      dettagli: (
+        <div className="pila-larga">
+          <ListaDosi dosi={dati.dosi} onCancella={dati.cancella} />
+          <SegnaDose dosi={dati.dosi} giorno={dati.giorno} onAggiungi={dati.aggiungi} />
+          <VaiAllaPagina verso={dati.prefisso + "/medications"} testo="Medications" />
+        </div>
+      ),
+    },
+    {
+      chiave: "pasti",
+      nome: "Meals",
+      icona: "pasto",
+      numero: String(dati.pasti),
+      sotto: sottoPasti,
+      attenzione: false,
+      dettagli: (
+        <div className="pila-larga">
+          {dati.pasti === 0 && <p className="testo-secondario">No meals on this day yet.</p>}
+          {dati.dettagliPasti}
+          <InserisciAMano cosa="pasto" fusoOrario={dati.fusoOrario} giorno={dati.giorno} onAggiungi={dati.aggiungi} />
+          <VaiAllaPagina verso={dati.prefisso + "/food"} testo="All meals" />
+        </div>
+      ),
+    },
+  ];
+}
+
 function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {
   const nome = personalizzazione.anziano.nome;
   const fuso = personalizzazione.fuso_orario;
   const { inserimenti, aggiungi, cancella } = useInserimenti(false);
-  let dosiAlGiorno = 0;
-  for (const farmaco of personalizzazione.farmaci) {
-    dosiAlGiorno = dosiAlGiorno + farmaco.orari.length;
-  }
-  // Oggi nel fuso della casa: senza telecamere acqua e pasti vengono solo da quello che segna la famiglia.
+  // Oggi nel fuso della casa: senza telecamere acqua, pasti e dosi vengono solo da quello che segna la famiglia.
   const giorno = oggiNellaCasa(fuso);
   const bevute = bevuteAMano(inserimenti, giorno);
   const pasti = pastiAMano(inserimenti, giorno);
-  const acqua = sommaMl(bevute);
-  const obiettivo = personalizzazione.anziano.obiettivo_acqua_ml;
+  const dosi = dosiDelGiornoCasa(personalizzazione.farmaci, inserimenti, giorno);
+  const bolle = bolleDiBase({
+    prefisso: "",
+    giorno: giorno,
+    fusoOrario: fuso,
+    acquaMl: sommaMl(bevute),
+    obiettivoMl: personalizzazione.anziano.obiettivo_acqua_ml,
+    bevute: bevute.length,
+    dosi: dosi,
+    aggiungi: aggiungi,
+    cancella: cancella,
+    dettagliAcqua: null,
+    dettagliPasti: <ListaPasti pasti={[]} pastiAMano={pasti} fusoOrario={fuso} onCancella={cancella} />,
+    pasti: pasti.length,
+  });
 
   return (
     <div className="pila-larga entrata">
-      <TitoloPagina titolo={"Hello! Here's " + nome + "'s day"} sotto={giornoLungo(giorno)} />
-      <div className="pila">
-        <InserisciAMano cosa="bevuta" fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
-        <InserisciAMano cosa="pasto" fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
-      </div>
-      <div className="griglia">
-        <Scheda titolo="Water" icona="goccia" classe="scheda-acqua">
-          <div className="pila">
-            <p>
-              <span className="numero-grande">{millilitri(acqua)}</span>
-            </p>
-            <Misuratore percentuale={(acqua / obiettivo) * 100} etichetta="Water goal reached" />
-            <p className="testo-secondario">
-              {Math.round((acqua / obiettivo) * 100)}% of the {millilitri(obiettivo)} goal
-            </p>
-            {bevute.length === 0 && <p className="testo-secondario">No drinks logged yet today.</p>}
-            <ListaBevuteAMano bevute={bevute} onCancella={cancella} />
-          </div>
-        </Scheda>
-        <Scheda titolo="Meals" icona="pasto">
-          {pasti.length === 0 && <p className="testo-secondario">No meals logged yet today.</p>}
-          <ListaPasti pasti={[]} pastiAMano={pasti} fusoOrario={fuso} onCancella={cancella} />
-        </Scheda>
-      </div>
+      <Centro titolo={nome + "'s day"} sotto={giornoLungo(giorno)} bolle={bolle} />
       <InAttesaTelecamere
         testo={
-          "Medication, time in bed and night-time activity will appear here as soon as the cameras at " +
+          "Time in bed, night-time activity and safety will appear here as soon as the cameras at " +
           nome +
           "'s home are connected. Camera connection is coming in a future release. Until then, you can log " +
-          "drinks and meals yourself."
+          "drinks, meals and doses yourself."
         }
         paginaDemo="/demo/today"
+        piccola
       />
       <Scheda titolo="Your setup" icona="cursori">
-        <div className="tessere">
-          <div className="tessera">
-            <span className="numero-medio">{dosiAlGiorno}</span>
-            <span className="testo-secondario">doses a day</span>
-          </div>
-          <div className="tessera">
-            <span className="numero-medio">{millilitri(personalizzazione.anziano.obiettivo_acqua_ml)}</span>
-            <span className="testo-secondario">water goal</span>
-          </div>
-          <div className="tessera">
-            <span className="numero-medio">{personalizzazione.telecamere.length}</span>
-            <span className="testo-secondario">cameras planned</span>
-          </div>
-        </div>
-        <div className="riga" style={{ marginTop: 20 }}>
+        <div className="riga">
           <Link to="/settings" className="pulsante pulsante-secondario">
             <Icona nome="cursori" /> Change setup
           </Link>
@@ -146,104 +301,117 @@ function OggiCasaDemo() {
   }
 
   const fuso = personalizzazione.fuso_orario;
-  const nome = personalizzazione.anziano.nome;
-  // Le bevute e i pasti segnati a mano si sommano a quelli visti dalle telecamere (API.md).
+  // Le bevute, i pasti e le dosi segnati a mano si sommano a quelli visti dalle telecamere (API.md).
   const bevute = bevuteAMano(inserimenti, report.data);
   const pasti = pastiAMano(inserimenti, report.data);
-  const acqua = report.acqua_ml + sommaMl(bevute);
-  const percentualeAcqua = (acqua / report.obiettivo_acqua_ml) * 100;
+  const dosi = dosiDelGiornoDemo(report.dosi, personalizzazione.farmaci, inserimenti, report.data, fuso);
+  const bolle = bolleDiBase({
+    prefisso: "/demo",
+    giorno: report.data,
+    fusoOrario: fuso,
+    acquaMl: report.acqua_ml + sommaMl(bevute),
+    obiettivoMl: report.obiettivo_acqua_ml,
+    bevute: report.bevute + bevute.length,
+    dosi: dosi,
+    aggiungi: aggiungi,
+    cancella: cancella,
+    dettagliAcqua: nonMisurate > 0 && <p className="testo-secondario testo-piccolo">{testoNonMisurate(nonMisurate)}</p>,
+    dettagliPasti: <ListaPasti pasti={report.pasti} pastiAMano={pasti} fusoOrario={fuso} onCancella={cancella} />,
+    pasti: report.pasti.length + pasti.length,
+  });
+
+  let numeroNotte = "—";
+  let sottoNotte = "not seen in bed";
+  if (report.sonno_minuti !== null) {
+    numeroNotte = durata(report.sonno_minuti);
+    sottoNotte = "in bed";
+  }
+  bolle.push({
+    chiave: "notte",
+    nome: "Last night",
+    icona: "letto",
+    numero: numeroNotte,
+    sotto: sottoNotte,
+    attenzione: false,
+    dettagli: <SonnoDellaNotte report={report} fusoOrario={fuso} />,
+  });
+
+  const allarmi = report.cadute + report.uscite_in_orario_vietato + report.allarmi_inattivita;
+  let sottoSicurezza = "alerts today";
+  if (allarmi === 1) {
+    sottoSicurezza = "alert today";
+  }
+  bolle.push({
+    chiave: "sicurezza",
+    nome: "Safety",
+    icona: "scudo",
+    numero: String(allarmi),
+    sotto: sottoSicurezza,
+    attenzione: allarmi > 0,
+    dettagli: (
+      <div className="tessere">
+        <div className="tessera">
+          <span className="numero-medio">{report.cadute}</span>
+          <span className="testo-secondario">falls</span>
+        </div>
+        <div className="tessera">
+          <span className="numero-medio">
+            {report.uscite_in_orario_vietato}
+            <span className="numero-di"> / {report.uscite}</span>
+          </span>
+          <span className="testo-secondario">exits in no-exit hours</span>
+        </div>
+        <div className="tessera">
+          <span className="numero-medio">{report.allarmi_inattivita}</span>
+          <span className="testo-secondario">inactivity alerts</span>
+        </div>
+      </div>
+    ),
+  });
+
+  let numeroAgitazione = "None";
+  if (report.agitazione_minuti > 0) {
+    numeroAgitazione = durata(report.agitazione_minuti);
+  }
+  bolle.push({
+    chiave: "agitazione",
+    nome: "Agitation",
+    icona: "passi",
+    numero: numeroAgitazione,
+    sotto: "restless pacing",
+    attenzione: false,
+    dettagli: <AgitazioneDelGiorno minuti={report.agitazione_minuti} />,
+  });
+
+  if (personalizzazione.regole.visite_bagno_attive) {
+    bolle.push({
+      chiave: "bagno",
+      nome: "Bathroom",
+      icona: "bagno",
+      numero: String(report.visite_bagno),
+      sotto: report.visite_bagno_notte + " at night",
+      attenzione: false,
+      dettagli: <BagnoDelGiorno visite={report.visite_bagno} notte={report.visite_bagno_notte} />,
+    });
+  }
 
   return (
     <div className="pila-larga entrata">
-      <TitoloPagina
-        titolo={nome + "'s day"}
-        sotto={
-          <>
-            {giornoLungo(report.data)} · from the recorded videos {report.simulato && <EtichettaSimulato />}
-          </>
-        }
-      />
-
       {/* Avvisi letti ogni 10 secondi (D60): gli urgenti in rosso, i promemoria più tranquilli. */}
       <RiquadroUrgenti
         avvisi={senzaUsciteMute(urgenti(avvisi), allarmeUscitaDemo(personalizzazione))}
         fusoOrario={fuso}
       />
       <ListaPromemoria avvisi={promemoria(avvisi)} fusoOrario={fuso} />
-
-      <div className="pila">
-        <InserisciAMano cosa="bevuta" fusoOrario={fuso} giorno={report.data} onAggiungi={aggiungi} />
-        <InserisciAMano cosa="pasto" fusoOrario={fuso} giorno={report.data} onAggiungi={aggiungi} />
-      </div>
-
-      <div className="griglia">
-        <Scheda titolo="Water" icona="goccia" classe="scheda-acqua">
-          <div className="pila">
-            <p>
-              <span className="numero-grande">{millilitri(acqua)}</span>
-            </p>
-            <Misuratore percentuale={percentualeAcqua} etichetta="Water goal reached" />
-            <p className="testo-secondario">
-              {Math.round(percentualeAcqua)}% of the {millilitri(report.obiettivo_acqua_ml)} goal ·{" "}
-              {report.bevute + bevute.length} drinks
-            </p>
-            {nonMisurate > 0 && <p className="testo-secondario testo-piccolo">{testoNonMisurate(nonMisurate)}</p>}
-            <ListaBevuteAMano bevute={bevute} onCancella={cancella} />
-          </div>
-        </Scheda>
-
-        <Scheda titolo="Medications" icona="pillola">
-          <ul className="lista-semplice">
-            {report.dosi.map((dose) => (
-              <li key={dose.farmaco_id + dose.orario_previsto} className="riga-con-stato riga-lista">
-                <strong>{dose.nome}</strong>
-                <EtichettaDose dose={dose} />
-                <p className="testo-secondario testo-piccolo riga-con-stato-testo">
-                  {orariDose(dose, personalizzazione.fuso_orario)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Scheda>
-
-        <Scheda titolo="Meals" icona="pasto">
-          <ListaPasti pasti={report.pasti} pastiAMano={pasti} fusoOrario={fuso} onCancella={cancella} />
-        </Scheda>
-
-        <Scheda titolo="Last night" icona="letto">
-          <SonnoDellaNotte report={report} fusoOrario={fuso} />
-        </Scheda>
-
-        <Scheda titolo="Safety" icona="scudo">
-          <div className="tessere">
-            <div className="tessera">
-              <span className="numero-medio">{report.cadute}</span>
-              <span className="testo-secondario">falls</span>
-            </div>
-            <div className="tessera">
-              <span className="numero-medio">
-                {report.uscite_in_orario_vietato}
-                <span className="numero-di"> / {report.uscite}</span>
-              </span>
-              <span className="testo-secondario">exits in no-exit hours</span>
-            </div>
-            <div className="tessera">
-              <span className="numero-medio">{report.allarmi_inattivita}</span>
-              <span className="testo-secondario">inactivity alerts</span>
-            </div>
-          </div>
-        </Scheda>
-
-        <Scheda titolo="Agitation" icona="passi">
-          <AgitazioneDelGiorno minuti={report.agitazione_minuti} />
-        </Scheda>
-
-        {personalizzazione.regole.visite_bagno_attive && (
-          <Scheda titolo="Bathroom" icona="bagno">
-            <BagnoDelGiorno visite={report.visite_bagno} notte={report.visite_bagno_notte} />
-          </Scheda>
-        )}
-      </div>
+      <Centro
+        titolo={personalizzazione.anziano.nome + "'s day"}
+        sotto={
+          <>
+            {giornoLungo(report.data)} · from the recorded videos {report.simulato && <EtichettaSimulato />}
+          </>
+        }
+        bolle={bolle}
+      />
     </div>
   );
 }

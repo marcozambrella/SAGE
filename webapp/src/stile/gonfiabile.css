@@ -55,6 +55,8 @@
 
 .pulsante-secondario,
 .giorno-pallina,
+.bolla-giorno,
+.logo-grande,
 .segmento[aria-pressed="true"],
 .voce-barra.active,
 .voce-barra[aria-expanded="true"],
@@ -65,6 +67,33 @@
   isolation: isolate;
   background: var(--vinile);
   box-shadow: var(--volume-piccolo);
+}
+
+/* Il logo grande di Today e le bolle del giorno: palloni veri, con più volume */
+.logo-grande,
+.bolla-giorno {
+  box-shadow: var(--volume);
+}
+
+/* Una bolla con qualcosa da guardare (una caduta, una dose saltata): vinile appena rosato e bordo rosso */
+.bolla-giorno-attenzione {
+  background: radial-gradient(
+    130% 120% at var(--luce-x, 30%) var(--luce-y, 16%),
+    #ffffff 0%,
+    #fdf1ef 40%,
+    var(--critico-fondo) 100%
+  );
+}
+
+.bolla-giorno-attenzione::after {
+  border-color: rgba(161, 40, 28, 0.45) !important;
+}
+
+/* La bolla aperta resta un poco premuta, con un anello rosso */
+.bolla-giorno[aria-expanded="true"] {
+  box-shadow:
+    var(--volume-piccolo),
+    0 0 0 3px var(--accento-chiaro);
 }
 
 /* Le icone dentro le bolle restano rosse: il vinile è bianco, il colore sta nel disegno */
@@ -92,6 +121,8 @@
 .barra-basso::before,
 .pulsante::before,
 .giorno-pallina::before,
+.bolla-giorno::before,
+.logo-grande::before,
 .bolla-icona::before,
 .logo-pallina::before {
   content: "";
@@ -144,6 +175,21 @@
   border-radius: calc(var(--raggio-medio) - 8px);
 }
 
+/* Sui palloni la saldatura è un anello */
+.bolla-giorno::after,
+.logo-grande::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  z-index: -1;
+  border: 1px solid rgba(var(--ombra), 0.14);
+  border-radius: 50%;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  pointer-events: none;
+}
+
 .barra-basso::after {
   inset: 5px;
   border-radius: 27px;
@@ -153,6 +199,8 @@
 .scheda,
 .pulsante,
 .giorno-pallina,
+.bolla-giorno,
+.logo-grande,
 .voce-barra,
 .segmento,
 .bolla-icona {
@@ -164,6 +212,8 @@
 @media (hover: hover) {
   .pulsante:not(:disabled):hover,
   .giorno-pallina:hover,
+  .bolla-giorno:hover,
+  .logo-grande:hover,
   .voce-barra:hover,
   .segmento:hover {
     transform: scale(1.04);
@@ -177,6 +227,8 @@
 /* Premuto: più largo e più basso, come un pallone schiacciato con la mano. Si schiaccia in fretta, rimbalza piano. */
 .pulsante:not(:disabled):active,
 .giorno-pallina:active,
+.bolla-giorno:active,
+.logo-grande:active,
 .voce-barra:active,
 .segmento:active {
   transform: scale(1.06, 0.9);
@@ -194,6 +246,8 @@
   .scheda,
   .pulsante,
   .giorno-pallina,
+  .bolla-giorno,
+  .logo-grande,
   .voce-barra,
   .segmento,
   .bolla-icona {
