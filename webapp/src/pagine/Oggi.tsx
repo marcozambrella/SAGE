@@ -204,7 +204,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       dettagli: (
         <div className="pila-larga">
           <ListaDosi dosi={dati.dosi} onCancella={dati.cancella} />
-          <SegnaDose dosi={dati.dosi} giorno={dati.giorno} onAggiungi={dati.aggiungi} />
+          <SegnaDose dosi={dati.dosi} giorno={dati.giorno} onAggiungi={dati.aggiungi} testo="Log a dose" />
           <VaiAllaPagina verso={dati.prefisso + "/medications"} testo="Medications" />
         </div>
       ),

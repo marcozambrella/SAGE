@@ -1265,9 +1265,10 @@
   }
 }
 
-/* Con tre colonne la scheda del bicchiere ne prende due: così il totale sta accanto al bicchiere e non sotto */
+/* Con tre colonne la scheda del bicchiere (e quella del portapillole) ne prende due: così il totale sta accanto al
+   bicchiere e non sotto, e le caselle stanno su una riga */
 @media (min-width: 1200px) {
-  .griglia > .scheda-bicchiere {
+  .griglia > .scheda-doppia {
     grid-column: span 2;
   }
 }
@@ -1349,5 +1350,101 @@
 @media (prefers-reduced-motion: reduce) {
   .spicchio-via {
     display: none;
+  }
+}
+
+/* ---------- Medications: il portapillole, una casella per dose (Marco, 03/12 sera) ---------- */
+.portapillole-definizioni {
+  position: absolute;
+}
+
+/* Il vassoio: un incavo d'argilla dove stanno le caselle */
+.portapillole {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--spazio-3);
+  padding: var(--spazio-3);
+  border-radius: var(--raggio-grande);
+  background: color-mix(in srgb, var(--area-scuro) 45%, transparent);
+  box-shadow:
+    inset 4px 5px 10px rgba(var(--ombra), 0.16),
+    inset -4px -4px 10px rgba(255, 255, 255, 0.7);
+}
+
+.casella {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--spazio-2) 6px var(--spazio-3);
+  border: none;
+  border-radius: var(--raggio-medio);
+  color: var(--testo);
+  font: inherit;
+  cursor: pointer;
+}
+
+.casella-disegno {
+  width: 96px;
+  height: 96px;
+  overflow: visible;
+}
+
+.casella-ora {
+  font-family: var(--carattere-titoli);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.casella-nome {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--area-testo);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.casella .stato {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.casella[aria-expanded="true"] {
+  box-shadow:
+    var(--volume-piccolo),
+    0 0 0 3px var(--accento);
+}
+
+/* Presa: il coperchio si alza con la molla, poi la pillola sale e sparisce */
+.casella-coperchio {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 0.7s var(--molla);
+}
+
+.casella.vuota .casella-coperchio {
+  transform: translate(-4px, -38px) rotate(-12deg);
+}
+
+.casella-pillola {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 0.45s ease-in 0.2s,
+    opacity 0.35s ease-in 0.3s;
+}
+
+.casella.vuota .casella-pillola {
+  transform: translateY(-16px) scale(0.2);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .casella-coperchio,
+  .casella-pillola {
+    transition: none;
   }
 }

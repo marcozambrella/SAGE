@@ -113,7 +113,7 @@ function AcquaCasaUtente({ personalizzazione }: { personalizzazione: Personalizz
       <TitoloPagina titolo="Water" sotto={giornoLungo(giorno)} />
       <StrisciaGiorni giorni={giorniDellaStriscia(oggi, "")} giorno={giorno} onScegli={setGiorno} />
       <div className="griglia">
-        <Scheda titolo="Water" icona="goccia" classe="area-acqua scheda-bicchiere">
+        <Scheda titolo="Water" icona="goccia" classe="area-acqua scheda-doppia">
           <div className="pila-larga">
             {/* key: cambiando giorno il bicchiere riparte vuoto e si riempie di nuovo */}
             <div className="acqua-bicchiere">
@@ -178,7 +178,7 @@ function AcquaCasaDemo() {
     // Le bevute segnate a mano si sommano a quelle viste dalle telecamere (API.md).
     contenuto = (
       <div className="griglia">
-        <Scheda titolo="Water" icona="goccia" classe="area-acqua scheda-bicchiere">
+        <Scheda titolo="Water" icona="goccia" classe="area-acqua scheda-doppia">
           <div className="pila-larga">
             <div className="acqua-bicchiere">
               <BicchiereAcqua

@@ -164,3 +164,15 @@ export function dosiDaSegnare(dosi: DoseDelGiorno[]): DoseDelGiorno[] {
   }
   return libere;
 }
+
+// "Planned 08:00 · taken 08:30 · pill not recognised"
+export function testoOrariDose(dose: DoseDelGiorno): string {
+  let testo = "Planned " + dose.orario_previsto;
+  if (dose.ora_presa !== null) {
+    testo = testo + " · taken " + dose.ora_presa;
+  }
+  if (dose.farmaco_riconosciuto === false) {
+    testo = testo + " · pill not recognised";
+  }
+  return testo;
+}

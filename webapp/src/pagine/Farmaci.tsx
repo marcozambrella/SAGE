@@ -1,5 +1,6 @@
 // Medications: le dosi del giorno scelto e il piano dei farmaci, più "Log a dose" (Marco, 03/12): la famiglia segna
-// una dose presa e la web app la mostra presa, con lo stato calcolato come nel backend (dosi.ts).
+// una dose presa e la web app la mostra presa, con lo stato calcolato come nel backend (dosi.ts). Le dosi del giorno
+// sono le caselle di un portapillole (03/12 sera).
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Farmaco, Personalizzazione, ReportPeriodo } from "../contratti";
@@ -11,7 +12,7 @@ import { aggiungiAlPeriodo, useInserimenti } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
 import Icona from "../componenti/Icona";
 import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
-import ListaDosi from "../componenti/ListaDosi";
+import Portapillole from "../componenti/Portapillole";
 import Scheda from "../componenti/Scheda";
 import SegnaDose from "../componenti/SegnaDose";
 import StrisciaGiorni from "../componenti/StrisciaGiorni";
@@ -41,10 +42,10 @@ function FarmaciCasaUtente({ personalizzazione }: { personalizzazione: Personali
       <TitoloPagina titolo="Medications" sotto={giornoLungo(giorno)} />
       <StrisciaGiorni giorni={giorniDellaStriscia(oggi, "")} giorno={giorno} onScegli={setGiorno} />
       <div className="griglia">
-        <Scheda titolo="Doses" icona="orologio" classe="area-farmaci">
+        <Scheda titolo="Doses" icona="orologio" classe="area-farmaci scheda-doppia">
           <div className="pila-larga">
-            <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} />
-            <ListaDosi dosi={dosi} onCancella={cancella} />
+            <Portapillole dosi={dosi} giorno={giorno} onAggiungi={aggiungi} onCancella={cancella} />
+            <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} testo="Log a dose" />
           </div>
         </Scheda>
         <Scheda titolo="Plan" icona="pillola" classe="area-farmaci">
@@ -150,10 +151,10 @@ function FarmaciCasaDemo() {
     const dosi = dosiDelGiornoDemo(report.dosi, farmaci, inserimenti, giorno, personalizzazione.fuso_orario);
     contenuto = (
       <div className="griglia">
-        <Scheda titolo="Doses" icona="orologio" classe="area-farmaci">
+        <Scheda titolo="Doses" icona="orologio" classe="area-farmaci scheda-doppia">
           <div className="pila-larga">
-            <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} />
-            <ListaDosi dosi={dosi} onCancella={cancella} />
+            <Portapillole dosi={dosi} giorno={giorno} onAggiungi={aggiungi} onCancella={cancella} />
+            <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} testo="Log a dose" />
           </div>
         </Scheda>
         {settimana !== null && (

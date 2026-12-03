@@ -13,9 +13,11 @@ type Proprieta = {
   dosi: DoseDelGiorno[];
   giorno: string;
   onAggiungi: (dose: DoseAMano) => void;
+  // "Log a dose", oppure "Log this dose" nel dettaglio di una casella del portapillole.
+  testo: string;
 };
 
-export default function SegnaDose({ dosi, giorno, onAggiungi }: Proprieta) {
+export default function SegnaDose({ dosi, giorno, onAggiungi, testo }: Proprieta) {
   const [aperto, setAperto] = useState(false);
   const libere = dosiDaSegnare(dosi);
   if (dosi.length === 0) {
@@ -27,7 +29,7 @@ export default function SegnaDose({ dosi, giorno, onAggiungi }: Proprieta) {
   if (!aperto) {
     return (
       <Pulsante variante="secondario" largo onClick={() => setAperto(true)}>
-        <Icona nome="piu" /> Log a dose
+        <Icona nome="piu" /> {testo}
       </Pulsante>
     );
   }
