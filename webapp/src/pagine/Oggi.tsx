@@ -61,7 +61,10 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
   return (
     <div className="pila-larga entrata">
       <TitoloPagina titolo={"Hello! Here's " + nome + "'s day"} sotto={giornoLungo(giorno)} />
-      <InserisciAMano fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
+      <div className="pila">
+        <InserisciAMano cosa="bevuta" fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
+        <InserisciAMano cosa="pasto" fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
+      </div>
       <div className="griglia">
         <Scheda titolo="Water" icona="goccia" classe="scheda-acqua">
           <div className="pila">
@@ -168,7 +171,10 @@ function OggiCasaDemo() {
       />
       <ListaPromemoria avvisi={promemoria(avvisi)} fusoOrario={fuso} />
 
-      <InserisciAMano fusoOrario={fuso} giorno={report.data} onAggiungi={aggiungi} />
+      <div className="pila">
+        <InserisciAMano cosa="bevuta" fusoOrario={fuso} giorno={report.data} onAggiungi={aggiungi} />
+        <InserisciAMano cosa="pasto" fusoOrario={fuso} giorno={report.data} onAggiungi={aggiungi} />
+      </div>
 
       <div className="griglia">
         <Scheda titolo="Water" icona="goccia" classe="scheda-acqua">

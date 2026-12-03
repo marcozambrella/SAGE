@@ -21,6 +21,11 @@ export default function RigaInserimento({ inserimento, onCancella }: Proprieta) 
     dettaglio = testoBicchieri(inserimento);
     icona = "goccia";
     nomeCosa = "drink";
+  } else if (inserimento.tipo === "dose") {
+    titolo = "Took " + inserimento.nome;
+    dettaglio = "Planned " + inserimento.orario_previsto;
+    icona = "pillola";
+    nomeCosa = "dose";
   } else {
     if (inserimento.cibi !== "") {
       titolo = maiuscola(inserimento.cibi);

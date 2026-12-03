@@ -166,7 +166,8 @@ function AndamentiCasaDemo() {
       setErrore("");
       try {
         const ultimo = (await leggiPeriodoDemo()).al;
-        setPersonalizzazione(await leggiPersonalizzazioneDemo());
+        const personalizzazioneDemo = await leggiPersonalizzazioneDemo();
+        setPersonalizzazione(personalizzazioneDemo);
         let nuovoReport: ReportPeriodo;
         if (mensile) {
           nuovoReport = await leggiReportMensile(ultimo.slice(0, 7));
@@ -176,7 +177,7 @@ function AndamentiCasaDemo() {
         setEventiPasti(await leggiEventiDemo(nuovoReport.dal, nuovoReport.al, "pasto"));
         setEventiAgitazione(await leggiEventiDemo(nuovoReport.dal, nuovoReport.al, "agitazione"));
         // Il backend non conosce gli inserimenti a mano: si aggiungono ai giorni qui nel browser.
-        setReport(aggiungiAlPeriodo(nuovoReport, leggiInserimenti(true), ultimo));
+        setReport(aggiungiAlPeriodo(nuovoReport, leggiInserimenti(true), ultimo, personalizzazioneDemo.farmaci));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }

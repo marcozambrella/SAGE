@@ -2,8 +2,8 @@
 // Restano nel browser come la personalizzazione (D29) e non vanno al backend. Chiavi separate per la casa propria
 // e per la casa demo, dove si sommano agli eventi delle telecamere senza toccare il backend.
 import { useState } from "react";
-import type { QuantoMangiato, ReportPeriodo, RiassuntoGiorno } from "./contratti";
-import { quanti } from "./formato";
+import type { Farmaco, QuantoMangiato, ReportPeriodo, RiassuntoGiorno } from "./contratti";
+import { minutiDallOrario, quanti } from "./formato";
 
 // "niente" vuol dire che il pasto è stato saltato.
 export type QuantoMangiatoAMano = "niente" | QuantoMangiato;
@@ -29,7 +29,20 @@ export interface PastoAMano {
   quanto: QuantoMangiatoAMano;
 }
 
-export type InserimentoAMano = BevutaAMano | PastoAMano;
+// Una dose presa, segnata dalla famiglia (Marco, 03/12): conta per la dose prevista scelta (farmaco e orario).
+export interface DoseAMano {
+  id: string;
+  tipo: "dose";
+  giorno: string;
+  // Ora in cui l'ha presa, "HH:MM".
+  ora: string;
+  farmaco_id: string;
+  // Il nome del farmaco quel giorno: la dose resta leggibile anche se poi il farmaco cambia nome.
+  nome: string;
+  orario_previsto: string;
+}
+
+export type InserimentoAMano = BevutaAMano | PastoAMano | DoseAMano;
 
 // Un bicchiere segnato a mano (API.md): i contenitori non si personalizzano più (Marco, 03/12).
 export const ML_BICCHIERE_NORMALE = 200;
@@ -109,6 +122,17 @@ export function pastiAMano(inserimenti: InserimentoAMano[], giorno: string): Pas
   return pasti;
 }
 
+export function dosiAMano(inserimenti: InserimentoAMano[], giorno: string): DoseAMano[] {
+  const dosi: DoseAMano[] = [];
+  for (const inserimento of inserimenti) {
+    if (inserimento.tipo === "dose" && inserimento.giorno === giorno) {
+      dosi.push(inserimento);
+    }
+  }
+  dosi.sort(confrontaOra);
+  return dosi;
+}
+
 export function delGiorno(inserimenti: InserimentoAMano[], giorno: string): InserimentoAMano[] {
   const delGiorno: InserimentoAMano[] = [];
   for (const inserimento of inserimenti) {
@@ -128,9 +152,15 @@ export function sommaMl(bevute: BevutaAMano[]): number {
   return ml;
 }
 
-// I giorni del periodo con dentro anche gli inserimenti a mano: nei Trends e nei report i dati vengono dal
-// backend, che non li conosce. Un pasto saltato conta tra quelli con meno di metà mangiato.
-export function aggiungiAiGiorni(giorni: RiassuntoGiorno[], inserimenti: InserimentoAMano[]): RiassuntoGiorno[] {
+// I giorni del periodo con dentro anche gli inserimenti a mano: nei Trends i dati vengono dal backend, che non li
+// conosce. Un pasto saltato conta tra quelli con meno di metà mangiato. Una dose segnata a mano si può segnare solo
+// se il backend non l'ha vista presa: toglie una dose saltata (se ce n'è) e conta come presa, in orario o in
+// ritardo come in dosi.ts.
+export function aggiungiAiGiorni(
+  giorni: RiassuntoGiorno[],
+  inserimenti: InserimentoAMano[],
+  farmaci: Farmaco[],
+): RiassuntoGiorno[] {
   const nuovi: RiassuntoGiorno[] = [];
   for (const riga of giorni) {
     const pasti = pastiAMano(inserimenti, riga.data);
@@ -144,6 +174,22 @@ export function aggiungiAiGiorni(giorni: RiassuntoGiorno[], inserimenti: Inserim
     nuova.acqua_ml = riga.acqua_ml + sommaMl(bevuteAMano(inserimenti, riga.data));
     nuova.pasti = riga.pasti + pasti.length;
     nuova.pasti_meno_di_meta = riga.pasti_meno_di_meta + menoDiMeta;
+    for (const dose of dosiAMano(inserimenti, riga.data)) {
+      if (nuova.dosi_saltate > 0) {
+        nuova.dosi_saltate = nuova.dosi_saltate - 1;
+      }
+      let tolleranza = 30;
+      for (const farmaco of farmaci) {
+        if (farmaco.id === dose.farmaco_id) {
+          tolleranza = farmaco.tolleranza_minuti;
+        }
+      }
+      if (minutiDallOrario(dose.orario_previsto, dose.ora) > tolleranza) {
+        nuova.dosi_in_ritardo = nuova.dosi_in_ritardo + 1;
+      } else {
+        nuova.dosi_in_orario = nuova.dosi_in_orario + 1;
+      }
+    }
     nuovi.push(nuova);
   }
   return nuovi;
@@ -156,6 +202,7 @@ export function aggiungiAlPeriodo(
   report: ReportPeriodo,
   inserimenti: InserimentoAMano[],
   ultimo: string,
+  farmaci: Farmaco[],
 ): ReportPeriodo {
   const finoAllUltimo: RiassuntoGiorno[] = [];
   for (const riga of report.giorni) {
@@ -163,7 +210,7 @@ export function aggiungiAlPeriodo(
       finoAllUltimo.push(riga);
     }
   }
-  const giorni = aggiungiAiGiorni(finoAllUltimo, inserimenti);
+  const giorni = aggiungiAiGiorni(finoAllUltimo, inserimenti, farmaci);
   let acqua = 0;
   let alzate = 0;
   let cadute = 0;

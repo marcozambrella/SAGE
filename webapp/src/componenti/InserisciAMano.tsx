@@ -1,4 +1,4 @@
-// I due pulsanti grandi "Log a drink" e "Log a meal" e, sotto, il modulo veloce aperto (inserimenti a mano).
+// Il pulsante grande "Log a drink" oppure "Log a meal" e, al suo posto, il modulo veloce aperto (inserimenti a mano).
 import { useState } from "react";
 import { oraDellaCasa } from "../formato";
 import type { InserimentoAMano } from "../inserimenti";
@@ -8,43 +8,41 @@ import ModuloPasto from "./ModuloPasto";
 import Pulsante from "./Pulsante";
 
 type Proprieta = {
+  cosa: "bevuta" | "pasto";
   fusoOrario: string;
-  // Il giorno a cui va l'inserimento: oggi nella casa propria, il giorno mostrato nella casa demo.
+  // Il giorno a cui va l'inserimento: quello scelto nella pagina.
   giorno: string;
   onAggiungi: (nuovo: InserimentoAMano) => void;
 };
 
-export default function InserisciAMano({ fusoOrario, giorno, onAggiungi }: Proprieta) {
-  const [aperto, setAperto] = useState<"" | "bevuta" | "pasto">("");
+export default function InserisciAMano({ cosa, fusoOrario, giorno, onAggiungi }: Proprieta) {
+  const [aperto, setAperto] = useState(false);
   const [adesso, setAdesso] = useState("");
 
   // L'ora proposta è quella del momento in cui si apre il modulo, nel fuso della casa.
-  function apri(cosa: "bevuta" | "pasto") {
+  function apri() {
     setAdesso(oraDellaCasa(new Date().toISOString(), fusoOrario));
-    setAperto(cosa);
+    setAperto(true);
   }
 
   function salva(nuovo: InserimentoAMano) {
     onAggiungi(nuovo);
-    setAperto("");
+    setAperto(false);
   }
 
-  return (
-    <div className="pila">
-      <div className="due-colonne">
-        <Pulsante variante="secondario" largo onClick={() => apri("bevuta")}>
-          <Icona nome="piu" /> Log a drink
-        </Pulsante>
-        <Pulsante variante="secondario" largo onClick={() => apri("pasto")}>
-          <Icona nome="piu" /> Log a meal
-        </Pulsante>
-      </div>
-      {aperto === "bevuta" && (
-        <ModuloBevuta giorno={giorno} oraIniziale={adesso} onSalva={salva} onAnnulla={() => setAperto("")} />
-      )}
-      {aperto === "pasto" && (
-        <ModuloPasto giorno={giorno} oraIniziale={adesso} onSalva={salva} onAnnulla={() => setAperto("")} />
-      )}
-    </div>
-  );
+  if (!aperto) {
+    let testo = "Log a meal";
+    if (cosa === "bevuta") {
+      testo = "Log a drink";
+    }
+    return (
+      <Pulsante variante="secondario" largo onClick={apri}>
+        <Icona nome="piu" /> {testo}
+      </Pulsante>
+    );
+  }
+  if (cosa === "bevuta") {
+    return <ModuloBevuta giorno={giorno} oraIniziale={adesso} onSalva={salva} onAnnulla={() => setAperto(false)} />;
+  }
+  return <ModuloPasto giorno={giorno} oraIniziale={adesso} onSalva={salva} onAnnulla={() => setAperto(false)} />;
 }

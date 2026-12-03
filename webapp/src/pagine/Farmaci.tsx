@@ -1,21 +1,21 @@
-// Medications: il piano dei farmaci e, nella casa demo, come sono andate le dosi del giorno.
+// Medications: le dosi del giorno scelto e il piano dei farmaci, più "Log a dose" (Marco, 03/12): la famiglia segna
+// una dose presa e la web app la mostra presa, con lo stato calcolato come nel backend (dosi.ts).
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { Farmaco, Personalizzazione, ReportGiornaliero, ReportPeriodo } from "../contratti";
-import {
-  leggiPeriodoDemo,
-  leggiPersonalizzazioneDemo,
-  leggiReportGiornaliero,
-  leggiReportSettimanale,
-  messaggioErrore,
-} from "../api";
-import { giornoLungo, percentuale, spostaGiorno } from "../formato";
+import type { Farmaco, Personalizzazione, ReportPeriodo } from "../contratti";
+import { leggiReportSettimanale } from "../api";
+import { dosiDelGiornoCasa, dosiDelGiornoDemo, type DoseDelGiorno } from "../dosi";
+import { giornoLungo, oggiNellaCasa, percentuale, spostaGiorno } from "../formato";
+import { giorniDellaStriscia, useCasaDemo, useReportDelGiorno } from "../giorni";
+import { aggiungiAlPeriodo, useInserimenti } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
-import { orariDose } from "../descrizioni";
 import EtichettaDose from "../componenti/EtichettaDose";
 import Icona from "../componenti/Icona";
 import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
+import RigaSemplice from "../componenti/RigaSemplice";
 import Scheda from "../componenti/Scheda";
+import SegnaDose from "../componenti/SegnaDose";
+import StrisciaGiorni from "../componenti/StrisciaGiorni";
 import TitoloPagina from "../componenti/TitoloPagina";
 import { leggiFoto } from "../salvataggio";
 
@@ -28,17 +28,75 @@ export default function Farmaci({ demo, personalizzazione }: Proprieta) {
   if (demo || personalizzazione === null) {
     return <FarmaciCasaDemo />;
   }
+  return <FarmaciCasaUtente personalizzazione={personalizzazione} />;
+}
+
+// "Planned 08:00 · taken 08:30 · pill not recognised"
+function testoOrari(dose: DoseDelGiorno): string {
+  let testo = "Planned " + dose.orario_previsto;
+  if (dose.ora_presa !== null) {
+    testo = testo + " · taken " + dose.ora_presa;
+  }
+  if (dose.farmaco_riconosciuto === false) {
+    testo = testo + " · pill not recognised";
+  }
+  return testo;
+}
+
+type ProprietaDosi = {
+  dosi: DoseDelGiorno[];
+  onCancella: (id: string) => void;
+};
+
+function ListaDosi({ dosi, onCancella }: ProprietaDosi) {
+  if (dosi.length === 0) {
+    return <p className="testo-secondario">No doses planned on this day.</p>;
+  }
+  return (
+    <ul className="lista-semplice">
+      {dosi.map((dose) => (
+        <RigaSemplice
+          key={dose.farmaco_id + dose.orario_previsto}
+          ora={dose.orario_previsto}
+          icona="pillola"
+          titolo={dose.nome}
+          dettaglio={testoOrari(dose)}
+          sotto={<EtichettaDose dose={dose} />}
+          aMano={dose.id_a_mano !== ""}
+          nomeCosa={"dose of " + dose.nome}
+          onCancella={() => onCancella(dose.id_a_mano)}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function FarmaciCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {
+  const oggi = oggiNellaCasa(personalizzazione.fuso_orario);
+  const [giorno, setGiorno] = useState(oggi);
+  const { inserimenti, aggiungi, cancella } = useInserimenti(false);
+  const dosi = dosiDelGiornoCasa(personalizzazione.farmaci, inserimenti, giorno);
+
   return (
     <div className="pila-larga entrata">
-      <TitoloPagina titolo="Medications" sotto={"The plan for " + personalizzazione.anziano.nome + "."} />
-      <Scheda titolo="Plan" icona="pillola">
-        <PianoFarmaci farmaci={personalizzazione.farmaci} />
-        <div className="riga" style={{ marginTop: 20 }}>
-          <Link to="/settings" className="pulsante pulsante-secondario">
-            <Icona nome="cursori" /> Edit medications
-          </Link>
-        </div>
-      </Scheda>
+      <TitoloPagina titolo="Medications" sotto={giornoLungo(giorno)} />
+      <StrisciaGiorni giorni={giorniDellaStriscia(oggi, "")} giorno={giorno} onScegli={setGiorno} />
+      <div className="griglia">
+        <Scheda titolo="Doses" icona="orologio">
+          <div className="pila-larga">
+            <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} />
+            <ListaDosi dosi={dosi} onCancella={cancella} />
+          </div>
+        </Scheda>
+        <Scheda titolo="Plan" icona="pillola">
+          <PianoFarmaci farmaci={personalizzazione.farmaci} />
+          <div className="riga" style={{ marginTop: 20 }}>
+            <Link to="/settings" className="pulsante pulsante-secondario">
+              <Icona nome="cursori" /> Edit medications
+            </Link>
+          </div>
+        </Scheda>
+      </div>
       <InAttesaTelecamere
         testo="Each dose will be checked here, on time, late or missed, once the cameras are connected."
         paginaDemo="/demo/medications"
@@ -98,59 +156,69 @@ function MiniatureFoto({ fotoIds, nomeFarmaco }: { fotoIds: string[]; nomeFarmac
 }
 
 function FarmaciCasaDemo() {
-  const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
-  const [oggi, setOggi] = useState<ReportGiornaliero | null>(null);
+  const { periodo, personalizzazione, giorno, setGiorno, errore } = useCasaDemo();
+  const { report, errore: erroreReport } = useReportDelGiorno(giorno);
   const [settimana, setSettimana] = useState<ReportPeriodo | null>(null);
-  const [errore, setErrore] = useState("");
+  const { inserimenti, aggiungi, cancella } = useInserimenti(true);
+  let ultimo = "";
+  if (periodo !== null) {
+    ultimo = periodo.al;
+  }
 
+  // Gli ultimi 7 giorni con dati, con le dosi segnate a mano.
   useEffect(() => {
     async function carica() {
+      if (ultimo === "") {
+        return;
+      }
       try {
-        const giorno = (await leggiPeriodoDemo()).al;
-        setPersonalizzazione(await leggiPersonalizzazioneDemo());
-        setOggi(await leggiReportGiornaliero(giorno));
-        setSettimana(await leggiReportSettimanale(spostaGiorno(giorno, -6)));
-      } catch (problema) {
-        setErrore(messaggioErrore(problema));
+        setSettimana(await leggiReportSettimanale(spostaGiorno(ultimo, -6)));
+      } catch {
+        // Senza la settimana manca solo la scheda "Last 7 days": le dosi del giorno restano.
+        setSettimana(null);
       }
     }
     carica();
-  }, []);
+  }, [ultimo]);
 
-  if (personalizzazione === null || oggi === null || settimana === null) {
+  if (periodo === null || personalizzazione === null) {
     return <Caricamento errore={errore} />;
+  }
+  const farmaci = personalizzazione.farmaci;
+
+  let contenuto = <Caricamento errore={erroreReport} />;
+  if (report !== null) {
+    const dosi = dosiDelGiornoDemo(report.dosi, farmaci, inserimenti, giorno, personalizzazione.fuso_orario);
+    contenuto = (
+      <div className="griglia">
+        <Scheda titolo="Doses" icona="orologio">
+          <div className="pila-larga">
+            <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} />
+            <ListaDosi dosi={dosi} onCancella={cancella} />
+          </div>
+        </Scheda>
+        {settimana !== null && (
+          <Scheda titolo="Last 7 days" icona="andamento">
+            <p>
+              <span className="numero-grande">
+                {percentuale(aggiungiAlPeriodo(settimana, inserimenti, ultimo, farmaci).aderenza_farmaci_percentuale)}
+              </span>
+            </p>
+            <p className="testo-secondario">of planned doses were taken (on time or late).</p>
+          </Scheda>
+        )}
+        <Scheda titolo="Plan" icona="pillola">
+          <PianoFarmaci farmaci={farmaci} />
+        </Scheda>
+      </div>
+    );
   }
 
   return (
     <div className="pila-larga entrata">
-      <TitoloPagina
-        titolo="Medications"
-        sotto={"The plan for " + personalizzazione.anziano.nome + ", and how it went."}
-      />
-      <div className="griglia">
-        <Scheda titolo={"Doses on " + giornoLungo(oggi.data)} icona="sole">
-          <ul className="lista-semplice">
-            {oggi.dosi.map((dose) => (
-              <li key={dose.farmaco_id + dose.orario_previsto} className="riga-con-stato riga-lista">
-                <strong>{dose.nome}</strong>
-                <EtichettaDose dose={dose} />
-                <p className="testo-secondario testo-piccolo riga-con-stato-testo">
-                  {orariDose(dose, personalizzazione.fuso_orario)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Scheda>
-        <Scheda titolo="Last 7 days" icona="andamento">
-          <p>
-            <span className="numero-grande">{percentuale(settimana.aderenza_farmaci_percentuale)}</span>
-          </p>
-          <p className="testo-secondario">of planned doses were taken (on time or late).</p>
-        </Scheda>
-      </div>
-      <Scheda titolo="Plan" icona="pillola">
-        <PianoFarmaci farmaci={personalizzazione.farmaci} />
-      </Scheda>
+      <TitoloPagina titolo="Medications" sotto={giornoLungo(giorno)} />
+      <StrisciaGiorni giorni={giorniDellaStriscia(periodo.al, periodo.dal)} giorno={giorno} onScegli={setGiorno} />
+      {contenuto}
     </div>
   );
 }

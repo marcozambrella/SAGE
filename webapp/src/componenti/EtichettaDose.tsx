@@ -1,8 +1,12 @@
 // Stato di una dose: icona + parola + colore (mai il colore da solo).
-import type { DoseFarmaco } from "../contratti";
+import type { StatoDoseDelGiorno } from "../dosi";
 import Icona from "./Icona";
 
-export default function EtichettaDose({ dose }: { dose: DoseFarmaco }) {
+type Proprieta = {
+  dose: { stato: StatoDoseDelGiorno; minuti_ritardo: number | null };
+};
+
+export default function EtichettaDose({ dose }: Proprieta) {
   if (dose.stato === "in_orario") {
     return (
       <span className="stato stato-buono">
@@ -21,6 +25,14 @@ export default function EtichettaDose({ dose }: { dose: DoseFarmaco }) {
     return (
       <span className="stato stato-critico">
         <Icona nome="chiudi" dimensione={18} /> Missed
+      </span>
+    );
+  }
+  // Casa propria senza telecamere: nessuno sa se l'ha presa finché la famiglia non la segna.
+  if (dose.stato === "non_segnata") {
+    return (
+      <span className="stato stato-neutro">
+        <Icona nome="orologio" dimensione={18} /> Not logged
       </span>
     );
   }

@@ -122,3 +122,10 @@ export function maiuscola(testo: string): string {
   }
   return testo[0].toUpperCase() + testo.slice(1);
 }
+
+// Quanti minuti da "HH:MM" a "HH:MM" nello stesso giorno (negativi se la seconda ora viene prima).
+export function minutiDallOrario(orarioPrevisto: string, ora: string): number {
+  const prima = Number(orarioPrevisto.slice(0, 2)) * 60 + Number(orarioPrevisto.slice(3, 5));
+  const dopo = Number(ora.slice(0, 2)) * 60 + Number(ora.slice(3, 5));
+  return dopo - prima;
+}

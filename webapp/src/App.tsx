@@ -12,6 +12,8 @@ import ProssimeFunzioni from "./pagine/ProssimeFunzioni";
 import Oggi from "./pagine/Oggi";
 import Storico from "./pagine/Storico";
 import Farmaci from "./pagine/Farmaci";
+import Acqua from "./pagine/Acqua";
+import Cibo from "./pagine/Cibo";
 import Telecamere from "./pagine/Telecamere";
 import Allarmi from "./pagine/Allarmi";
 import Impostazioni from "./pagine/Impostazioni";
@@ -53,6 +55,8 @@ export default function App() {
         <Route path="/today" element={<Oggi demo={false} personalizzazione={p} />} />
         <Route path="/history" element={<Storico demo={false} personalizzazione={p} />} />
         <Route path="/trends" element={<Andamenti demo={false} personalizzazione={p} />} />
+        <Route path="/water" element={<Acqua demo={false} personalizzazione={p} />} />
+        <Route path="/food" element={<Cibo demo={false} personalizzazione={p} />} />
         <Route path="/medications" element={<Farmaci demo={false} personalizzazione={p} />} />
         <Route path="/cameras" element={<Telecamere demo={false} personalizzazione={p} />} />
         <Route path="/alerts" element={<Allarmi demo={false} personalizzazione={p} onSalva={salva} />} />
@@ -82,6 +86,8 @@ export default function App() {
         <Route path="today" element={<Oggi demo={true} personalizzazione={null} />} />
         <Route path="history" element={<Storico demo={true} personalizzazione={null} />} />
         <Route path="trends" element={<Andamenti demo={true} personalizzazione={null} />} />
+        <Route path="water" element={<Acqua demo={true} personalizzazione={null} />} />
+        <Route path="food" element={<Cibo demo={true} personalizzazione={null} />} />
         <Route path="medications" element={<Farmaci demo={true} personalizzazione={null} />} />
         <Route path="cameras" element={<Telecamere demo={true} personalizzazione={null} />} />
         <Route path="alerts" element={<Allarmi demo={true} personalizzazione={null} onSalva={salva} />} />

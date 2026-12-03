@@ -684,3 +684,30 @@
     bottom: var(--spazio-4);
   }
 }
+
+/* ---------- Righe corte degli elenchi del giorno (Water, Food, Medications): ora, icona, testi, azione ---------- */
+.riga-semplice {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--spazio-3);
+  padding: var(--spazio-3);
+  border-radius: var(--raggio-piccolo);
+  background: var(--latte);
+  box-shadow: var(--ombra-incavata);
+}
+
+.riga-semplice-ora {
+  min-width: 3.1em;
+  padding-top: 6px;
+  font-family: var(--carattere-titoli);
+  font-weight: 600;
+}
+
+.riga-semplice-testi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  min-width: 0;
+  padding-top: 5px;
+}
