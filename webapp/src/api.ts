@@ -21,7 +21,11 @@ import {
 
 let indirizzo = "";
 if (import.meta.env.VITE_API_URL) {
-  indirizzo = import.meta.env.VITE_API_URL;
+  indirizzo = import.meta.env.VITE_API_URL.trim();
+}
+// Su Render l'indirizzo si incolla a mano: con la "/" finale i percorsi diventerebbero "//demo/..."
+if (indirizzo.endsWith("/")) {
+  indirizzo = indirizzo.slice(0, -1);
 }
 export const INDIRIZZO_API = indirizzo;
 export const USA_DATI_SVILUPPO = INDIRIZZO_API === "";

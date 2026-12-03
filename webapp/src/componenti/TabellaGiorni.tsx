@@ -25,7 +25,8 @@ export default function TabellaGiorni({ giorni, mostraBagno }: Proprieta) {
   }
   return (
     <div className="pila" style={{ gap: 8 }}>
-      <div className="tabella-contenitore">
+      {/* Sul telefono la tabella scorre di lato: tabIndex permette di scorrerla anche con le frecce (axe) */}
+      <div className="tabella-contenitore" tabIndex={0} role="region" aria-label="One row per day">
         <table className="tabella">
           <thead>
             <tr>
@@ -71,8 +72,8 @@ export default function TabellaGiorni({ giorni, mostraBagno }: Proprieta) {
         </table>
       </div>
       <p className="testo-secondario testo-piccolo">
-        Doses: on time · late · missed. Meals: seen · less than half eaten. In bed: the night before. Night: times out of
-        bed. Agitation: restless pacing. Exits: during no-exit hours.
+        Doses: on time · late · missed. Meals: seen · less than half eaten. In bed: the night before. Night: times out
+        of bed. Agitation: restless pacing. Exits: during no-exit hours.
         {giorniSimulati > 0 && <> * Simulated day.</>}
       </p>
     </div>
