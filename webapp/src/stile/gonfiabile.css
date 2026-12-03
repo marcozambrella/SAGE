@@ -1,92 +1,164 @@
 /*
-  Materiale "gonfiabile" (Marco, 03/12): le superfici sembrano vinile bianco morbido gonfiato d'aria, come quello dei
-  robot gonfiabili dei film (solo il materiale, mai il personaggio). Si riconosce da tre cose:
-  1. la bombatura: un gradiente radiale chiaro dove batte la luce e un'ombra interna in basso, più un'ombra esterna
-     ampia e morbida sotto (il volume);
-  2. il riflesso lucido (::before): una macchia bianca sfumata che, con il mouse, segue il puntatore (luce.ts imposta
-     --luce-x e --luce-y sulla superficie);
-  3. la saldatura (::after): una cucitura morbida poco dentro il bordo, una riga scura sottile con la luce sotto.
-  Premuta, la superficie si schiaccia; lasciata, rimbalza con una molla (curva con un piccolo eccesso). Al passaggio
-  del mouse si gonfia un poco. Con "riduci movimento" niente di tutto questo si muove.
+  Materiale "argilla gonfia" (Marco, 03/12 sera): a metà tra l'argilla (claymorphism) e il vinile gonfiabile.
+  Dall'argilla:
+  1. il corpo opaco, spesso e morbido, in toni pastello: un gradiente pieno del colore dell'area, più chiaro in alto a
+     sinistra e più scuro in basso a destra;
+  2. la doppia ombra interna: chiara in alto a sinistra, scura in basso a destra (dà lo spessore);
+  3. l'ombra esterna morbida e larga, staccata da sotto: la superficie sembra sospesa.
+  Dal gonfiabile:
+  4. il riflesso leggero sulla bombatura (::before), che con il mouse segue il puntatore (luce.ts imposta --luce-x
+     e --luce-y sulla superficie);
+  5. lo schiacciamento a molla: premuta si schiaccia, lasciata rimbalza con un piccolo eccesso; al passaggio del
+     mouse si gonfia un poco. Con "riduci movimento" niente si muove.
+  Ogni area ha il suo pastello (classi .area-*): acqua, cibo, farmaci, notte, sicurezza, attività. Il rosso
+  d'accento resta per le cose urgenti e per il pulsante principale. Il testo su ogni pastello, anche nell'angolo più
+  scuro, ha contrasto almeno 5:1 (variabili.css).
   Sta dopo gli altri fogli di stile (main.tsx) e cambia solo l'aspetto delle superfici, non la loro disposizione.
 */
 :root {
   /* La molla: arriva oltre la misura e torna indietro, una volta sola */
   --molla: cubic-bezier(0.34, 1.7, 0.5, 1);
-  --vinile: radial-gradient(
-    130% 120% at var(--luce-x, 30%) var(--luce-y, 16%),
-    #ffffff 0%,
-    #f9f8f6 36%,
-    #ece9e5 100%
-  );
+
+  /* Il pastello di base: crema. Le classi .area-* lo cambiano per un pezzo di pagina */
+  --area-chiaro: #fffdfb;
+  --area: #f4f0eb;
+  --area-scuro: #e5ded6;
+  --area-testo: var(--accento-testo);
+
+  /* Spessore dell'argilla: ombra esterna sospesa + luce interna in alto a sinistra + ombra interna in basso a destra */
   --volume:
-    0 26px 44px -18px rgba(var(--ombra), 0.42),
-    0 8px 16px -6px rgba(var(--ombra), 0.16),
-    -8px -8px 22px rgba(255, 255, 255, 0.85),
-    inset 0 -12px 22px rgba(var(--ombra), 0.1),
-    inset 0 8px 12px rgba(255, 255, 255, 0.95);
+    0 24px 40px -16px rgba(var(--ombra), 0.38),
+    0 8px 14px -6px rgba(var(--ombra), 0.14),
+    inset 8px 10px 16px rgba(255, 255, 255, 0.75),
+    inset -10px -12px 20px rgba(var(--ombra), 0.14);
   --volume-piccolo:
-    0 12px 20px -8px rgba(var(--ombra), 0.4),
-    0 3px 6px rgba(var(--ombra), 0.12),
-    -4px -4px 12px rgba(255, 255, 255, 0.85),
-    inset 0 -6px 10px rgba(var(--ombra), 0.1),
-    inset 0 4px 6px rgba(255, 255, 255, 0.95);
+    0 12px 20px -9px rgba(var(--ombra), 0.4),
+    0 3px 6px -2px rgba(var(--ombra), 0.14),
+    inset 4px 5px 8px rgba(255, 255, 255, 0.75),
+    inset -5px -6px 10px rgba(var(--ombra), 0.14);
 }
 
-/* ---------- Le superfici gonfie ---------- */
+/* ---------- I pastelli delle aree ---------- */
+.area-acqua {
+  --area-chiaro: #f1f8ff;
+  --area: #dcecfb;
+  --area-scuro: #c4dcf2;
+  --area-testo: #1d5a8c;
+}
+
+.area-cibo {
+  --area-chiaro: #fff6ee;
+  --area: #fde5d0;
+  --area-scuro: #f5d0b2;
+  --area-testo: #8a4314;
+}
+
+.area-farmaci {
+  --area-chiaro: #f8f4ff;
+  --area: #ebe2f8;
+  --area-scuro: #d9cbef;
+  --area-testo: #5b3a8a;
+}
+
+.area-notte {
+  --area-chiaro: #f4f5ff;
+  --area: #e1e5f7;
+  --area-scuro: #ccd2ee;
+  --area-testo: #3a4380;
+}
+
+/* Sicurezza in verde menta: il rosa e il rosso restano per quando c'è davvero qualcosa che non va */
+.area-sicurezza {
+  --area-chiaro: #f3fbf6;
+  --area: #dcf1e5;
+  --area-scuro: #c6e6d3;
+  --area-testo: #1e6a3c;
+}
+
+.area-attivita {
+  --area-chiaro: #fffbee;
+  --area: #fbefc6;
+  --area-scuro: #f2dea0;
+  --area-testo: #7a4f00;
+}
+
+/* ---------- Le superfici d'argilla ---------- */
+/* Il riflesso (::before) si posiziona sulla superficie. La barra in basso e il foglio di More no: sono già fissi */
 .scheda,
 .striscia-demo,
-.pulsante {
+.pulsante,
+.giorno-pallina,
+.bolla-giorno,
+.logo-grande,
+.segmento,
+.voce-barra,
+.bolla-icona,
+.logo-pallina,
+.riquadro {
   position: relative;
 }
 
-.scheda,
-.striscia-demo,
-.barra-basso,
-.foglio {
-  isolation: isolate;
-  background: var(--vinile);
-  box-shadow: var(--volume);
-}
-
 .pulsante {
   isolation: isolate;
 }
 
+/* Il gradiente sta qui e non in una variabile su :root: così prende il pastello dell'area in cui si trova */
+.scheda,
+.striscia-demo,
+.barra-basso,
+.foglio,
 .pulsante-secondario,
 .giorno-pallina,
 .bolla-giorno,
 .logo-grande,
 .segmento[aria-pressed="true"],
 .voce-barra.active,
-.voce-barra[aria-expanded="true"],
-.bolla-icona,
-.logo-pallina,
-.riquadro {
-  position: relative;
+.voce-barra[aria-expanded="true"] {
   isolation: isolate;
-  background: var(--vinile);
+  background: radial-gradient(
+    120% 120% at 28% 18%,
+    var(--area-chiaro) 0%,
+    var(--area) 52%,
+    var(--area-scuro) 100%
+  );
   box-shadow: var(--volume-piccolo);
 }
 
-/* Il logo grande di Today e le bolle del giorno: palloni veri, con più volume */
-.logo-grande,
-.bolla-giorno {
+.scheda,
+.striscia-demo,
+.barra-basso,
+.foglio,
+.bolla-giorno,
+.logo-grande {
   box-shadow: var(--volume);
 }
 
-/* Una bolla con qualcosa da guardare (una caduta, una dose saltata): vinile appena rosato e bordo rosso */
-.bolla-giorno-attenzione {
-  background: radial-gradient(
-    130% 120% at var(--luce-x, 30%) var(--luce-y, 16%),
-    #ffffff 0%,
-    #fdf1ef 40%,
-    var(--critico-fondo) 100%
-  );
+/* Più chiari, perché stanno sopra una scheda dello stesso colore: la pallina dell'icona e i riquadri */
+.bolla-icona,
+.logo-pallina,
+.riquadro {
+  isolation: isolate;
+  background: radial-gradient(120% 120% at 28% 18%, var(--bianco) 0%, var(--area-chiaro) 45%, var(--area) 100%);
+  box-shadow: var(--volume-piccolo);
 }
 
-.bolla-giorno-attenzione::after {
-  border-color: rgba(161, 40, 28, 0.45) !important;
+/* Le icone prendono il colore scuro dell'area (rosso dove l'area è quella di base) */
+.bolla-icona,
+.logo-pallina,
+.logo-grande {
+  color: var(--area-testo);
+}
+
+/* Una bolla con qualcosa da guardare (una caduta, una dose saltata): il pastello rosa della sicurezza e un bordo
+   rosso, qualunque sia la sua area */
+.bolla-giorno-attenzione {
+  --area-chiaro: #fff5f4;
+  --area: #fbe1df;
+  --area-scuro: #f3cbc7;
+  --area-testo: #a1281c;
+  box-shadow:
+    var(--volume),
+    0 0 0 3px var(--critico-testo);
 }
 
 /* La bolla aperta resta un poco premuta, con un anello rosso */
@@ -96,26 +168,23 @@
     0 0 0 3px var(--accento-chiaro);
 }
 
-/* Le icone dentro le bolle restano rosse: il vinile è bianco, il colore sta nel disegno */
-.bolla-icona,
-.logo-pallina {
-  color: var(--accento);
-}
-
 .pulsante-principale,
 .giorno-pallina[aria-pressed="true"] {
-  position: relative;
   isolation: isolate;
   background: radial-gradient(
-    130% 120% at var(--luce-x, 30%) var(--luce-y, 16%),
+    120% 120% at 28% 18%,
     var(--accento-alto) 0%,
-    var(--accento) 45%,
+    var(--accento) 50%,
     var(--accento-basso) 100%
   );
-  box-shadow: var(--ombra-accento);
+  box-shadow:
+    0 14px 24px -10px rgba(176, 30, 39, 0.55),
+    0 4px 8px -3px rgba(176, 30, 39, 0.25),
+    inset 5px 6px 10px rgba(255, 255, 255, 0.28),
+    inset -6px -8px 12px rgba(100, 8, 16, 0.32);
 }
 
-/* ---------- Riflesso lucido sulla bombatura ---------- */
+/* ---------- Riflesso leggero sulla bombatura ---------- */
 .scheda::before,
 .striscia-demo::before,
 .barra-basso::before,
@@ -127,15 +196,15 @@
 .logo-pallina::before {
   content: "";
   position: absolute;
-  left: calc(var(--luce-x, 30%) - 20%);
-  top: calc(var(--luce-y, 16%) - 12%);
+  left: calc(var(--luce-x, 30%) - 18%);
+  top: calc(var(--luce-y, 16%) - 10%);
   z-index: -1;
-  width: 40%;
-  max-width: 260px;
-  height: 30%;
-  max-height: 90px;
+  width: 36%;
+  max-width: 220px;
+  height: 24%;
+  max-height: 70px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
   pointer-events: none;
   transition:
     left 0.3s ease,
@@ -146,53 +215,13 @@
 .pulsante-principale::before,
 .giorno-pallina[aria-pressed="true"]::before {
   top: 6%;
-  height: 34%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0));
+  height: 30%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0));
 }
 
 .pulsante:disabled::before,
 .pulsante[aria-disabled="true"]::before {
   content: none;
-}
-
-/* ---------- Saldatura morbida, poco dentro il bordo ---------- */
-.scheda::after,
-.striscia-demo::after,
-.barra-basso::after {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  z-index: -1;
-  border: 1px solid rgba(var(--ombra), 0.14);
-  border-radius: calc(var(--raggio-grande) - 8px);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  pointer-events: none;
-}
-
-.striscia-demo::after {
-  border-radius: calc(var(--raggio-medio) - 8px);
-}
-
-/* Sui palloni la saldatura è un anello */
-.bolla-giorno::after,
-.logo-grande::after {
-  content: "";
-  position: absolute;
-  inset: 9px;
-  z-index: -1;
-  border: 1px solid rgba(var(--ombra), 0.14);
-  border-radius: 50%;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  pointer-events: none;
-}
-
-.barra-basso::after {
-  inset: 5px;
-  border-radius: 27px;
 }
 
 /* ---------- Schiacciare e gonfiare ---------- */
@@ -224,7 +253,8 @@
   }
 }
 
-/* Premuto: più largo e più basso, come un pallone schiacciato con la mano. Si schiaccia in fretta, rimbalza piano. */
+/* Premuto: più largo e più basso, come argilla morbida schiacciata con il dito. Si schiaccia in fretta, rimbalza
+   piano. */
 .pulsante:not(:disabled):active,
 .giorno-pallina:active,
 .bolla-giorno:active,

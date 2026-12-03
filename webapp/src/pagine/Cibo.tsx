@@ -38,7 +38,7 @@ type ProprietaPasti = {
 function SchedaPasti({ pasti, aMano, fusoOrario, giorno, onAggiungi, onCancella }: ProprietaPasti) {
   const tutti = pasti.length + aMano.length;
   return (
-    <Scheda titolo="Meals" icona="pasto">
+    <Scheda titolo="Meals" icona="pasto" classe="area-cibo">
       <div className="pila-larga">
         <p>
           <span className="numero-grande">{tutti}</span>{" "}

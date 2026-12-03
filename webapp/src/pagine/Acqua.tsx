@@ -112,7 +112,7 @@ function AcquaCasaUtente({ personalizzazione }: { personalizzazione: Personalizz
       <TitoloPagina titolo="Water" sotto={giornoLungo(giorno)} />
       <StrisciaGiorni giorni={giorniDellaStriscia(oggi, "")} giorno={giorno} onScegli={setGiorno} />
       <div className="griglia">
-        <Scheda titolo="Water" icona="goccia">
+        <Scheda titolo="Water" icona="goccia" classe="area-acqua">
           <div className="pila-larga">
             <TotaleAcqua
               ml={sommaMl(bevute)}
@@ -122,7 +122,7 @@ function AcquaCasaUtente({ personalizzazione }: { personalizzazione: Personalizz
             <InserisciAMano cosa="bevuta" fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
           </div>
         </Scheda>
-        <Scheda titolo="Drinks" icona="bicchiere">
+        <Scheda titolo="Drinks" icona="bicchiere" classe="area-acqua">
           <ListaBevute eventi={[]} bevute={bevute} personalizzazione={personalizzazione} onCancella={cancella} />
         </Scheda>
       </div>
@@ -169,7 +169,7 @@ function AcquaCasaDemo() {
     // Le bevute segnate a mano si sommano a quelle viste dalle telecamere (API.md).
     contenuto = (
       <div className="griglia">
-        <Scheda titolo="Water" icona="goccia">
+        <Scheda titolo="Water" icona="goccia" classe="area-acqua">
           <div className="pila-larga">
             <TotaleAcqua
               ml={report.acqua_ml + sommaMl(bevute)}
@@ -179,7 +179,7 @@ function AcquaCasaDemo() {
             <InserisciAMano cosa="bevuta" fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
           </div>
         </Scheda>
-        <Scheda titolo="Drinks" icona="bicchiere">
+        <Scheda titolo="Drinks" icona="bicchiere" classe="area-acqua">
           <ListaBevute eventi={eventi} bevute={bevute} personalizzazione={personalizzazione} onCancella={cancella} />
         </Scheda>
       </div>

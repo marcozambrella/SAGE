@@ -269,21 +269,21 @@ function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizza
       )}
 
       <div className="griglia">
-        <Scheda titolo="Hydration" icona="goccia">
+        <Scheda titolo="Hydration" icona="goccia" classe="area-acqua">
           <p>
             <span className="numero-medio">{millilitri(report.acqua_media_ml)}</span>{" "}
             <span className="testo-secondario">a day on average</span>
           </p>
           <GraficoAcqua giorni={report.giorni} obiettivoMl={personalizzazione.anziano.obiettivo_acqua_ml} />
         </Scheda>
-        <Scheda titolo="Medications" icona="pillola">
+        <Scheda titolo="Medications" icona="pillola" classe="area-farmaci">
           <p>
             <span className="numero-medio">{percentuale(report.aderenza_farmaci_percentuale)}</span>{" "}
             <span className="testo-secondario">of doses taken</span>
           </p>
           <GraficoDosi giorni={report.giorni} />
         </Scheda>
-        <Scheda titolo="Meals" icona="pasto">
+        <Scheda titolo="Meals" icona="pasto" classe="area-cibo">
           <p>
             <span className="numero-medio">{pastiDelPeriodo.menoDiMeta}</span>{" "}
             <span className="testo-secondario">
@@ -292,7 +292,7 @@ function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizza
           </p>
           <GraficoPasti giorni={pastiDeiGiorni} />
         </Scheda>
-        <Scheda titolo="Time in bed" icona="letto">
+        <Scheda titolo="Time in bed" icona="letto" classe="area-notte">
           {report.sonno_medio_minuti === null && (
             <p className="testo-secondario">No time in bed has been seen on these days yet.</p>
           )}
@@ -306,14 +306,14 @@ function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizza
             </>
           )}
         </Scheda>
-        <Scheda titolo="Night rises" icona="luna">
+        <Scheda titolo="Night rises" icona="luna" classe="area-notte">
           <p>
             <span className="numero-medio">{report.alzate_notturne_medie.toFixed(1)}</span>{" "}
             <span className="testo-secondario">rises per night on average</span>
           </p>
           <GraficoNotti giorni={report.giorni} />
         </Scheda>
-        <Scheda titolo="Agitation" icona="passi">
+        <Scheda titolo="Agitation" icona="passi" classe="area-attivita">
           {minutiAgitazione === 0 && <p className="testo-secondario">No restless pacing on these days.</p>}
           {minutiAgitazione > 0 && (
             <>
@@ -327,7 +327,7 @@ function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizza
           )}
         </Scheda>
         {bagnoAcceso && (
-          <Scheda titolo="Bathroom" icona="bagno">
+          <Scheda titolo="Bathroom" icona="bagno" classe="area-attivita">
             <p>
               <span className="numero-medio">{(visiteBagno / numeroGiorni).toFixed(1)}</span>{" "}
               <span className="testo-secondario">visits a day on average</span>
@@ -335,7 +335,7 @@ function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizza
             <GraficoBagno giorni={report.giorni} />
           </Scheda>
         )}
-        <Scheda titolo="Falls and exits" icona="avviso">
+        <Scheda titolo="Falls and exits" icona="avviso" classe="area-sicurezza">
           <div className="pila">
             <p className="testo-secondario">
               {quanti(report.cadute, "fall", "falls")} and {quanti(report.uscite_in_orario_vietato, "exit", "exits")} in

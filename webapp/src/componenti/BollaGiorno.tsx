@@ -4,8 +4,10 @@ import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "re
 import Icona, { type NomeIcona } from "./Icona";
 
 type Proprieta = {
-  // Il posto sull'anello del desktop (--x e --y), vedi Oggi.tsx.
+  // Il posto sull'anello del desktop (--angolo), vedi Oggi.tsx.
   posto: CSSProperties;
+  // Il pastello della bolla e dei suoi dettagli (gonfiabile.css), es. "area-acqua".
+  area: string;
   nome: string;
   icona: NomeIcona;
   numero: string;
@@ -18,7 +20,7 @@ type Proprieta = {
 };
 
 export default function BollaGiorno(proprieta: Proprieta) {
-  const { posto, nome, icona, numero, sotto, attenzione, aperta, onTocca, children } = proprieta;
+  const { posto, area, nome, icona, numero, sotto, attenzione, aperta, onTocca, children } = proprieta;
   const id = useId();
   const dettagli = useRef<HTMLElement>(null);
 
@@ -30,7 +32,7 @@ export default function BollaGiorno(proprieta: Proprieta) {
     }
   }, [aperta]);
 
-  let classeBlocco = "bolla-giorno-blocco";
+  let classeBlocco = "bolla-giorno-blocco " + area;
   if (aperta) {
     classeBlocco = classeBlocco + " aperta";
   }

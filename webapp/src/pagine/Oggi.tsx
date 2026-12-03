@@ -50,6 +50,8 @@ export default function Oggi({ demo, personalizzazione }: Proprieta) {
 // Una bolla del centro: il numero chiave e, sotto, i dettagli che si vedono aprendola.
 type Bolla = {
   chiave: string;
+  // Il pastello dell'area (gonfiabile.css)
+  area: string;
   nome: string;
   icona: NomeIcona;
   numero: string;
@@ -90,6 +92,7 @@ function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
       <BollaGiorno
         key={bolla.chiave}
         posto={postoSullAnello(indice, bolle.length)}
+        area={bolla.area}
         nome={bolla.nome}
         icona={bolla.icona}
         numero={bolla.numero}
@@ -175,6 +178,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
   return [
     {
       chiave: "acqua",
+      area: "area-acqua",
       nome: "Water",
       icona: "goccia",
       numero: millilitri(dati.acquaMl),
@@ -191,6 +195,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
     },
     {
       chiave: "farmaci",
+      area: "area-farmaci",
       nome: "Medications",
       icona: "pillola",
       numero: numeroDosi,
@@ -206,6 +211,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
     },
     {
       chiave: "pasti",
+      area: "area-cibo",
       nome: "Meals",
       icona: "pasto",
       numero: String(dati.pasti),
@@ -326,6 +332,7 @@ function OggiCasaDemo() {
   }
   bolle.push({
     chiave: "notte",
+    area: "area-notte",
     nome: "Last night",
     icona: "letto",
     numero: numeroNotte,
@@ -341,6 +348,7 @@ function OggiCasaDemo() {
   }
   bolle.push({
     chiave: "sicurezza",
+    area: "area-sicurezza",
     nome: "Safety",
     icona: "scudo",
     numero: String(allarmi),
@@ -373,6 +381,7 @@ function OggiCasaDemo() {
   }
   bolle.push({
     chiave: "agitazione",
+    area: "area-attivita",
     nome: "Agitation",
     icona: "passi",
     numero: numeroAgitazione,
@@ -384,6 +393,7 @@ function OggiCasaDemo() {
   if (personalizzazione.regole.visite_bagno_attive) {
     bolle.push({
       chiave: "bagno",
+      area: "area-attivita",
       nome: "Bathroom",
       icona: "bagno",
       numero: String(report.visite_bagno),

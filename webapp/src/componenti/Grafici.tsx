@@ -18,11 +18,15 @@ import type { RiassuntoGiorno } from "../contratti";
 import { durata, giornoBreve, giornoDelMese, giornoLungo, millilitri } from "../formato";
 
 // Gli stessi colori di stile/variabili.css: gli attributi dei disegni SVG non leggono le variabili CSS.
-const ACCENTO = "#c4252d";
+// Il colore scuro dell'area di ogni grafico (Marco, 03/12 sera: un pastello per area, il rosso solo per l'urgente).
+// Almeno 3:1 su tutto il pastello della sua scheda.
+const COLORE_ACQUA = "#2f78b8";
+const COLORE_NOTTE = "#4b56a8";
+const COLORE_ATTIVITA = "#9a6400";
 const SUPERFICIE = "#f8f5f0";
 const GRIGLIA = "#e2ddd8";
 const TESTO = "#2f2a27";
-const TESTO_SECONDARIO = "#675e57";
+const TESTO_SECONDARIO = "#5a524c";
 // Dosi: in orario è il caso normale e resta in grigio; in ritardo e saltate sono i colori di stato.
 const DOSE_IN_ORARIO = "#d4cbc1";
 const DOSE_IN_RITARDO = "#d99a1c";
@@ -117,7 +121,7 @@ export function GraficoAcqua({ giorni, obiettivoMl }: ProprietaAcqua) {
           <Bar
             dataKey="acqua_ml"
             name="Water"
-            fill={ACCENTO}
+            fill={COLORE_ACQUA}
             radius={[4, 4, 0, 0]}
             maxBarSize={24}
             isAnimationActive={false}
@@ -264,7 +268,7 @@ export function GraficoSonno({ giorni, mediaMinuti }: ProprietaSonno) {
           <Bar
             dataKey={oreDiSonno}
             name="In bed"
-            fill={ACCENTO}
+            fill={COLORE_NOTTE}
             radius={[4, 4, 0, 0]}
             maxBarSize={24}
             isAnimationActive={false}
@@ -296,7 +300,7 @@ export function GraficoNotti({ giorni }: { giorni: RiassuntoGiorno[] }) {
           <Bar
             dataKey="alzate_notturne"
             name="Rises"
-            fill={ACCENTO}
+            fill={COLORE_NOTTE}
             radius={[4, 4, 0, 0]}
             maxBarSize={24}
             isAnimationActive={false}
@@ -337,7 +341,7 @@ export function GraficoAgitazione({ minutiPerOra }: { minutiPerOra: number[] }) 
       <ResponsiveContainer width="100%" height={ALTEZZA}>
         <BarChart data={righe} margin={{ top: 16, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={GRIGLIA} />
-          <ReferenceArea x1="16" x2="20" fill={ACCENTO} fillOpacity={0.08} />
+          <ReferenceArea x1="16" x2="20" fill={COLORE_ATTIVITA} fillOpacity={0.08} />
           <XAxis
             dataKey="ora"
             tickFormatter={formattaOraAsse}
@@ -356,7 +360,7 @@ export function GraficoAgitazione({ minutiPerOra }: { minutiPerOra: number[] }) 
           <Bar
             dataKey="minuti"
             name="Pacing"
-            fill={ACCENTO}
+            fill={COLORE_ATTIVITA}
             radius={[4, 4, 0, 0]}
             maxBarSize={24}
             isAnimationActive={false}
@@ -391,7 +395,7 @@ export function GraficoBagno({ giorni }: { giorni: RiassuntoGiorno[] }) {
           <Bar
             dataKey="visite_bagno"
             name="Visits"
-            fill={ACCENTO}
+            fill={COLORE_ATTIVITA}
             radius={[4, 4, 0, 0]}
             maxBarSize={24}
             isAnimationActive={false}

@@ -41,13 +41,13 @@ function FarmaciCasaUtente({ personalizzazione }: { personalizzazione: Personali
       <TitoloPagina titolo="Medications" sotto={giornoLungo(giorno)} />
       <StrisciaGiorni giorni={giorniDellaStriscia(oggi, "")} giorno={giorno} onScegli={setGiorno} />
       <div className="griglia">
-        <Scheda titolo="Doses" icona="orologio">
+        <Scheda titolo="Doses" icona="orologio" classe="area-farmaci">
           <div className="pila-larga">
             <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} />
             <ListaDosi dosi={dosi} onCancella={cancella} />
           </div>
         </Scheda>
-        <Scheda titolo="Plan" icona="pillola">
+        <Scheda titolo="Plan" icona="pillola" classe="area-farmaci">
           <PianoFarmaci farmaci={personalizzazione.farmaci} />
           <div className="riga" style={{ marginTop: 20 }}>
             <Link to="/settings" className="pulsante pulsante-secondario">
@@ -150,14 +150,14 @@ function FarmaciCasaDemo() {
     const dosi = dosiDelGiornoDemo(report.dosi, farmaci, inserimenti, giorno, personalizzazione.fuso_orario);
     contenuto = (
       <div className="griglia">
-        <Scheda titolo="Doses" icona="orologio">
+        <Scheda titolo="Doses" icona="orologio" classe="area-farmaci">
           <div className="pila-larga">
             <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} />
             <ListaDosi dosi={dosi} onCancella={cancella} />
           </div>
         </Scheda>
         {settimana !== null && (
-          <Scheda titolo="Last 7 days" icona="andamento">
+          <Scheda titolo="Last 7 days" icona="andamento" classe="area-farmaci">
             <p>
               <span className="numero-grande">
                 {percentuale(aggiungiAlPeriodo(settimana, inserimenti, ultimo, farmaci).aderenza_farmaci_percentuale)}
@@ -166,7 +166,7 @@ function FarmaciCasaDemo() {
             <p className="testo-secondario">of planned doses were taken (on time or late).</p>
           </Scheda>
         )}
-        <Scheda titolo="Plan" icona="pillola">
+        <Scheda titolo="Plan" icona="pillola" classe="area-farmaci">
           <PianoFarmaci farmaci={farmaci} />
         </Scheda>
       </div>

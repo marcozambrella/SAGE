@@ -10,9 +10,9 @@
   --latte-scuro: #e4e0db;
   --bianco: #ffffff;
 
-  /* Testo: 12,1:1 e 5,4:1 sul fondo */
+  /* Testo: 12,1:1 e 6,5:1 sul fondo; il secondario resta sopra 5:1 anche nell'angolo più scuro dei pastelli */
   --testo: #2f2a27;
-  --testo-secondario: #675e57;
+  --testo-secondario: #5a524c;
 
   /* Accento rosso caldo, vicino al rosso dei robot gonfiabili (Marco, 03/12). Testo bianco sopra: da 5,0:1 (alto)
      a 6,9:1 (basso) */
@@ -48,16 +48,18 @@
 
   /* Ombre morbide: il colore dell'ombra è un marrone caldo, non il nero, per restare "latte" */
   --ombra: 96, 82, 74;
+  /* Argilla (Marco, 03/12 sera): ombra esterna sospesa, luce interna in alto a sinistra, ombra interna in basso a
+     destra */
   --ombra-gonfia:
-    14px 18px 36px rgba(var(--ombra), 0.18),
-    -10px -10px 26px rgba(255, 255, 255, 0.9),
-    inset 6px 8px 14px rgba(255, 255, 255, 0.85),
-    inset -8px -10px 18px rgba(var(--ombra), 0.08);
+    0 22px 38px -16px rgba(var(--ombra), 0.36),
+    0 6px 12px -5px rgba(var(--ombra), 0.12),
+    inset 7px 9px 14px rgba(255, 255, 255, 0.75),
+    inset -9px -11px 18px rgba(var(--ombra), 0.12);
   --ombra-gonfia-piccola:
-    6px 8px 18px rgba(var(--ombra), 0.18),
-    -6px -6px 14px rgba(255, 255, 255, 0.9),
-    inset 3px 4px 8px rgba(255, 255, 255, 0.8),
-    inset -4px -5px 10px rgba(var(--ombra), 0.08);
+    0 10px 18px -8px rgba(var(--ombra), 0.38),
+    0 3px 6px -2px rgba(var(--ombra), 0.12),
+    inset 4px 5px 8px rgba(255, 255, 255, 0.75),
+    inset -5px -6px 10px rgba(var(--ombra), 0.12);
   /* Incavata: campi e binari scavati dentro la superficie */
   --ombra-incavata:
     inset 5px 6px 12px rgba(var(--ombra), 0.16),
