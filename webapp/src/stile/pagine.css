@@ -1129,3 +1129,83 @@
     grid-column: span 2;
   }
 }
+
+/* ---------- Food: la pizza che finisce, con accanto quanto ha mangiato (Marco, 03/12 sera) ---------- */
+.cibo-pizza {
+  display: flex;
+  align-items: center;
+  gap: var(--spazio-4) var(--spazio-6);
+}
+
+.cibo-pizza > .pila {
+  flex: 1;
+  min-width: 0;
+}
+
+.pizza {
+  flex: none;
+  width: 132px;
+  height: 132px;
+  filter: drop-shadow(0 14px 14px rgba(var(--ombra), 0.22));
+}
+
+.pizza-quantita {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pizza-quantita strong {
+  white-space: nowrap;
+}
+
+/* Sul telefono testo più piccolo, così sta accanto alla pizza */
+@media (max-width: 599px) {
+  .cibo-pizza .numero-grande {
+    font-size: 34px;
+  }
+
+  .pizza-quantita {
+    font-size: 15px;
+  }
+}
+
+/* Lo spicchio appena mangiato vola un poco verso fuori e sparisce */
+.spicchio-via {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spicchio-via 0.75s ease-in forwards;
+}
+
+@keyframes spicchio-via {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+
+  35% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.3), calc(var(--dy) * 0.3)) scale(1.06);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.6);
+  }
+}
+
+@media (min-width: 600px) {
+  .pizza {
+    width: 220px;
+    height: 220px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spicchio-via {
+    display: none;
+  }
+}
