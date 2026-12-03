@@ -174,7 +174,7 @@ function AndamentiCasaDemo() {
         setEventiPasti(await leggiEventiDemo(nuovoReport.dal, nuovoReport.al, "pasto"));
         setEventiAgitazione(await leggiEventiDemo(nuovoReport.dal, nuovoReport.al, "agitazione"));
         // Il backend non conosce gli inserimenti a mano: si aggiungono ai giorni qui nel browser.
-        setReport(aggiungiAlPeriodo(nuovoReport, leggiInserimenti(true)));
+        setReport(aggiungiAlPeriodo(nuovoReport, leggiInserimenti(true), ultimo));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }

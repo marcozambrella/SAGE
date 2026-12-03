@@ -150,16 +150,59 @@ export function aggiungiAiGiorni(giorni: RiassuntoGiorno[], inserimenti: Inserim
   return nuovi;
 }
 
-export function aggiungiAlPeriodo(report: ReportPeriodo, inserimenti: InserimentoAMano[]): ReportPeriodo {
-  const giorni = aggiungiAiGiorni(report.giorni, inserimenti);
+// Il report del periodo fino al giorno "ultimo" compreso, con gli inserimenti a mano: le medie si rifanno come nel
+// backend (report.py). Il backend arriva fino a oggi, ma la casa demo ha dati solo fino all'ultimo giorno di
+// /demo/periodo: i giorni dopo sembrerebbero dosi saltate e acqua a zero (Marco, 03/12).
+export function aggiungiAlPeriodo(
+  report: ReportPeriodo,
+  inserimenti: InserimentoAMano[],
+  ultimo: string,
+): ReportPeriodo {
+  const finoAllUltimo: RiassuntoGiorno[] = [];
+  for (const riga of report.giorni) {
+    if (riga.data <= ultimo) {
+      finoAllUltimo.push(riga);
+    }
+  }
+  const giorni = aggiungiAiGiorni(finoAllUltimo, inserimenti);
   let acqua = 0;
+  let alzate = 0;
+  let cadute = 0;
+  let uscite = 0;
+  let dosiPrese = 0;
+  let dosiSaltate = 0;
+  let sonno = 0;
+  let nottiConSonno = 0;
   for (const riga of giorni) {
     acqua = acqua + riga.acqua_ml;
+    alzate = alzate + riga.alzate_notturne;
+    cadute = cadute + riga.cadute;
+    uscite = uscite + riga.uscite_in_orario_vietato;
+    dosiPrese = dosiPrese + riga.dosi_in_orario + riga.dosi_in_ritardo;
+    dosiSaltate = dosiSaltate + riga.dosi_saltate;
+    if (riga.sonno_minuti !== null) {
+      sonno = sonno + riga.sonno_minuti;
+      nottiConSonno = nottiConSonno + 1;
+    }
   }
   const nuovo: ReportPeriodo = { ...report };
   nuovo.giorni = giorni;
+  nuovo.cadute = cadute;
+  nuovo.uscite_in_orario_vietato = uscite;
+  nuovo.acqua_media_ml = 0;
+  nuovo.alzate_notturne_medie = 0;
   if (giorni.length > 0) {
     nuovo.acqua_media_ml = acqua / giorni.length;
+    nuovo.alzate_notturne_medie = alzate / giorni.length;
+  }
+  // Le dosi in attesa non contano, come nel backend: null se non c'è niente da valutare.
+  nuovo.aderenza_farmaci_percentuale = null;
+  if (dosiPrese + dosiSaltate > 0) {
+    nuovo.aderenza_farmaci_percentuale = (dosiPrese / (dosiPrese + dosiSaltate)) * 100;
+  }
+  nuovo.sonno_medio_minuti = null;
+  if (nottiConSonno > 0) {
+    nuovo.sonno_medio_minuti = sonno / nottiConSonno;
   }
   return nuovo;
 }

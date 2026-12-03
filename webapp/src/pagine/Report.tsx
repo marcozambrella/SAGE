@@ -325,13 +325,13 @@ function ReportDelPeriodo({ tipo, periodo, personalizzazione }: ProprietaPeriodo
           nuovo = await leggiReportMensile(mese);
         }
         // Il backend non conosce gli inserimenti a mano: si aggiungono ai giorni qui nel browser.
-        setReport(aggiungiAlPeriodo(nuovo, leggiInserimenti(true)));
+        setReport(aggiungiAlPeriodo(nuovo, leggiInserimenti(true), periodo.al));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
     }
     carica();
-  }, [tipo, dal, mese]);
+  }, [tipo, dal, mese, periodo.al]);
 
   // Il mese prima o dopo: si passa dal 15 del mese per non sbagliare con i mesi corti.
   function cambiaMese(direzione: number) {
