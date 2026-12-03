@@ -103,6 +103,10 @@ class TelecameraLocale(BaseModel):
     stanza: str
     # Indirizzo RTSP, numero della webcam ("0") o percorso di un file video (video registrati della demo, D6).
     sorgente: str
+    # Flusso a bassa risoluzione della stessa telecamera (Marco, 03/12): si legge in standby, quando la stanza è ferma,
+    # e si passa a `sorgente` appena qualcosa si muove. Per un file video il programma di casa può farne una copia
+    # piccola. None: lo standby legge `sorgente`.
+    sorgente_piccola: str | None = None
     analizzatori: list[Analizzatore]
     zone: list[Zona] = []
 
