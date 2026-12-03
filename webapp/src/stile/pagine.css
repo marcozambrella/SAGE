@@ -878,40 +878,270 @@
   }
 }
 
-/* ---------- History schematica (Marco, 03/12): filtri, parti del giorno, una riga per voce ---------- */
-.filtri {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spazio-2);
+/* ---------- History: la linea del tempo del giorno, dalle 0 alle 24, a corsie (Marco, 03/12 sera) ---------- */
+.linea {
+  /* La colonna con il nome della corsia, lo spazio ai capi (uguale a MARGINE in LineaDelTempo.tsx), l'altezza */
+  --etichetta: 150px;
+  --margine: 22px;
+  --corsia: 52px;
+  padding: var(--spazio-4) var(--spazio-5) var(--spazio-5);
 }
 
-.filtro {
-  display: inline-flex;
+/* La linea non si gonfia né si schiaccia: i suoi segni sì */
+.scheda.linea:hover,
+.scheda.linea:active {
+  transform: none;
+}
+
+.linea-ore {
+  height: 26px;
+  padding-left: var(--etichetta);
+}
+
+.linea-ore-binario {
+  position: relative;
+  height: 100%;
+}
+
+.linea-ora {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--testo-secondario);
+  white-space: nowrap;
+}
+
+.linea-corsie {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Dietro le corsie: le righe delle ore e la notte appena più scura */
+.linea-sfondo {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  left: var(--etichetta);
+  right: 0;
+  pointer-events: none;
+}
+
+.linea-riga {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(var(--ombra), 0.08);
+}
+
+.linea-riga.forte {
+  background: rgba(var(--ombra), 0.22);
+}
+
+.linea-notte {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 14px;
+  background: rgba(58, 67, 128, 0.07);
+}
+
+.corsia {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--corsia);
+}
+
+.corsia-nome {
+  flex: none;
+  display: flex;
   align-items: center;
   gap: var(--spazio-2);
-  min-height: 48px;
-  padding: 0 var(--spazio-4);
-  border: none;
-  border-radius: var(--raggio-pillola);
-  font: inherit;
+  width: var(--etichetta);
   font-weight: 800;
-  color: var(--testo-secondario);
-  background: var(--latte);
-  box-shadow: var(--ombra-incavata);
+  color: var(--area-testo);
+}
+
+.corsia-pallina {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(120% 120% at 28% 18%, var(--bianco) 0%, var(--area-chiaro) 45%, var(--area) 100%);
+  box-shadow: var(--volume-piccolo);
+}
+
+/* Il binario della corsia: un solco d'argilla del pastello della categoria */
+.corsia-binario {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  border-radius: var(--raggio-pillola);
+  background: color-mix(in srgb, var(--area) 60%, transparent);
+  box-shadow:
+    inset 3px 4px 8px rgba(var(--ombra), 0.12),
+    inset -3px -3px 8px rgba(255, 255, 255, 0.7);
+}
+
+/* Un segno: il bersaglio è 44 x 44, la pallina dentro è più piccola */
+.segno {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  transform: translate(-50%, -50%);
   cursor: pointer;
 }
 
-.filtro[aria-pressed="true"] {
+.segno-pallina {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--area-testo);
+  background: radial-gradient(120% 120% at 28% 18%, var(--bianco) 0%, var(--area-chiaro) 45%, var(--area-scuro) 100%);
+  box-shadow: var(--volume-piccolo);
+  transition: transform 0.5s var(--molla);
+}
+
+/* Più voci in un segno: il numero in un bollino */
+.segno-numero {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 19px;
   color: var(--bianco);
-  background: linear-gradient(170deg, var(--accento-alto), var(--accento-basso));
-  box-shadow: var(--ombra-accento);
+  background: var(--area-testo);
 }
 
-.filtro-numero {
-  font-size: 14px;
+/* Una barra: lunga quanto dura, alta 44 per toccarla, con il corpo più sottile */
+.barra-durata {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  transform: translateY(-50%);
+  cursor: pointer;
 }
 
-/* Etichetta del tipo: icona + parola + colore della categoria */
+.barra-durata-corpo {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 24px;
+  padding-left: 7px;
+  overflow: hidden;
+  border-radius: var(--raggio-pillola);
+  color: var(--bianco);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--area-testo) 55%, white),
+    color-mix(in srgb, var(--area-testo) 80%, white)
+  );
+  box-shadow:
+    0 6px 10px -5px rgba(var(--ombra), 0.45),
+    inset 2px 3px 5px rgba(255, 255, 255, 0.35),
+    inset -2px -3px 5px rgba(0, 0, 0, 0.12);
+  transition: transform 0.5s var(--molla);
+}
+
+/* Urgente (una caduta, un'uscita vietata, un'inattività, un pasto saltato): rosa con l'anello rosso */
+.segno.critico .segno-pallina {
+  color: var(--critico-testo);
+  background: radial-gradient(120% 120% at 28% 18%, var(--bianco) 0%, #fbe1df 45%, #f3cbc7 100%);
+  box-shadow:
+    var(--volume-piccolo),
+    0 0 0 2px var(--critico-testo);
+}
+
+.barra-durata.critica .barra-durata-corpo {
+  background: linear-gradient(180deg, #d0574b, var(--critico-testo));
+}
+
+/* Aperto nel dettaglio: anello rosso. Arrivato da un avviso: anello e alone */
+.segno[aria-expanded="true"] .segno-pallina,
+.barra-durata[aria-expanded="true"] .barra-durata-corpo {
+  box-shadow:
+    var(--volume-piccolo),
+    0 0 0 3px var(--accento);
+}
+
+.segno.evidenziato .segno-pallina,
+.barra-durata.evidenziata .barra-durata-corpo {
+  box-shadow:
+    var(--volume-piccolo),
+    0 0 0 3px var(--accento),
+    0 0 0 8px rgba(196, 37, 45, 0.22);
+}
+
+@media (hover: hover) {
+  .segno:hover .segno-pallina {
+    transform: scale(1.14);
+  }
+
+  .barra-durata:hover .barra-durata-corpo {
+    transform: scaleY(1.15);
+  }
+}
+
+.segno:active .segno-pallina {
+  transform: scale(1.18, 0.84);
+  transition-duration: 0.09s;
+}
+
+/* Il riquadro del passaggio del mouse, sopra il segno */
+.riquadro-linea {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--spazio-3) var(--spazio-4);
+  border-radius: var(--raggio-medio);
+  background: radial-gradient(120% 120% at 28% 18%, #fffdfb 0%, #f4f0eb 60%, #e9e3dc 100%);
+  box-shadow: var(--volume);
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+
+.riquadro-linea-elenco {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+
+/* L'etichetta del tipo: icona + parola + pastello della corsia */
 .tipo {
   display: inline-flex;
   align-items: center;
@@ -921,160 +1151,72 @@
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
+  color: var(--area-testo);
+  background: var(--area);
 }
 
-.tipo.tipo-allarmi {
-  color: var(--critico-testo);
-  background: var(--critico-fondo);
+/* Il dettaglio sotto la linea */
+.pannello-linea {
+  scroll-margin-bottom: 140px;
 }
 
-.tipo.tipo-acqua {
-  color: var(--tipo-acqua-testo);
-  background: var(--tipo-acqua-fondo);
-}
-
-.tipo.tipo-cibo {
-  color: var(--buono-testo);
-  background: var(--buono-fondo);
-}
-
-.tipo.tipo-farmaci {
-  color: var(--tipo-farmaci-testo);
-  background: var(--tipo-farmaci-fondo);
-}
-
-.tipo.tipo-notte {
-  color: var(--tipo-notte-testo);
-  background: var(--tipo-notte-fondo);
-}
-
-.tipo.tipo-attivita {
-  color: var(--attenzione-testo);
-  background: var(--attenzione-fondo);
-}
-
-.parte-titolo {
+.pannello-linea-testa {
   display: flex;
-  align-items: baseline;
-  gap: var(--spazio-2);
-  margin-bottom: var(--spazio-3);
-  font-size: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  margin-bottom: var(--spazio-4);
 }
 
-.lista-storico {
+.dettaglio-voce {
   display: flex;
   flex-direction: column;
-  gap: var(--spazio-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 6px;
 }
 
-.voce-storico {
-  border-radius: var(--raggio-piccolo);
-  background: var(--latte);
-  box-shadow: var(--ombra-incavata);
-}
-
-.voce-critica {
+.dettaglio-voce.evidenziata {
   box-shadow:
-    var(--ombra-incavata),
-    inset 0 0 0 2px var(--critico-testo);
+    var(--volume-piccolo),
+    0 0 0 3px var(--accento);
 }
 
-/* La riga è un pulsante: ora, tipo, titolo su una riga sola (il titolo va a capo solo se serve) */
-.voce-storico-riga {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--spazio-3);
-  width: 100%;
-  min-height: 52px;
-  padding: var(--spazio-2) var(--spazio-3);
-  border: none;
-  border-radius: var(--raggio-piccolo);
-  background: transparent;
-  color: var(--testo);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.voce-storico-ora {
-  min-width: 3em;
+.dettaglio-ora {
   font-family: var(--carattere-titoli);
   font-weight: 600;
 }
 
-.voce-storico-titolo {
-  min-width: 0;
-  font-weight: 700;
-}
-
-.voce-storico-famiglia {
-  color: var(--accento-testo);
-}
-
-.voce-storico-freccia {
-  display: grid;
-  color: var(--testo-secondario);
-  transition: transform 0.3s var(--molla);
-}
-
-.voce-storico-riga[aria-expanded="true"] .voce-storico-freccia {
-  transform: rotate(90deg);
-}
-
-.voce-storico-dettagli {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spazio-2);
-  padding: 0 var(--spazio-4) var(--spazio-4) calc(3em + var(--spazio-5));
-}
-
-/* Telefono: l'etichetta del tipo va sotto l'ora, il titolo prende tutta la larghezza */
-@media (max-width: 560px) {
-  .voce-storico-riga {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "ora tipo famiglia freccia"
-      "ora titolo famiglia freccia";
-    row-gap: 4px;
+/* Telefono: la linea sta comunque nella larghezza, con le corsie più strette e solo l'icona come nome */
+@media (max-width: 599px) {
+  .linea {
+    --etichetta: 40px;
+    --corsia: 44px;
+    padding: var(--spazio-3) var(--spazio-3) var(--spazio-4);
   }
 
-  .voce-storico-ora {
-    grid-area: ora;
-    align-self: start;
-    padding-top: 3px;
+  .linea-corsie {
+    gap: 4px;
   }
 
-  .voce-storico-riga .tipo {
-    grid-area: tipo;
-    justify-self: start;
+  .corsia-parola {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  .voce-storico-titolo {
-    grid-area: titolo;
-  }
-
-  .voce-storico-famiglia {
-    grid-area: famiglia;
-  }
-
-  .voce-storico-freccia {
-    grid-area: freccia;
-  }
-
-  .voce-storico-dettagli {
-    padding-left: var(--spazio-4);
+  .linea-ora {
+    font-size: 12px;
   }
 }
 
-/* La voce aperta da un avviso ("See it in History"): anello rosso */
-.voce-storico.evento-evidenziato {
-  box-shadow:
-    var(--ombra-incavata),
-    0 0 0 3px var(--accento);
+@media (prefers-reduced-motion: reduce) {
+  .segno-pallina,
+  .barra-durata-corpo {
+    transform: none !important;
+  }
 }
 
 /* ---------- Water: il bicchiere "liquid chrome" con il totale accanto (Marco, 03/12 sera) ---------- */

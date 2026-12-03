@@ -226,18 +226,19 @@ export function testoNonMisurate(quante: number): string {
   return "+" + quante + " drinks not measured";
 }
 
-// ---------- History schematica (Marco, 03/12): ogni voce ha un tipo, con icona, colore e parola ----------
+// ---------- History (Marco, 03/12): ogni voce ha un tipo, con icona, colore e parola ----------
 
-// I filtri della History: ogni tipo di evento (e di inserimento a mano) sta in una categoria.
+// Le corsie della linea del tempo della History: ogni tipo di evento (e di inserimento a mano) sta in una categoria,
+// con il suo nome e il suo pastello (gonfiabile.css).
 export type Categoria = "allarmi" | "acqua" | "cibo" | "farmaci" | "notte" | "attivita";
 
-export const CATEGORIE: { categoria: Categoria; nome: string }[] = [
-  { categoria: "allarmi", nome: "Alerts" },
-  { categoria: "acqua", nome: "Water" },
-  { categoria: "cibo", nome: "Food" },
-  { categoria: "farmaci", nome: "Medications" },
-  { categoria: "notte", nome: "Night" },
-  { categoria: "attivita", nome: "Activity" },
+export const CATEGORIE: { categoria: Categoria; nome: string; area: string }[] = [
+  { categoria: "allarmi", nome: "Alerts", area: "area-allarmi" },
+  { categoria: "acqua", nome: "Water", area: "area-acqua" },
+  { categoria: "cibo", nome: "Food", area: "area-cibo" },
+  { categoria: "farmaci", nome: "Medications", area: "area-farmaci" },
+  { categoria: "notte", nome: "Night", area: "area-notte" },
+  { categoria: "attivita", nome: "Activity", area: "area-attivita" },
 ];
 
 // "dose" è la dose segnata a mano dalla famiglia.
@@ -278,19 +279,4 @@ export function etichettaDelTipo(tipo: TipoVoce): Etichetta {
     return { parola: "Agitation", icona: "passi", categoria: "attivita" };
   }
   return { parola: "Bathroom", icona: "bagno", categoria: "attivita" };
-}
-
-// Le parti del giorno in cui la History raggruppa le voci, dall'ora "HH:MM".
-export function parteDelGiorno(ora: string): string {
-  const ore = Number(ora.slice(0, 2));
-  if (ore < 6) {
-    return "Night";
-  }
-  if (ore < 12) {
-    return "Morning";
-  }
-  if (ore < 18) {
-    return "Afternoon";
-  }
-  return "Evening";
 }

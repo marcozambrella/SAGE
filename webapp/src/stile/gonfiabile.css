@@ -67,6 +67,14 @@
   --area-testo: #3a4380;
 }
 
+/* Gli avvisi urgenti della History (cadute, uscite, inattività): rosa, con il testo rosso */
+.area-allarmi {
+  --area-chiaro: #fff5f4;
+  --area: #fbe1df;
+  --area-scuro: #f3cbc7;
+  --area-testo: #a1281c;
+}
+
 /* Sicurezza in verde menta: il rosa e il rosso restano per quando c'è davvero qualcosa che non va */
 .area-sicurezza {
   --area-chiaro: #f3fbf6;
