@@ -1,9 +1,11 @@
 // Una bolla gonfia di Today (Marco, 03/12): mostra solo il numero chiave; toccata si apre e sotto compaiono i
 // dettagli. Una sola bolla aperta alla volta: lo decide la pagina (aperta / onTocca).
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
 import Icona, { type NomeIcona } from "./Icona";
 
 type Proprieta = {
+  // Il posto sull'anello del desktop (--x e --y), vedi Oggi.tsx.
+  posto: CSSProperties;
   nome: string;
   icona: NomeIcona;
   numero: string;
@@ -15,8 +17,19 @@ type Proprieta = {
   children: ReactNode;
 };
 
-export default function BollaGiorno({ nome, icona, numero, sotto, attenzione, aperta, onTocca, children }: Proprieta) {
+export default function BollaGiorno(proprieta: Proprieta) {
+  const { posto, nome, icona, numero, sotto, attenzione, aperta, onTocca, children } = proprieta;
   const id = useId();
+  const dettagli = useRef<HTMLElement>(null);
+
+  // Aperta, i dettagli possono finire sotto il bordo dello schermo (sul telefono, o sotto l'anello): la pagina scorre
+  // quel tanto che basta per vederli.
+  useEffect(() => {
+    if (aperta && dettagli.current !== null) {
+      dettagli.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [aperta]);
+
   let classeBlocco = "bolla-giorno-blocco";
   if (aperta) {
     classeBlocco = classeBlocco + " aperta";
@@ -26,7 +39,7 @@ export default function BollaGiorno({ nome, icona, numero, sotto, attenzione, ap
     classeBolla = classeBolla + " bolla-giorno-attenzione";
   }
   return (
-    <div className={classeBlocco}>
+    <div className={classeBlocco} style={posto}>
       <button type="button" className={classeBolla} aria-expanded={aperta} aria-controls={id} onClick={onTocca}>
         <span className="bolla-icona bolla-piccola" aria-hidden="true">
           <Icona nome={icona} dimensione={18} />
@@ -36,7 +49,12 @@ export default function BollaGiorno({ nome, icona, numero, sotto, attenzione, ap
         <span className="bolla-giorno-sotto">{sotto}</span>
       </button>
       {aperta && (
-        <section id={id} className="scheda bolla-giorno-dettagli entrata-singola" aria-label={nome + ", details"}>
+        <section
+          ref={dettagli}
+          id={id}
+          className="scheda bolla-giorno-dettagli entrata-singola"
+          aria-label={nome + ", details"}
+        >
           {children}
         </section>
       )}

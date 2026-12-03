@@ -1,9 +1,9 @@
-// Today come centro (Marco, 03/12): il logo grande e gonfio in mezzo, le sezioni del giorno ai lati come bolle che
+// Today come centro (Marco, 03/12): il logo in mezzo, le sezioni del giorno intorno su un anello, come bolle che
 // mostrano solo il numero chiave e, toccate, si aprono con i dettagli. Sul telefono il logo sta in alto e le bolle
 // sotto, in griglia. Gli avvisi urgenti restano sopra, ben visibili.
 // Casa dell'utente: acqua, pasti e dosi segnati a mano, in attesa delle telecamere. Casa demo: il report del giorno,
 // più gli inserimenti a mano (solo nel browser).
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router";
 import type { Avviso, Personalizzazione, ReportGiornaliero } from "../contratti";
 import {
@@ -64,19 +64,17 @@ type ProprietaCentro = {
   bolle: Bolla[];
 };
 
-// Il logo in mezzo e le bolle divise tra sinistra e destra (sul telefono il CSS le mette tutte sotto il logo).
+// L'angolo della bolla numero "indice" sull'anello: angoli uguali, la prima in alto, poi in senso orario (Marco, 03/12:
+// nessuna bolla fuori dall'anello, che siano 6 o 7). Il CSS ne ricava il posto; sul telefono lo ignora e usa la griglia.
+function postoSullAnello(indice: number, quante: number): CSSProperties {
+  const gradi = -90 + (360 * indice) / quante;
+  const posto: Record<string, string> = { "--angolo": gradi + "deg" };
+  return posto;
+}
+
+// Il logo in mezzo e le bolle intorno (sul telefono il CSS le mette tutte sotto il logo, in griglia).
 function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
   const [aperta, setAperta] = useState("");
-  const meta = Math.floor(bolle.length / 2);
-  const sinistra: Bolla[] = [];
-  const destra: Bolla[] = [];
-  for (let i = 0; i < bolle.length; i++) {
-    if (i < meta) {
-      sinistra.push(bolle[i]);
-    } else {
-      destra.push(bolle[i]);
-    }
-  }
 
   // Toccare la bolla aperta la richiude; toccarne un'altra chiude la prima.
   function tocca(chiave: string) {
@@ -87,10 +85,11 @@ function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
     }
   }
 
-  function disegna(bolla: Bolla) {
+  function disegna(bolla: Bolla, indice: number) {
     return (
       <BollaGiorno
         key={bolla.chiave}
+        posto={postoSullAnello(indice, bolle.length)}
         nome={bolla.nome}
         icona={bolla.icona}
         numero={bolla.numero}
@@ -113,8 +112,7 @@ function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
         <h1>{titolo}</h1>
         <p className="testo-secondario">{sotto}</p>
       </div>
-      <div className="centro-colonna centro-sinistra">{sinistra.map(disegna)}</div>
-      <div className="centro-colonna centro-destra">{destra.map(disegna)}</div>
+      {bolle.map(disegna)}
     </div>
   );
 }

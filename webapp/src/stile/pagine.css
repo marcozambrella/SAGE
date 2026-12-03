@@ -712,7 +712,7 @@
   padding-top: 5px;
 }
 
-/* ---------- Today come centro (Marco, 03/12): logo grande in mezzo, bolle del giorno ai lati ---------- */
+/* ---------- Today come centro (Marco, 03/12): logo in mezzo, bolle del giorno su un anello intorno ---------- */
 /* Telefono: il logo in alto e le bolle sotto, due per riga; la bolla aperta prende tutta la riga */
 .centro-oggi {
   display: grid;
@@ -735,10 +735,6 @@
 
 .centro-logo h1 {
   margin-top: var(--spazio-3);
-}
-
-.centro-colonna {
-  display: contents;
 }
 
 .logo-grande {
@@ -810,89 +806,75 @@
 .bolla-giorno-dettagli {
   width: 100%;
   max-width: 560px;
+  /* aprendo una bolla la pagina scorre fin qui: il margine tiene i dettagli sopra la barra in basso */
+  scroll-margin-bottom: 140px;
 }
 
-/* Desktop: tre colonne, le bolle ad arco intorno al logo (quella di mezzo più lontana). La bolla aperta si espande
-   verso il centro: i dettagli le compaiono accanto, sopra al logo, senza spostare le altre bolle. */
+/*
+  Desktop: le bolle stanno su un solo anello intorno al logo, ad angoli uguali (Marco, 03/12: "un cerchio
+  disallineato"). Logo e bolle sono nella stessa cella della griglia, centrati; ogni bolla poi si sposta sull'anello
+  secondo il suo --angolo (da Oggi.tsx). Si sposta con left/top e non con transform, perché transform serve già allo
+  schiacciamento a molla. L'anello si stringe un poco sugli schermi bassi, così sta tutto sopra la barra in basso.
+  I dettagli della bolla aperta vanno sotto l'anello, o accanto se lo schermo è largo.
+*/
 @media (min-width: 900px) {
   .centro-oggi {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: start;
-    gap: var(--spazio-5) var(--spazio-7);
+    --bolla: 148px;
+    --raggio-anello: clamp(236px, calc(50vh - 214px), 262px);
+    --anello: calc(2 * var(--raggio-anello) + var(--bolla));
+    grid-template-columns: var(--anello);
+    grid-template-rows: var(--anello);
+    grid-auto-flow: row;
+    justify-content: center;
+    gap: var(--spazio-6) var(--spazio-7);
   }
 
   .centro-logo {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1;
-    margin-top: 150px;
-    max-width: 320px;
+    align-self: center;
+    max-width: 236px;
+    padding-top: 0;
   }
 
-  .centro-colonna {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spazio-4);
-    grid-row: 1;
-    width: 100%;
+  .centro-logo h1 {
+    margin-top: var(--spazio-2);
   }
 
   .bolla-giorno-blocco {
-    position: relative;
-  }
-
-  .bolla-giorno-blocco.aperta {
-    z-index: 2;
-  }
-
-  .centro-sinistra .bolla-giorno-dettagli,
-  .centro-destra .bolla-giorno-dettagli {
-    position: absolute;
-    top: 0;
-    width: 420px;
-  }
-
-  .centro-sinistra .bolla-giorno-dettagli {
-    left: calc(100% + var(--spazio-5));
-  }
-
-  .centro-destra .bolla-giorno-dettagli {
-    right: calc(100% + var(--spazio-5));
-  }
-
-  .centro-sinistra {
-    grid-column: 1;
-  }
-
-  .centro-destra {
-    grid-column: 3;
-  }
-
-  .centro-sinistra .bolla-giorno-blocco {
-    align-items: flex-end;
-  }
-
-  .centro-destra .bolla-giorno-blocco {
-    align-items: flex-start;
-  }
-
-  .centro-sinistra .bolla-giorno-blocco:nth-child(2) .bolla-giorno,
-  .centro-sinistra .bolla-giorno-blocco:nth-child(3):not(:last-child) .bolla-giorno {
-    margin-right: 80px;
-  }
-
-  .centro-destra .bolla-giorno-blocco:nth-child(2) .bolla-giorno,
-  .centro-destra .bolla-giorno-blocco:nth-child(3):not(:last-child) .bolla-giorno {
-    margin-left: 80px;
-  }
-
-  .logo-grande {
-    width: 210px;
-    height: 210px;
+    display: contents;
   }
 
   .bolla-giorno {
-    width: 156px;
-    height: 156px;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+    justify-self: center;
+    left: calc(cos(var(--angolo)) * var(--raggio-anello));
+    top: calc(sin(var(--angolo)) * var(--raggio-anello));
+    width: var(--bolla);
+    height: var(--bolla);
+  }
+
+  .bolla-giorno-dettagli {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: center;
+  }
+
+  .logo-grande {
+    width: 124px;
+    height: 124px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .bolla-giorno-dettagli {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    width: 440px;
+    max-width: none;
   }
 }
 
