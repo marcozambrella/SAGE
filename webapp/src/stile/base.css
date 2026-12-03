@@ -140,6 +140,13 @@ svg {
   }
 }
 
+/* Senza menu laterale lo schermo largo ha posto per tre schede affiancate */
+@media (min-width: 1200px) {
+  .griglia {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Entrata morbida delle schede di una pagina, una dopo l'altra */
 @keyframes comparsa {
   from {

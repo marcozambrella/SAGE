@@ -1,5 +1,6 @@
-// Struttura comune delle pagine: testata, menu e contenuto. La stessa struttura serve la casa dell'utente
-// (percorsi "/today", "/history"...) e la casa demo (percorsi "/demo/today", "/demo/history"..., D22).
+// Struttura comune delle pagine: testata, contenuto e barra gonfia in basso. La stessa struttura serve la casa
+// dell'utente (percorsi "/today", "/history"...) e la casa demo (percorsi "/demo/today", "/demo/history"..., D22).
+// Niente menu laterale (Marco, 03/12): su tutte le misure la barra in basso, come sul telefono.
 import { Suspense, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import Icona, { type NomeIcona } from "./Icona";
@@ -14,21 +15,30 @@ type Voce = {
   icona: NomeIcona;
 };
 
-// Le prime quattro stanno nella barra in basso del telefono, le altre nel foglio "More".
+// Le pagine nella barra in basso. Sul telefono Medications non ci sta: va nel foglio "More" (classe solo-stretto),
+// e dalla bolla delle medicine di Today ci si arriva con un tocco.
 const VOCI_PRINCIPALI: Voce[] = [
   { percorso: "today", titolo: "Today", icona: "sole" },
   { percorso: "history", titolo: "History", icona: "calendario" },
   { percorso: "trends", titolo: "Trends", icona: "andamento" },
-];
-
-const ALTRE_VOCI: Voce[] = [
   { percorso: "water", titolo: "Water", icona: "goccia" },
   { percorso: "food", titolo: "Food", icona: "pasto" },
   { percorso: "medications", titolo: "Medications", icona: "pillola" },
-  { percorso: "cameras", titolo: "Cameras", icona: "telecamera" },
+];
+
+const ALTRE_VOCI: Voce[] = [
   { percorso: "alerts", titolo: "Alerts", icona: "campanella" },
+  { percorso: "cameras", titolo: "Cameras", icona: "telecamera" },
   { percorso: "settings", titolo: "Settings", icona: "cursori" },
 ];
+
+// Le classi che nascondono una voce sul telefono (barra) o su schermi larghi (foglio "More").
+function classeBarra(voce: Voce): string {
+  if (voce.percorso === "medications") {
+    return "voce-barra solo-largo";
+  }
+  return "voce-barra";
+}
 
 type Proprieta = {
   demo: boolean;
@@ -58,8 +68,6 @@ export default function Struttura({ demo, nomeAnziano }: Proprieta) {
     paginaMia = posizione.pathname.replace("/demo", "");
   }
 
-  const tutteLeVoci = VOCI_PRINCIPALI.concat(ALTRE_VOCI);
-
   // "More" resta evidenziato quando si è su una delle pagine che contiene.
   let paginaInAltre = false;
   for (const voce of ALTRE_VOCI) {
@@ -70,22 +78,6 @@ export default function Struttura({ demo, nomeAnziano }: Proprieta) {
 
   return (
     <div className="struttura">
-      <aside className="menu-laterale">
-        <Logo verso={prefisso + "/today"} />
-        <nav className="pila" style={{ gap: 6 }} aria-label="Pages">
-          {tutteLeVoci.map((voce) => (
-            <NavLink key={voce.percorso} to={prefisso + "/" + voce.percorso} className="voce-menu">
-              <Icona nome={voce.icona} />
-              {voce.titolo}
-            </NavLink>
-          ))}
-          <NavLink to="/coming-soon" className="voce-menu">
-            <Icona nome="scintilla" />
-            What's coming
-          </NavLink>
-        </nav>
-      </aside>
-
       <div className="struttura-centro">
         <header className="testata">
           <Logo verso={prefisso + "/today"} />
@@ -119,7 +111,7 @@ export default function Struttura({ demo, nomeAnziano }: Proprieta) {
 
       <nav className="barra-basso" aria-label="Main pages">
         {VOCI_PRINCIPALI.map((voce) => (
-          <NavLink key={voce.percorso} to={prefisso + "/" + voce.percorso} className="voce-barra">
+          <NavLink key={voce.percorso} to={prefisso + "/" + voce.percorso} className={classeBarra(voce)}>
             <Icona nome={voce.icona} />
             {voce.titolo}
           </NavLink>
@@ -151,6 +143,14 @@ export default function Struttura({ demo, nomeAnziano }: Proprieta) {
               </button>
             </div>
             <div className="foglio-voci">
+              <NavLink
+                to={prefisso + "/medications"}
+                className="pulsante pulsante-secondario solo-stretto"
+                onClick={() => setFoglioApertoSu("")}
+              >
+                <Icona nome="pillola" />
+                Medications
+              </NavLink>
               {ALTRE_VOCI.map((voce) => (
                 <NavLink
                   key={voce.percorso}

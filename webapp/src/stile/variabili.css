@@ -87,6 +87,7 @@
   /* Bersagli touch grandi (almeno 48 px) */
   --altezza-tocco: 52px;
 
-  /* Larghezza massima del contenuto delle pagine su desktop */
-  --larghezza-contenuto: 1080px;
+  /* Larghezza massima del contenuto: senza menu laterale le pagine usano tutto lo schermo (Marco, 03/12), fino a
+     una misura che resta leggibile sugli schermi molto larghi */
+  --larghezza-contenuto: 1360px;
 }

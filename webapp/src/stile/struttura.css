@@ -1,9 +1,9 @@
-/* Struttura delle pagine: testata, menu (barra in basso sul telefono, colonna a sinistra su desktop), contenuto. */
+/* Struttura delle pagine: testata, contenuto e barra gonfia in basso su tutte le misure (Marco, 03/12). */
 
 .struttura {
   min-height: 100vh;
-  /* Spazio per la barra del menu in basso sul telefono */
-  padding-bottom: 120px;
+  /* Spazio per la barra in basso */
+  padding-bottom: 128px;
 }
 
 .struttura-centro {
@@ -92,17 +92,19 @@
   font-size: 15px;
 }
 
-/* ---------- Barra del menu in basso (telefono) ---------- */
+/* ---------- Barra gonfia in basso: 6 voci sul telefono (Medications va in More), 7 da 600 px ---------- */
 .barra-basso {
   position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: 8px;
+  right: 8px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  padding: 8px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 820px;
+  margin: 0 auto;
+  gap: 2px;
+  padding: 6px;
   border-radius: 32px;
   background: linear-gradient(150deg, rgba(255, 255, 255, 0.96), rgba(246, 242, 236, 0.96));
   box-shadow:
@@ -118,12 +120,13 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
+  min-width: 0;
   min-height: 60px;
   border: none;
   border-radius: 24px;
   background: transparent;
   color: var(--testo-secondario);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
   text-decoration: none;
   cursor: pointer;
@@ -183,62 +186,26 @@
   font-size: 17px;
 }
 
-/* ---------- Menu a colonna (desktop) ---------- */
-.menu-laterale {
-  display: none;
+/* Medications: nella barra solo da 600 px, nel foglio "More" solo sotto */
+@media (max-width: 599px) {
+  .solo-largo {
+    display: none !important;
+  }
 }
 
-.voce-menu {
-  display: flex;
-  align-items: center;
-  gap: var(--spazio-3);
-  min-height: var(--altezza-tocco);
-  padding: 0 var(--spazio-4);
-  border-radius: var(--raggio-pillola);
-  color: var(--testo-secondario);
-  font-weight: 800;
-  text-decoration: none;
-}
-
-.voce-menu:hover {
-  color: var(--testo);
-}
-
-.voce-menu.active {
-  color: var(--accento-testo);
-  background: linear-gradient(150deg, var(--bianco), var(--accento-tenue));
-  box-shadow: var(--ombra-gonfia-piccola);
-}
-
-@media (min-width: 980px) {
-  .struttura {
-    display: grid;
-    grid-template-columns: 270px minmax(0, 1fr);
-    padding-bottom: 0;
+@media (min-width: 600px) {
+  .barra-basso {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px;
   }
 
-  .menu-laterale {
-    position: sticky;
-    top: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--spazio-2);
-    height: 100vh;
-    padding: var(--spazio-5) var(--spazio-4);
-    overflow-y: auto;
+  .voce-barra {
+    font-size: 13px;
   }
 
-  .menu-laterale .logo {
-    margin: 0 var(--spazio-2) var(--spazio-5);
-  }
-
-  .barra-basso,
-  .testata .logo {
-    display: none;
-  }
-
-  .testata {
-    padding-top: var(--spazio-5);
+  .solo-stretto {
+    display: none !important;
   }
 }
 
