@@ -1,12 +1,12 @@
-// Personalizzazione guidata (D21, D28): sei passi, poi si salva nel browser (D29) e si va a "Coming soon".
-// Il portone di casa è solo annunciato (Marco, 25/11): il suo passo si salta.
+// Personalizzazione guidata (D21, D28): cinque passi, poi si salva nel browser (D29) e si va a "Coming soon".
+// Il portone di casa è solo annunciato (Marco, 25/11): il suo passo si salta. Niente passo dei contenitori
+// (Marco, 03/12): bottiglia, bicchiere e tazza li riconoscono i modelli, con le loro capienze di base.
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { Personalizzazione } from "../contratti";
 import Icona, { type NomeIcona } from "../componenti/Icona";
 import Pulsante from "../componenti/Pulsante";
 import ModuloAnziano from "../personalizzazione/ModuloAnziano";
-import ModuloContenitori from "../personalizzazione/ModuloContenitori";
 import ModuloFarmaci from "../personalizzazione/ModuloFarmaci";
 import ModuloPortone from "../personalizzazione/ModuloPortone";
 import ModuloRegole from "../personalizzazione/ModuloRegole";
@@ -16,7 +16,6 @@ import { personalizzazioneVuota } from "../salvataggio";
 const PASSI = [
   { titolo: "Who are you looking after?", sotto: "A few details so SAGE can speak about them by name." },
   { titolo: "Medications", sotto: "SAGE checks each dose is taken, and on time." },
-  { titolo: "Cups, glasses and bottles", sotto: "The containers they usually drink from." },
   { titolo: "Cameras", sotto: "Which rooms the cameras will watch." },
   { titolo: "Front door", sotto: "The one door that counts as going out." },
   { titolo: "Alerts and night hours", sotto: "When going out is a worry, and when night starts." },
@@ -32,7 +31,7 @@ export default function Personalizza({ onSalva }: Proprieta) {
   const vai = useNavigate();
 
   const ultimoPasso = passo === PASSI.length - 1;
-  const passoPortone = 4;
+  const passoPortone = 3;
   const nomeMancante = bozza.anziano.nome.trim() === "";
   let nome = "them";
   if (!nomeMancante) {
@@ -104,19 +103,13 @@ export default function Personalizza({ onSalva }: Proprieta) {
           <ModuloFarmaci valore={bozza.farmaci} onCambia={(farmaci) => setBozza({ ...bozza, farmaci: farmaci })} />
         )}
         {passo === 2 && (
-          <ModuloContenitori
-            valore={bozza.contenitori}
-            onCambia={(contenitori) => setBozza({ ...bozza, contenitori: contenitori })}
-          />
-        )}
-        {passo === 3 && (
           <ModuloTelecamere
             valore={bozza.telecamere}
             onCambia={(telecamere) => setBozza({ ...bozza, telecamere: telecamere })}
           />
         )}
         {passo === passoPortone && <ModuloPortone nomeAnziano={nome} />}
-        {passo === 5 && (
+        {passo === 4 && (
           <ModuloRegole
             valore={bozza.regole}
             nomeAnziano={nome}

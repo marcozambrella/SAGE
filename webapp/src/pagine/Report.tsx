@@ -228,7 +228,7 @@ function ReportDelGiorno({ periodo, personalizzazione }: ProprietaGiorno) {
             </span>
           </p>
           <Misuratore percentuale={percentualeAcqua} etichetta="Water goal reached" />
-          <ListaBevuteAMano bevute={bevute} contenitori={personalizzazione.contenitori} onCancella={null} />
+          <ListaBevuteAMano bevute={bevute} onCancella={null} />
         </section>
 
         <section className="pila">

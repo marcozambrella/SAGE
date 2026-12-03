@@ -1,7 +1,6 @@
 // Modulo veloce "Log a drink": ora (adesso, si può cambiare) e quanto, a bicchieri oppure in ml.
-// A bicchieri: ml = bicchieri × capienza del contenitore scelto, 200 ml se nella personalizzazione non ce n'è (API.md).
+// A bicchieri: ml = bicchieri × 200 ml, senza scegliere il contenitore (Marco, 03/12: niente contenitori).
 import { useId, useState } from "react";
-import type { Contenitore } from "../contratti";
 import { millilitri } from "../formato";
 import { ML_BICCHIERE_NORMALE, type BevutaAMano } from "../inserimenti";
 import { nuovoId } from "../salvataggio";
@@ -10,54 +9,29 @@ import Icona from "./Icona";
 import Pulsante from "./Pulsante";
 
 type Proprieta = {
-  contenitori: Contenitore[];
   giorno: string;
   oraIniziale: string;
   onSalva: (bevuta: BevutaAMano) => void;
   onAnnulla: () => void;
 };
 
-// Il contenitore proposto: il primo bicchiere, altrimenti il primo contenitore, altrimenti nessuno ("").
-function contenitoreIniziale(contenitori: Contenitore[]): string {
-  for (const contenitore of contenitori) {
-    if (contenitore.tipo === "bicchiere") {
-      return contenitore.id;
-    }
-  }
-  if (contenitori.length > 0) {
-    return contenitori[0].id;
-  }
-  return "";
-}
-
-export default function ModuloBevuta({ contenitori, giorno, oraIniziale, onSalva, onAnnulla }: Proprieta) {
+export default function ModuloBevuta({ giorno, oraIniziale, onSalva, onAnnulla }: Proprieta) {
   const idScelta = useId();
   const [ora, setOra] = useState(oraIniziale);
   const [aBicchieri, setABicchieri] = useState(true);
   const [bicchieri, setBicchieri] = useState(1);
-  const [contenitoreId, setContenitoreId] = useState(contenitoreIniziale(contenitori));
   const [testoMl, setTestoMl] = useState("");
 
-  let capienza = ML_BICCHIERE_NORMALE;
-  for (const contenitore of contenitori) {
-    if (contenitore.id === contenitoreId) {
-      capienza = contenitore.capienza_ml;
-    }
-  }
   let ml = Number(testoMl);
   if (aBicchieri) {
-    ml = bicchieri * capienza;
+    ml = bicchieri * ML_BICCHIERE_NORMALE;
   }
   const valido = ora !== "" && ml > 0 && ml <= 5000;
 
   function salva() {
     let numeroBicchieri: number | null = null;
-    let idContenitore: string | null = null;
     if (aBicchieri) {
       numeroBicchieri = bicchieri;
-      if (contenitoreId !== "") {
-        idContenitore = contenitoreId;
-      }
     }
     onSalva({
       id: nuovoId("bevuta"),
@@ -66,7 +40,6 @@ export default function ModuloBevuta({ contenitori, giorno, oraIniziale, onSalva
       ora: ora,
       ml: ml,
       bicchieri: numeroBicchieri,
-      contenitore_id: idContenitore,
     });
   }
 
@@ -109,28 +82,9 @@ export default function ModuloBevuta({ contenitori, giorno, oraIniziale, onSalva
               <Icona nome="piu" />
             </button>
           </div>
-          {contenitori.length > 0 && (
-            <div className="campo">
-              <label className="campo-etichetta" htmlFor={idScelta}>
-                Which glass or cup?
-              </label>
-              <div className="campo-pozzetto">
-                <select
-                  id={idScelta}
-                  value={contenitoreId}
-                  onChange={(evento) => setContenitoreId(evento.target.value)}
-                >
-                  {contenitori.map((contenitore) => (
-                    <option key={contenitore.id} value={contenitore.id}>
-                      {contenitore.nome} ({millilitri(contenitore.capienza_ml)})
-                    </option>
-                  ))}
-                  <option value="">A normal glass ({millilitri(ML_BICCHIERE_NORMALE)})</option>
-                </select>
-              </div>
-            </div>
-          )}
-          <p className="testo-secondario">That is {millilitri(ml)}.</p>
+          <p className="testo-secondario">
+            A glass counts as {millilitri(ML_BICCHIERE_NORMALE)}: that is {millilitri(ml)}.
+          </p>
         </div>
       )}
 

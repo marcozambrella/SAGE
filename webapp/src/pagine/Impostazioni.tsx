@@ -7,7 +7,6 @@ import Pulsante from "../componenti/Pulsante";
 import Scheda from "../componenti/Scheda";
 import TitoloPagina from "../componenti/TitoloPagina";
 import ModuloAnziano from "../personalizzazione/ModuloAnziano";
-import ModuloContenitori from "../personalizzazione/ModuloContenitori";
 import ModuloFarmaci from "../personalizzazione/ModuloFarmaci";
 import ModuloPortone from "../personalizzazione/ModuloPortone";
 import ModuloRegole from "../personalizzazione/ModuloRegole";
@@ -28,8 +27,8 @@ export default function Impostazioni({ demo, personalizzazione, onSalva, onCance
         <Scheda titolo="The demo home can't be changed" icona="casa">
           <div className="pila">
             <p className="testo-secondario">
-              Its medications, containers, cameras and alert hours come from the recorded demo. Your own settings are
-              saved only in this browser.
+              Its medications, cameras and alert hours come from the recorded demo. Your own settings are saved only in
+              this browser.
             </p>
             <Link to="/settings" className="pulsante pulsante-secondario">
               Open my settings <Icona nome="freccia" />
@@ -84,12 +83,6 @@ function ImpostazioniCasaUtente({ personalizzazione, onSalva, onCancella }: Prop
       </Scheda>
       <Scheda titolo="Medications" icona="pillola">
         <ModuloFarmaci valore={bozza.farmaci} onCambia={(farmaci) => cambia({ ...bozza, farmaci: farmaci })} />
-      </Scheda>
-      <Scheda titolo="Containers" icona="bicchiere">
-        <ModuloContenitori
-          valore={bozza.contenitori}
-          onCambia={(contenitori) => cambia({ ...bozza, contenitori: contenitori })}
-        />
       </Scheda>
       <Scheda titolo="Cameras" icona="telecamera">
         <ModuloTelecamere

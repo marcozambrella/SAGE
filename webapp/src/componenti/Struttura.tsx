@@ -24,7 +24,6 @@ const VOCI_PRINCIPALI: Voce[] = [
 
 const ALTRE_VOCI: Voce[] = [
   { percorso: "medications", titolo: "Medications", icona: "pillola" },
-  { percorso: "containers", titolo: "Containers", icona: "bicchiere" },
   { percorso: "cameras", titolo: "Cameras", icona: "telecamera" },
   { percorso: "alerts", titolo: "Alerts", icona: "campanella" },
   { percorso: "settings", titolo: "Settings", icona: "cursori" },

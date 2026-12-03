@@ -1,5 +1,4 @@
 // Un inserimento a mano nella linea del tempo della History, con "Logged by family" e il pulsante per toglierlo.
-import type { Contenitore } from "../contratti";
 import { maiuscola, millilitri } from "../formato";
 import { testoBicchieri, type InserimentoAMano } from "../inserimenti";
 import EtichettaAMano from "./EtichettaAMano";
@@ -8,11 +7,10 @@ import Icona, { type NomeIcona } from "./Icona";
 
 type Proprieta = {
   inserimento: InserimentoAMano;
-  contenitori: Contenitore[];
   onCancella: (id: string) => void;
 };
 
-export default function RigaInserimento({ inserimento, contenitori, onCancella }: Proprieta) {
+export default function RigaInserimento({ inserimento, onCancella }: Proprieta) {
   let titolo = "Meal";
   let dettaglio = "";
   let icona: NomeIcona = "pasto";
@@ -20,7 +18,7 @@ export default function RigaInserimento({ inserimento, contenitori, onCancella }
   let classe = "evento evento-neutro";
   if (inserimento.tipo === "bevuta") {
     titolo = "Drank " + millilitri(inserimento.ml);
-    dettaglio = testoBicchieri(inserimento, contenitori);
+    dettaglio = testoBicchieri(inserimento);
     icona = "goccia";
     nomeCosa = "drink";
   } else {

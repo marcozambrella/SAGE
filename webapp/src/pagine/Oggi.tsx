@@ -61,12 +61,7 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
   return (
     <div className="pila-larga entrata">
       <TitoloPagina titolo={"Hello! Here's " + nome + "'s day"} sotto={giornoLungo(giorno)} />
-      <InserisciAMano
-        contenitori={personalizzazione.contenitori}
-        fusoOrario={fuso}
-        giorno={giorno}
-        onAggiungi={aggiungi}
-      />
+      <InserisciAMano fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
       <div className="griglia">
         <Scheda titolo="Water" icona="goccia" classe="scheda-acqua">
           <div className="pila">
@@ -78,7 +73,7 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
               {Math.round((acqua / obiettivo) * 100)}% of the {millilitri(obiettivo)} goal
             </p>
             {bevute.length === 0 && <p className="testo-secondario">No drinks logged yet today.</p>}
-            <ListaBevuteAMano bevute={bevute} contenitori={personalizzazione.contenitori} onCancella={cancella} />
+            <ListaBevuteAMano bevute={bevute} onCancella={cancella} />
           </div>
         </Scheda>
         <Scheda titolo="Meals" icona="pasto">
@@ -104,10 +99,6 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
           <div className="tessera">
             <span className="numero-medio">{millilitri(personalizzazione.anziano.obiettivo_acqua_ml)}</span>
             <span className="testo-secondario">water goal</span>
-          </div>
-          <div className="tessera">
-            <span className="numero-medio">{personalizzazione.contenitori.length}</span>
-            <span className="testo-secondario">containers</span>
           </div>
           <div className="tessera">
             <span className="numero-medio">{personalizzazione.telecamere.length}</span>
@@ -177,12 +168,7 @@ function OggiCasaDemo() {
       />
       <ListaPromemoria avvisi={promemoria(avvisi)} fusoOrario={fuso} />
 
-      <InserisciAMano
-        contenitori={personalizzazione.contenitori}
-        fusoOrario={fuso}
-        giorno={report.data}
-        onAggiungi={aggiungi}
-      />
+      <InserisciAMano fusoOrario={fuso} giorno={report.data} onAggiungi={aggiungi} />
 
       <div className="griglia">
         <Scheda titolo="Water" icona="goccia" classe="scheda-acqua">
@@ -196,7 +182,7 @@ function OggiCasaDemo() {
               {report.bevute + bevute.length} drinks
             </p>
             {nonMisurate > 0 && <p className="testo-secondario testo-piccolo">{testoNonMisurate(nonMisurate)}</p>}
-            <ListaBevuteAMano bevute={bevute} contenitori={personalizzazione.contenitori} onCancella={cancella} />
+            <ListaBevuteAMano bevute={bevute} onCancella={cancella} />
           </div>
         </Scheda>
 

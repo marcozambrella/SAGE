@@ -12,7 +12,6 @@ import ProssimeFunzioni from "./pagine/ProssimeFunzioni";
 import Oggi from "./pagine/Oggi";
 import Storico from "./pagine/Storico";
 import Farmaci from "./pagine/Farmaci";
-import Contenitori from "./pagine/Contenitori";
 import Telecamere from "./pagine/Telecamere";
 import Allarmi from "./pagine/Allarmi";
 import Impostazioni from "./pagine/Impostazioni";
@@ -56,7 +55,6 @@ export default function App() {
         <Route path="/trends" element={<Andamenti demo={false} personalizzazione={p} />} />
         <Route path="/reports" element={<Report demo={false} personalizzazione={p} />} />
         <Route path="/medications" element={<Farmaci demo={false} personalizzazione={p} />} />
-        <Route path="/containers" element={<Contenitori demo={false} personalizzazione={p} />} />
         <Route path="/cameras" element={<Telecamere demo={false} personalizzazione={p} />} />
         <Route path="/alerts" element={<Allarmi demo={false} personalizzazione={p} onSalva={salva} />} />
         <Route
@@ -87,7 +85,6 @@ export default function App() {
         <Route path="trends" element={<Andamenti demo={true} personalizzazione={null} />} />
         <Route path="reports" element={<Report demo={true} personalizzazione={null} />} />
         <Route path="medications" element={<Farmaci demo={true} personalizzazione={null} />} />
-        <Route path="containers" element={<Contenitori demo={true} personalizzazione={null} />} />
         <Route path="cameras" element={<Telecamere demo={true} personalizzazione={null} />} />
         <Route path="alerts" element={<Allarmi demo={true} personalizzazione={null} onSalva={salva} />} />
         <Route

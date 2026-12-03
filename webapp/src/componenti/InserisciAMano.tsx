@@ -1,6 +1,5 @@
 // I due pulsanti grandi "Log a drink" e "Log a meal" e, sotto, il modulo veloce aperto (inserimenti a mano).
 import { useState } from "react";
-import type { Contenitore } from "../contratti";
 import { oraDellaCasa } from "../formato";
 import type { InserimentoAMano } from "../inserimenti";
 import Icona from "./Icona";
@@ -9,14 +8,13 @@ import ModuloPasto from "./ModuloPasto";
 import Pulsante from "./Pulsante";
 
 type Proprieta = {
-  contenitori: Contenitore[];
   fusoOrario: string;
   // Il giorno a cui va l'inserimento: oggi nella casa propria, il giorno mostrato nella casa demo.
   giorno: string;
   onAggiungi: (nuovo: InserimentoAMano) => void;
 };
 
-export default function InserisciAMano({ contenitori, fusoOrario, giorno, onAggiungi }: Proprieta) {
+export default function InserisciAMano({ fusoOrario, giorno, onAggiungi }: Proprieta) {
   const [aperto, setAperto] = useState<"" | "bevuta" | "pasto">("");
   const [adesso, setAdesso] = useState("");
 
@@ -42,13 +40,7 @@ export default function InserisciAMano({ contenitori, fusoOrario, giorno, onAggi
         </Pulsante>
       </div>
       {aperto === "bevuta" && (
-        <ModuloBevuta
-          contenitori={contenitori}
-          giorno={giorno}
-          oraIniziale={adesso}
-          onSalva={salva}
-          onAnnulla={() => setAperto("")}
-        />
+        <ModuloBevuta giorno={giorno} oraIniziale={adesso} onSalva={salva} onAnnulla={() => setAperto("")} />
       )}
       {aperto === "pasto" && (
         <ModuloPasto giorno={giorno} oraIniziale={adesso} onSalva={salva} onAnnulla={() => setAperto("")} />

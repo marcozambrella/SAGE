@@ -48,6 +48,8 @@ export function leggiPersonalizzazione(): Personalizzazione | null {
   // Una personalizzazione salvata prima che arrivasse una regola nuova non ce l'ha: si completa con i valori
   // predefiniti (quelli salvati vincono).
   letta.regole = { ...personalizzazioneVuota().regole, ...letta.regole };
+  // I contenitori non si personalizzano più (Marco, 03/12): anche quelli salvati prima si lasciano vuoti.
+  letta.contenitori = [];
   return letta;
 }
 

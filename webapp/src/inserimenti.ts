@@ -2,7 +2,7 @@
 // Restano nel browser come la personalizzazione (D29) e non vanno al backend. Chiavi separate per la casa propria
 // e per la casa demo, dove si sommano agli eventi delle telecamere senza toccare il backend.
 import { useState } from "react";
-import type { Contenitore, QuantoMangiato, ReportPeriodo, RiassuntoGiorno } from "./contratti";
+import type { QuantoMangiato, ReportPeriodo, RiassuntoGiorno } from "./contratti";
 import { quanti } from "./formato";
 
 // "niente" vuol dire che il pasto è stato saltato.
@@ -15,9 +15,8 @@ export interface BevutaAMano {
   giorno: string;
   ora: string;
   ml: number;
-  // Se è stata segnata a bicchieri: quanti e di quale contenitore (null = bicchiere normale da 200 ml).
+  // Se è stata segnata a bicchieri: quanti (da ML_BICCHIERE_NORMALE l'uno).
   bicchieri: number | null;
-  contenitore_id: string | null;
 }
 
 export interface PastoAMano {
@@ -32,7 +31,7 @@ export interface PastoAMano {
 
 export type InserimentoAMano = BevutaAMano | PastoAMano;
 
-// Un bicchiere quando nella personalizzazione non c'è nessun contenitore (API.md).
+// Un bicchiere segnato a mano (API.md): i contenitori non si personalizzano più (Marco, 03/12).
 export const ML_BICCHIERE_NORMALE = 200;
 
 function chiave(demo: boolean): string {
@@ -207,18 +206,13 @@ export function aggiungiAlPeriodo(
   return nuovo;
 }
 
-// "1 glass · Blue glass", "2 glasses of 200 ml", oppure "" se è stata segnata in ml.
-export function testoBicchieri(bevuta: BevutaAMano, contenitori: Contenitore[]): string {
+// "2 glasses of 200 ml", oppure "" se è stata segnata in ml.
+export function testoBicchieri(bevuta: BevutaAMano): string {
   if (bevuta.bicchieri === null) {
     return "";
   }
+  // La capienza usata allora: le bevute vecchie potevano avere un bicchiere della personalizzazione.
   const numero = quanti(bevuta.bicchieri, "glass", "glasses");
-  for (const contenitore of contenitori) {
-    if (contenitore.id === bevuta.contenitore_id) {
-      return numero + " · " + contenitore.nome;
-    }
-  }
-  // Contenitore normale o tolto dalla personalizzazione: si scrive la capienza usata.
   return numero + " of " + Math.round(bevuta.ml / bevuta.bicchieri) + " ml";
 }
 

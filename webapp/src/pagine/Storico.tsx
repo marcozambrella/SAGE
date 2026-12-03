@@ -115,7 +115,7 @@ function LineaDelTempo({ eventi, inserimenti, personalizzazione, onCancella, eve
         <RigaInserimento
           key={voce.inserimento.id}
           inserimento={voce.inserimento}
-          contenitori={personalizzazione.contenitori}
+
           onCancella={onCancella}
         />,
       );
