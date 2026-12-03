@@ -50,10 +50,20 @@ class ControlloPixel:
     def __init__(self):
         self.riferimento = None    # immagine piccola dell'ultimo fotogramma cambiato
         self.ferma_da = None       # secondi della sorgente dell'ultimo cambiamento
+        self.da_rinnovare = False  # il prossimo fotogramma diventa il riferimento senza contare come cambiato
+
+    def nuovo_riferimento(self) -> None:
+        """Si passa al flusso piccolo: lo stesso istante nei due flussi differisce un poco (misura, compressione),
+        quindi il primo fotogramma piccolo fa da riferimento e non sveglia la telecamera."""
+        self.da_rinnovare = True
 
     def guarda(self, immagine: np.ndarray, secondi: float) -> bool:
         """True se il fotogramma è cambiato rispetto all'ultimo cambiato (il primo lo è sempre)."""
         piccola = immagine_piccola(immagine)
+        if self.da_rinnovare:
+            self.riferimento = piccola
+            self.da_rinnovare = False
+            return False
         cambiata = True
         if self.riferimento is not None and self.riferimento.shape == piccola.shape:
             cambiata = quota_cambiata(self.riferimento, piccola) > QUOTA_CAMBIATA

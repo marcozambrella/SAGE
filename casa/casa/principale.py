@@ -44,7 +44,7 @@ from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
 from casa.segni import RilevatoreSegni
 from casa.sonno import AnalizzatoreSonno, RilevatoreLetti
-from casa.sorgenti import Fotogramma, apri_sorgente
+from casa.sorgenti import Fotogramma, FlussoConPiccolo, VideoConCopiaPiccola, apri_sorgente
 from casa.standby import ControlloPixel
 from casa.uscita import AnalizzatoreUscita, ModelloPorta
 from casa.zone import zone_del_tipo
@@ -66,7 +66,8 @@ SECONDI_DOPO_IL_SEGNO = 5.0        # si resta a 10 al secondo fino a tanto dopo 
 # - standby: la scena è ferma da qualche secondo (standby.py) e nessun analizzatore aspetta che passi del tempo
 #   (in_corso: mai con una persona a terra dopo una caduta). Niente modelli, solo il controllo dei pixel; gli
 #   analizzatori restano com'erano, quindi chi non si vede in standby non è sparito. Appena i pixel cambiano si
-#   rianalizza da un secondo prima;
+#   rianalizza da un secondo prima. Con sorgente_piccola (Marco, 03/12) in standby si legge il flusso piccolo, che
+#   costa un decimo, e al risveglio si torna al grande (sorgenti.py);
 # - di notte (orari_notte), a scena non ferma, un fotogramma ogni 3 s. Se tra due analizzati qualcuno compare o
 #   sparisce, il momento si cerca per bisezione nei fotogrammi in memoria e si rianalizza a ritmo pieno da un secondo
 #   prima; con qualcuno a terra fuori dal letto si rianalizza a ritmo pieno tutto l'intervallo (il classificatore
@@ -282,7 +283,11 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         for analizzatore in analizzatori:
             if analizzatore.usa_oggetti:
                 usa_oggetti = True
-        sorgente = apri_sorgente(telecamera_locale.sorgente, fps, telecamera_locale.id)
+        # il flusso piccolo serve solo allo standby: senza risparmio si legge sempre il grande
+        sorgente_piccola = None
+        if risparmio:
+            sorgente_piccola = telecamera_locale.sorgente_piccola
+        sorgente = apri_sorgente(telecamera_locale.sorgente, fps, telecamera_locale.id, sorgente_piccola)
         segni = RilevatoreSegni(telecamera_locale, configurazione.personalizzazione.regole.portone_zona_id)
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
                                 segni)
@@ -607,6 +612,25 @@ def entra_in_standby(telecamera: Telecamera, registro: RegistroLocale, backend: 
         registra(passo.eventi, registro, backend)
     telecamera.passi.clear()
     telecamera.in_standby = True
+    if ha_il_flusso_piccolo(telecamera):
+        telecamera.sorgente.passa_alla_piccola(telecamera.letti[-1].fotogramma.secondi)
+        telecamera.pixel.nuovo_riferimento()
+
+
+def ha_il_flusso_piccolo(telecamera: Telecamera) -> bool:
+    """In standby si legge il flusso piccolo (sorgente_piccola della configurazione)?"""
+    return isinstance(telecamera.sorgente, (VideoConCopiaPiccola, FlussoConPiccolo))
+
+
+def torna_al_flusso_grande(telecamera: Telecamera) -> None:
+    """Risveglio con il flusso piccolo: i fotogrammi in memoria diventano quelli grandi degli stessi istanti (dal file
+    grande; dal vivo i piccoli ingranditi), così il ritorno indietro lavora come senza flusso piccolo."""
+    piccoli = []
+    for letto in telecamera.letti:
+        piccoli.append(letto.fotogramma)
+    grandi = telecamera.sorgente.passa_alla_grande(piccoli)
+    for indice in range(len(grandi)):
+        telecamera.letti[indice].fotogramma = grandi[indice]
 
 
 def tieni_in_memoria(telecamera: Telecamera, quanti: int) -> None:
@@ -621,6 +645,8 @@ def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.
     tieni_in_memoria(telecamera, FOTOGRAMMI_IN_MEMORIA)
     if cambiata:
         telecamera.in_standby = False
+        if ha_il_flusso_piccolo(telecamera):
+            torna_al_flusso_grande(telecamera)
         ripassa(telecamera, telecamera.letti[0].numero, percezione, ora_inizio, registro, backend)
         return
     inattivita = telecamera.inattivita
