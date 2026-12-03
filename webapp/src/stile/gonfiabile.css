@@ -1,238 +1,440 @@
 /*
-  Materiale "argilla gonfia" (Marco, 03/12 sera): a metà tra l'argilla (claymorphism) e il vinile gonfiabile.
-  Dall'argilla:
-  1. il corpo opaco, spesso e morbido, in toni pastello: un gradiente pieno del colore dell'area, più chiaro in alto a
-     sinistra e più scuro in basso a destra;
-  2. la doppia ombra interna: chiara in alto a sinistra, scura in basso a destra (dà lo spessore);
-  3. l'ombra esterna morbida e larga, staccata da sotto: la superficie sembra sospesa.
-  Dal gonfiabile:
-  4. il riflesso leggero sulla bombatura (::before), che con il mouse segue il puntatore (luce.ts imposta --luce-x
-     e --luce-y sulla superficie);
-  5. lo schiacciamento a molla: premuta si schiaccia, lasciata rimbalza con un piccolo eccesso; al passaggio del
-     mouse si gonfia un poco. Con "riduci movimento" niente si muove.
-  Ogni area ha il suo pastello (classi .area-*): acqua, cibo, farmaci, notte, sicurezza, attività. Il rosso
-  d'accento resta per le cose urgenti e per il pulsante principale. Il testo su ogni pastello, anche nell'angolo più
-  scuro, ha contrasto almeno 5:1 (variabili.css).
-  Sta dopo gli altri fogli di stile (main.tsx) e cambia solo l'aspetto delle superfici, non la loro disposizione.
+  Materiale "gonfiabile 3D morbido" (Marco, 03/12 sera, terzo giro: "più uno stile soft inflatable 3d"). Il
+  riferimento è un cuscino d'aria di tessuto vinilico: gonfio al centro con un riflesso satinato morbido, che verso il
+  bordo scende e si stringe in una cucitura, con piccole pieghe che partono dalla cucitura, gli angoli un po'
+  pizzicati, la grana del tessuto appena visibile, un'ombra morbida sotto perché galleggia.
+
+  Due materiali:
+  1. Gli OGGETTI (bolle di Today, logo, icone, pulsanti, pastiglie dei giorni, caselle del portapillole, segni della
+     linea del tempo, la voce attiva della barra): cuscini veri. Il corpo sta in ::before, con un gradiente pieno del
+     colore dell'oggetto e un filtro SVG di luce (index.html) che dà volume, pieghe e grana; la cucitura e il riflesso
+     che segue il puntatore stanno in ::after. Il testo resta sopra, nitido, senza filtri. Colori pieni e satinati.
+  2. Le SUPERFICI grandi con tanto testo (schede, striscione, foglio di More, barra in basso): solo gradienti, chiare
+     e calme, con la cucitura, gli angoli pizzicati e la grana; niente filtro, così lo scorrimento resta fluido.
+
+  Premuto, un oggetto si schiaccia e rimbalza con una molla; al passaggio del mouse si gonfia. Con "riduci movimento"
+  niente si muove. Sta dopo gli altri fogli di stile (main.tsx): cambia l'aspetto, non la disposizione.
 */
 :root {
   /* La molla: arriva oltre la misura e torna indietro, una volta sola */
   --molla: cubic-bezier(0.34, 1.7, 0.5, 1);
 
-  /* Il pastello di base: crema. Le classi .area-* lo cambiano per un pezzo di pagina */
+  /* Le superfici: il pastello crema di base. Le classi .area-* lo cambiano per un pezzo di pagina */
   --area-chiaro: #fffdfb;
-  --area: #f4f0eb;
-  --area-scuro: #e5ded6;
+  --area: #f6f2ed;
+  --area-scuro: #e7e0d8;
   --area-testo: var(--accento-testo);
 
-  /* Spessore dell'argilla: ombra esterna sospesa + luce interna in alto a sinistra + ombra interna in basso a destra */
+  /* Gli oggetti: vinile bianco, con il testo scuro e le icone rosse. Le classi .area-* danno i colori pieni */
+  --oggetto-chiaro: #ffffff;
+  --oggetto: #f6f2ec;
+  --oggetto-scuro: #d3cac0;
+  --oggetto-testo: var(--testo);
+  --oggetto-icona: var(--accento);
+  --oggetto-cucitura: rgba(80, 66, 58, 0.34);
+  /* Quanto è bianco il riflesso satinato: meno sui colori pieni, dove il testo è bianco */
+  --oggetto-riflesso: 0.32;
+
+  /* La grana del tessuto per le superfici grandi: rumore fine, disegnato una volta come immagine */
+  --grana: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.38 0 0 0 0 0.32 0 0 0 0 0.29 0 0 0 0.11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+
+  /* Galleggia: ombra morbida e larga, staccata da sotto */
+  --sospeso: 0 22px 30px -14px rgba(var(--ombra), 0.5), 0 8px 12px -6px rgba(var(--ombra), 0.22);
+  --sospeso-piccolo: 0 12px 16px -8px rgba(var(--ombra), 0.5), 0 4px 6px -3px rgba(var(--ombra), 0.2);
   --volume:
-    0 24px 40px -16px rgba(var(--ombra), 0.38),
-    0 8px 14px -6px rgba(var(--ombra), 0.14),
-    inset 8px 10px 16px rgba(255, 255, 255, 0.75),
-    inset -10px -12px 20px rgba(var(--ombra), 0.14);
-  --volume-piccolo:
-    0 12px 20px -9px rgba(var(--ombra), 0.4),
-    0 3px 6px -2px rgba(var(--ombra), 0.14),
-    inset 4px 5px 8px rgba(255, 255, 255, 0.75),
-    inset -5px -6px 10px rgba(var(--ombra), 0.14);
+    0 26px 44px -18px rgba(var(--ombra), 0.36), 0 8px 14px -6px rgba(var(--ombra), 0.14),
+    inset 0 2px 3px rgba(255, 255, 255, 0.9), inset 0 -10px 18px rgba(var(--ombra), 0.07);
+  --volume-piccolo: var(--sospeso-piccolo);
 }
 
-/* ---------- I pastelli delle aree ---------- */
+/* ---------- I colori delle aree: pastello per le superfici, colore pieno e satinato per gli oggetti ---------- */
+/* Il testo bianco sugli oggetti colorati ha almeno 5:1 sul colore di mezzo; giallo e arancio hanno il testo scuro */
 .area-acqua {
-  --area-chiaro: #f1f8ff;
-  --area: #dcecfb;
-  --area-scuro: #c4dcf2;
+  --area-chiaro: #f3f9ff;
+  --area: #e2effc;
+  --area-scuro: #cde0f4;
   --area-testo: #1d5a8c;
+  --oggetto-chiaro: #4b8ff0;
+  --oggetto: #1f5fc4;
+  --oggetto-scuro: #103a86;
+  --oggetto-testo: #ffffff;
+  --oggetto-icona: #ffffff;
+  --oggetto-cucitura: rgba(4, 22, 64, 0.5);
+  --oggetto-riflesso: 0.14;
 }
 
 .area-cibo {
-  --area-chiaro: #fff6ee;
-  --area: #fde5d0;
-  --area-scuro: #f5d0b2;
+  --area-chiaro: #fff7f0;
+  --area: #fdeadb;
+  --area-scuro: #f6d6bd;
   --area-testo: #8a4314;
+  --oggetto-chiaro: #ffb867;
+  --oggetto: #f08a24;
+  --oggetto-scuro: #c96d12;
+  --oggetto-testo: #1d1814;
+  --oggetto-icona: #3a2312;
+  --oggetto-cucitura: rgba(80, 36, 0, 0.45);
 }
 
 .area-farmaci {
-  --area-chiaro: #f8f4ff;
-  --area: #ebe2f8;
-  --area-scuro: #d9cbef;
+  --area-chiaro: #f9f6ff;
+  --area: #eee7f9;
+  --area-scuro: #ddd1f1;
   --area-testo: #5b3a8a;
+  --oggetto-chiaro: #9071de;
+  --oggetto: #6943c0;
+  --oggetto-scuro: #3c247c;
+  --oggetto-testo: #ffffff;
+  --oggetto-icona: #ffffff;
+  --oggetto-cucitura: rgba(28, 8, 60, 0.5);
+  --oggetto-riflesso: 0.14;
 }
 
 .area-notte {
-  --area-chiaro: #f4f5ff;
-  --area: #e1e5f7;
-  --area-scuro: #ccd2ee;
+  --area-chiaro: #f5f6ff;
+  --area: #e6e9f8;
+  --area-scuro: #d1d7f0;
   --area-testo: #3a4380;
+  --oggetto-chiaro: #6f7dda;
+  --oggetto: #4351b5;
+  --oggetto-scuro: #252f78;
+  --oggetto-testo: #ffffff;
+  --oggetto-icona: #ffffff;
+  --oggetto-cucitura: rgba(10, 14, 60, 0.5);
+  --oggetto-riflesso: 0.14;
 }
 
-/* Gli avvisi urgenti della History (cadute, uscite, inattività): rosa, con il testo rosso */
+/* Gli avvisi urgenti della History (cadute, uscite, inattività): rosso */
 .area-allarmi {
-  --area-chiaro: #fff5f4;
-  --area: #fbe1df;
-  --area-scuro: #f3cbc7;
+  --area-chiaro: #fff6f5;
+  --area: #fce6e4;
+  --area-scuro: #f5d0cc;
   --area-testo: #a1281c;
+  --oggetto-chiaro: #d8383d;
+  --oggetto: #b51f28;
+  --oggetto-scuro: #741017;
+  --oggetto-testo: #ffffff;
+  --oggetto-icona: #ffffff;
+  --oggetto-cucitura: rgba(60, 4, 10, 0.5);
+  --oggetto-riflesso: 0.14;
 }
 
-/* Sicurezza in verde menta: il rosa e il rosso restano per quando c'è davvero qualcosa che non va */
+/* Sicurezza in verde: il rosso resta per quando c'è davvero qualcosa che non va */
 .area-sicurezza {
-  --area-chiaro: #f3fbf6;
-  --area: #dcf1e5;
-  --area-scuro: #c6e6d3;
+  --area-chiaro: #f4fbf7;
+  --area: #e1f3e9;
+  --area-scuro: #cae8d7;
   --area-testo: #1e6a3c;
+  --oggetto-chiaro: #2f9c5c;
+  --oggetto: #136b39;
+  --oggetto-scuro: #0a4523;
+  --oggetto-testo: #ffffff;
+  --oggetto-icona: #ffffff;
+  --oggetto-cucitura: rgba(2, 36, 16, 0.5);
+  --oggetto-riflesso: 0.14;
 }
 
 .area-attivita {
-  --area-chiaro: #fffbee;
-  --area: #fbefc6;
-  --area-scuro: #f2dea0;
+  --area-chiaro: #fffcf0;
+  --area: #fcf2cf;
+  --area-scuro: #f4e2a8;
   --area-testo: #7a4f00;
+  --oggetto-chiaro: #ffde5c;
+  --oggetto: #f2c400;
+  --oggetto-scuro: #d2a200;
+  --oggetto-testo: #1d1814;
+  --oggetto-icona: #3a2a00;
+  --oggetto-cucitura: rgba(80, 56, 0, 0.42);
 }
 
-/* ---------- Le superfici d'argilla ---------- */
-/* Il riflesso (::before) si posiziona sulla superficie. La barra in basso e il foglio di More no: sono già fissi */
-.scheda,
-.striscia-demo,
-.pulsante,
+/* Rossi: il pulsante principale, la pastiglia del giorno scelto, la bolla con qualcosa da guardare */
+.pulsante-principale,
+.giorno-pallina[aria-pressed="true"],
+.bolla-giorno-attenzione {
+  --oggetto-chiaro: #d8383d;
+  --oggetto: #b51f28;
+  --oggetto-scuro: #741017;
+  --oggetto-testo: #ffffff;
+  --oggetto-icona: #ffffff;
+  --oggetto-cucitura: rgba(60, 4, 10, 0.5);
+  --oggetto-riflesso: 0.14;
+}
+
+/* Le caselle del portapillole sono di vinile bianco anche dentro la scheda viola: il colore sta nelle pillole */
 .casella,
-.giorno-pallina,
-.bolla-giorno,
 .logo-grande,
-.segmento,
-.voce-barra,
-.bolla-icona,
 .logo-pallina,
-.riquadro {
-  position: relative;
+.voce-barra.active,
+.voce-barra[aria-expanded="true"],
+.segmento[aria-pressed="true"],
+.giorno-pallina:not([aria-pressed="true"]),
+.pulsante-pericolo {
+  --oggetto-chiaro: #ffffff;
+  --oggetto: #f6f2ec;
+  --oggetto-scuro: #d3cac0;
+  --oggetto-testo: var(--testo);
+  --oggetto-icona: var(--accento);
+  --oggetto-cucitura: rgba(80, 66, 58, 0.34);
 }
 
-.pulsante {
-  isolation: isolate;
+/* La voce attiva della barra in basso: cuscino bianco con la scritta rossa */
+.voce-barra.active,
+.voce-barra[aria-expanded="true"] {
+  --oggetto-testo: var(--accento-testo);
 }
 
-/* Il gradiente sta qui e non in una variabile su :root: così prende il pastello dell'area in cui si trova */
-.scheda,
-.striscia-demo,
-.barra-basso,
-.foglio,
-.pulsante-secondario,
-.giorno-pallina,
+/* ---------- 1. Gli oggetti: cuscini d'aria ---------- */
 .bolla-giorno,
-.casella,
 .logo-grande,
+.logo-pallina,
+.bolla-icona,
+.corsia-pallina,
+.segno-pallina,
+.casella,
+.giorno-pallina,
+.giorno-pallina[aria-pressed="true"],
+.pulsante-principale,
+.pulsante-secondario,
+.pulsante-pericolo,
 .segmento[aria-pressed="true"],
 .voce-barra.active,
 .voce-barra[aria-expanded="true"] {
+  position: relative;
   isolation: isolate;
-  background: radial-gradient(
-    120% 120% at 28% 18%,
-    var(--area-chiaro) 0%,
-    var(--area) 52%,
-    var(--area-scuro) 100%
-  );
-  box-shadow: var(--volume-piccolo);
+  color: var(--oggetto-testo);
+  background: transparent;
+  box-shadow: var(--sospeso-piccolo);
 }
 
-.scheda,
-.striscia-demo,
-.barra-basso,
-.foglio,
 .bolla-giorno,
-.logo-grande {
-  box-shadow: var(--volume);
+.logo-grande,
+.casella {
+  box-shadow: var(--sospeso);
 }
 
-/* Più chiari, perché stanno sopra una scheda dello stesso colore: la pallina dell'icona e i riquadri */
+/* Le icone prendono il colore dell'icona dell'oggetto: bianco sui colori pieni, rosso sul vinile bianco */
 .bolla-icona,
 .logo-pallina,
-.riquadro {
-  isolation: isolate;
-  background: radial-gradient(120% 120% at 28% 18%, var(--bianco) 0%, var(--area-chiaro) 45%, var(--area) 100%);
-  box-shadow: var(--volume-piccolo);
+.logo-grande,
+.corsia-pallina,
+.segno-pallina {
+  color: var(--oggetto-icona);
 }
 
-/* Le icone prendono il colore scuro dell'area (rosso dove l'area è quella di base) */
-.bolla-icona,
-.logo-pallina,
-.logo-grande {
-  color: var(--area-testo);
+/* Il corpo gonfio: colore pieno al centro (dove sta il testo), più scuro verso la cucitura. Il filtro aggiunge la
+   luce, le pieghe e la grana */
+.bolla-giorno::before,
+.logo-grande::before,
+.logo-pallina::before,
+.bolla-icona::before,
+.corsia-pallina::before,
+.segno-pallina::before,
+.casella::before,
+.giorno-pallina::before,
+.pulsante-principale::before,
+.pulsante-secondario::before,
+.pulsante-pericolo::before,
+.segmento[aria-pressed="true"]::before,
+.voce-barra.active::before,
+.voce-barra[aria-expanded="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(95% 95% at 48% 40%, var(--oggetto) 0%, var(--oggetto) 32%, var(--oggetto-scuro) 100%);
+  filter: url(#gonfio-medio);
+  pointer-events: none;
 }
 
-/* Una bolla con qualcosa da guardare (una caduta, una dose saltata): il pastello rosa della sicurezza e un bordo
-   rosso, qualunque sia la sua area */
-.bolla-giorno-attenzione {
-  --area-chiaro: #fff5f4;
-  --area: #fbe1df;
-  --area-scuro: #f3cbc7;
-  --area-testo: #a1281c;
+/* Sul vinile bianco il centro è più chiaro: il testo scuro resta leggibile */
+.casella::before,
+.logo-grande::before,
+.logo-pallina::before,
+.voce-barra.active::before,
+.voce-barra[aria-expanded="true"]::before,
+.segmento[aria-pressed="true"]::before,
+.giorno-pallina:not([aria-pressed="true"])::before,
+.pulsante-pericolo::before {
+  background: radial-gradient(
+    115% 105% at 50% 42%,
+    var(--oggetto-chiaro) 0%,
+    var(--oggetto) 55%,
+    var(--oggetto-scuro) 100%
+  );
+}
+
+.bolla-giorno::before,
+.logo-grande::before {
+  filter: url(#gonfio-grande);
+}
+
+.logo-pallina::before,
+.bolla-icona::before,
+.corsia-pallina::before,
+.segno-pallina::before {
+  filter: url(#gonfio-piccolo);
+}
+
+/* La cucitura: una linea un po' più scura poco dentro il bordo, con i punti leggeri; sopra, il riflesso satinato che
+   si sposta un poco con il puntatore (luce.ts imposta --luce-x e --luce-y) */
+.bolla-giorno::after,
+.logo-grande::after,
+.logo-pallina::after,
+.bolla-icona::after,
+.corsia-pallina::after,
+.segno-pallina::after,
+.casella::after,
+.giorno-pallina::after,
+.pulsante-principale::after,
+.pulsante-secondario::after,
+.pulsante-pericolo::after,
+.segmento[aria-pressed="true"]::after,
+.voce-barra.active::after,
+.voce-barra[aria-expanded="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  border: 1.5px dashed var(--oggetto-cucitura);
+  border-radius: inherit;
+  background: radial-gradient(
+    46% 36% at var(--luce-x, 32%) var(--luce-y, 20%),
+    rgba(255, 255, 255, var(--oggetto-riflesso)),
+    rgba(255, 255, 255, 0) 70%
+  );
   box-shadow:
-    var(--volume),
-    0 0 0 3px var(--critico-testo);
+    0 0 0 1px rgba(0, 0, 0, 0.1),
+    0 1.5px 0 1px rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+  transition: background-position 0.3s ease;
+}
+
+.bolla-giorno::after,
+.logo-grande::after,
+.casella::after {
+  inset: 8px;
+}
+
+.logo-pallina::after,
+.bolla-icona::after,
+.corsia-pallina::after,
+.segno-pallina::after {
+  inset: 3px;
+  border-width: 1px;
 }
 
 /* La bolla aperta resta un poco premuta, con un anello rosso */
 .bolla-giorno[aria-expanded="true"] {
   box-shadow:
-    var(--volume-piccolo),
+    var(--sospeso-piccolo),
     0 0 0 3px var(--accento-chiaro);
 }
 
-.pulsante-principale,
-.giorno-pallina[aria-pressed="true"] {
-  isolation: isolate;
-  background: radial-gradient(
-    120% 120% at 28% 18%,
-    var(--accento-alto) 0%,
-    var(--accento) 50%,
-    var(--accento-basso) 100%
-  );
-  box-shadow:
-    0 14px 24px -10px rgba(176, 30, 39, 0.55),
-    0 4px 8px -3px rgba(176, 30, 39, 0.25),
-    inset 5px 6px 10px rgba(255, 255, 255, 0.28),
-    inset -6px -8px 12px rgba(100, 8, 16, 0.32);
+/* Un pulsante spento non è gonfio: è piatto e grigio */
+.pulsante:disabled::before,
+.pulsante[aria-disabled="true"]::before,
+.pulsante:disabled::after,
+.pulsante[aria-disabled="true"]::after {
+  content: none;
 }
 
-/* ---------- Riflesso leggero sulla bombatura ---------- */
+.pulsante:disabled,
+.pulsante[aria-disabled="true"] {
+  color: var(--testo-secondario);
+  background: var(--latte-scuro);
+  box-shadow: var(--ombra-incavata);
+}
+
+/* ---------- 2. Le superfici grandi: chiare e calme, solo gradienti ---------- */
+.scheda,
+.striscia-demo,
+.pulsante {
+  position: relative;
+}
+
+.scheda,
+.striscia-demo,
+.foglio,
+.riquadro {
+  isolation: isolate;
+  background:
+    var(--grana), radial-gradient(circle at 0 0, rgba(var(--ombra), 0.09), rgba(var(--ombra), 0) 34px),
+    radial-gradient(circle at 100% 0, rgba(var(--ombra), 0.09), rgba(var(--ombra), 0) 34px),
+    radial-gradient(circle at 0 100%, rgba(var(--ombra), 0.11), rgba(var(--ombra), 0) 36px),
+    radial-gradient(circle at 100% 100%, rgba(var(--ombra), 0.11), rgba(var(--ombra), 0) 36px),
+    radial-gradient(130% 120% at 45% 30%, var(--area-chiaro) 0%, var(--area) 58%, var(--area-scuro) 100%);
+  box-shadow: var(--volume);
+}
+
+/* I riquadri dentro una scheda sono più chiari e più bassi */
+.riquadro {
+  background:
+    var(--grana), radial-gradient(130% 120% at 45% 30%, var(--bianco) 0%, var(--area-chiaro) 55%, var(--area) 100%);
+  box-shadow: var(--sospeso-piccolo);
+}
+
+/* La barra in basso: un cuscino lungo di vinile bianco, appena trasparente sopra la pagina */
+.barra-basso {
+  isolation: isolate;
+  background:
+    var(--grana),
+    radial-gradient(
+      120% 140% at 50% 30%,
+      rgba(255, 255, 255, 0.97) 0%,
+      rgba(246, 242, 236, 0.96) 60%,
+      rgba(222, 214, 205, 0.96) 100%
+    );
+  box-shadow:
+    0 22px 34px -14px rgba(var(--ombra), 0.5),
+    0 8px 14px -6px rgba(var(--ombra), 0.2),
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 0 -8px 14px rgba(var(--ombra), 0.1);
+}
+
+/* La cucitura delle superfici, con le pieghe agli angoli date dai gradienti scuri qui sopra */
+.scheda::after,
+.striscia-demo::after,
+.barra-basso::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  z-index: -1;
+  border: 1.5px dashed rgba(var(--ombra), 0.2);
+  border-radius: calc(var(--raggio-grande) - 9px);
+  box-shadow:
+    0 0 0 1px rgba(var(--ombra), 0.06),
+    0 1.5px 0 1px rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+
+.striscia-demo::after {
+  border-radius: calc(var(--raggio-medio) - 9px);
+}
+
+.barra-basso::after {
+  inset: 4px;
+  border-radius: 28px;
+}
+
+/* Il riflesso morbido sulla bombatura delle superfici, che segue il puntatore */
 .scheda::before,
-.striscia-demo::before,
-.barra-basso::before,
-.pulsante::before,
-.giorno-pallina::before,
-.bolla-giorno::before,
-.casella::before,
-.logo-grande::before,
-.bolla-icona::before,
-.logo-pallina::before {
+.striscia-demo::before {
   content: "";
   position: absolute;
   left: calc(var(--luce-x, 30%) - 18%);
   top: calc(var(--luce-y, 16%) - 10%);
   z-index: -1;
   width: 36%;
-  max-width: 220px;
-  height: 24%;
-  max-height: 70px;
+  max-width: 260px;
+  height: 22%;
+  max-height: 80px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
   pointer-events: none;
   transition:
     left 0.3s ease,
     top 0.3s ease;
-}
-
-/* Sul rosso il riflesso è più tenue e sta in alto: il testo bianco resta leggibile */
-.pulsante-principale::before,
-.giorno-pallina[aria-pressed="true"]::before {
-  top: 6%;
-  height: 30%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0));
-}
-
-.pulsante:disabled::before,
-.pulsante[aria-disabled="true"]::before {
-  content: none;
 }
 
 /* ---------- Schiacciare e gonfiare ---------- */
@@ -266,8 +468,8 @@
   }
 }
 
-/* Premuto: più largo e più basso, come argilla morbida schiacciata con il dito. Si schiaccia in fretta, rimbalza
-   piano. */
+/* Premuto: più largo e più basso, come un cuscino d'aria schiacciato con la mano. Si schiaccia in fretta, rimbalza
+   piano; l'ombra si stringe perché scende verso il piano. */
 .pulsante:not(:disabled):active,
 .giorno-pallina:active,
 .bolla-giorno:active,
@@ -276,6 +478,7 @@
 .voce-barra:active,
 .segmento:active {
   transform: scale(1.06, 0.9);
+  box-shadow: 0 6px 8px -5px rgba(var(--ombra), 0.5);
   transition-duration: 0.09s;
   transition-timing-function: ease-out;
 }
