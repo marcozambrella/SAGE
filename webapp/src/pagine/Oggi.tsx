@@ -186,7 +186,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       attenzione: false,
       dettagli: (
         <div className="pila-larga">
-          <TotaleAcqua ml={dati.acquaMl} obiettivoMl={dati.obiettivoMl} bevute={dati.bevute} />
+          <TotaleAcqua ml={dati.acquaMl} obiettivoMl={dati.obiettivoMl} bevute={dati.bevute} conBarra={true} />
           {dati.dettagliAcqua}
           <InserisciAMano cosa="bevuta" fusoOrario={dati.fusoOrario} giorno={dati.giorno} onAggiungi={dati.aggiungi} />
           <VaiAllaPagina verso={dati.prefisso + "/water"} testo="All drinks" />

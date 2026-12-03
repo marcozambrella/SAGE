@@ -1,5 +1,5 @@
 // Water (Marco, 03/12: "puoi loggare e vedere"): le bevute del giorno scelto, viste dalle telecamere e segnate a mano,
-// con il totale verso l'obiettivo e il pulsante per segnarne una.
+// con il totale verso l'obiettivo (il bicchiere che si riempie, Marco 03/12 sera) e il pulsante per segnarne una.
 import { useEffect, useState } from "react";
 import type { Evento, Personalizzazione } from "../contratti";
 import { leggiEventiDemo, messaggioErrore } from "../api";
@@ -15,6 +15,7 @@ import Scheda from "../componenti/Scheda";
 import StrisciaGiorni from "../componenti/StrisciaGiorni";
 import TitoloPagina from "../componenti/TitoloPagina";
 import TotaleAcqua from "../componenti/TotaleAcqua";
+import BicchiereAcqua from "../componenti/BicchiereAcqua";
 
 type Proprieta = {
   demo: boolean;
@@ -112,13 +113,21 @@ function AcquaCasaUtente({ personalizzazione }: { personalizzazione: Personalizz
       <TitoloPagina titolo="Water" sotto={giornoLungo(giorno)} />
       <StrisciaGiorni giorni={giorniDellaStriscia(oggi, "")} giorno={giorno} onScegli={setGiorno} />
       <div className="griglia">
-        <Scheda titolo="Water" icona="goccia" classe="area-acqua">
+        <Scheda titolo="Water" icona="goccia" classe="area-acqua scheda-bicchiere">
           <div className="pila-larga">
-            <TotaleAcqua
-              ml={sommaMl(bevute)}
-              obiettivoMl={personalizzazione.anziano.obiettivo_acqua_ml}
-              bevute={bevute.length}
-            />
+            {/* key: cambiando giorno il bicchiere riparte vuoto e si riempie di nuovo */}
+            <div className="acqua-bicchiere">
+              <BicchiereAcqua
+                key={giorno}
+                percentuale={(sommaMl(bevute) / personalizzazione.anziano.obiettivo_acqua_ml) * 100}
+              />
+              <TotaleAcqua
+                ml={sommaMl(bevute)}
+                obiettivoMl={personalizzazione.anziano.obiettivo_acqua_ml}
+                bevute={bevute.length}
+                conBarra={false}
+              />
+            </div>
             <InserisciAMano cosa="bevuta" fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
           </div>
         </Scheda>
@@ -169,13 +178,20 @@ function AcquaCasaDemo() {
     // Le bevute segnate a mano si sommano a quelle viste dalle telecamere (API.md).
     contenuto = (
       <div className="griglia">
-        <Scheda titolo="Water" icona="goccia" classe="area-acqua">
+        <Scheda titolo="Water" icona="goccia" classe="area-acqua scheda-bicchiere">
           <div className="pila-larga">
-            <TotaleAcqua
-              ml={report.acqua_ml + sommaMl(bevute)}
-              obiettivoMl={report.obiettivo_acqua_ml}
-              bevute={report.bevute + bevute.length}
-            />
+            <div className="acqua-bicchiere">
+              <BicchiereAcqua
+                key={giorno}
+                percentuale={((report.acqua_ml + sommaMl(bevute)) / report.obiettivo_acqua_ml) * 100}
+              />
+              <TotaleAcqua
+                ml={report.acqua_ml + sommaMl(bevute)}
+                obiettivoMl={report.obiettivo_acqua_ml}
+                bevute={report.bevute + bevute.length}
+                conBarra={false}
+              />
+            </div>
             <InserisciAMano cosa="bevuta" fusoOrario={fuso} giorno={giorno} onAggiungi={aggiungi} />
           </div>
         </Scheda>

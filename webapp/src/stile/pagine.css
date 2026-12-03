@@ -1076,3 +1076,56 @@
     var(--ombra-incavata),
     0 0 0 3px var(--accento);
 }
+
+/* ---------- Water: il bicchiere "liquid chrome" con il totale accanto (Marco, 03/12 sera) ---------- */
+.acqua-bicchiere {
+  display: flex;
+  align-items: center;
+  gap: var(--spazio-4);
+}
+
+.acqua-bicchiere > .pila {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Sul telefono il numero è più piccolo, così sta accanto al bicchiere */
+@media (max-width: 599px) {
+  .acqua-bicchiere .numero-grande {
+    font-size: 34px;
+  }
+}
+
+/* Le proporzioni sono quelle del disegno (220 x 290, bicchiere.ts). pan-y: sul telefono si scorre ancora la pagina,
+   il dito che va di lato sposta il bicchiere */
+.bicchiere {
+  flex: none;
+  width: 128px;
+  height: 169px;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.bicchiere:active {
+  cursor: grabbing;
+}
+
+@media (min-width: 600px) {
+  .bicchiere {
+    width: 200px;
+    height: 264px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bicchiere {
+    cursor: default;
+  }
+}
+
+/* Con tre colonne la scheda del bicchiere ne prende due: così il totale sta accanto al bicchiere e non sotto */
+@media (min-width: 1200px) {
+  .griglia > .scheda-bicchiere {
+    grid-column: span 2;
+  }
+}
