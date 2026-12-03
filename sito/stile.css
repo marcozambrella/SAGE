@@ -16,6 +16,8 @@
   --accento-chiaro: #e98a68;
   --accento-tenue: #fbe3d8;
   --accento-testo: #a8462a;
+  --critico-fondo: #f8d8d2;
+  --critico-testo: #a1281c;
 
   --ombra: 118, 90, 68;
   --ombra-gonfia:
@@ -395,19 +397,20 @@ main {
   margin-top: 36px;
 }
 
+.griglia-due {
+  display: grid;
+  gap: 24px;
+  margin-top: 28px;
+}
+
 @media (min-width: 760px) {
   .griglia-tre {
     grid-template-columns: repeat(3, 1fr);
   }
 
-  .griglia-funzioni {
+  .griglia-funzioni,
+  .griglia-due {
     grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (min-width: 1040px) {
-  .griglia-funzioni {
-    grid-template-columns: repeat(4, 1fr);
   }
 }
 
@@ -470,15 +473,82 @@ main {
   }
 }
 
-/* ---------- Funzioni ---------- */
+/* ---------- Funzioni: icona a sinistra, testo a destra ---------- */
 .funzione {
   display: flex;
-  flex-direction: column;
+  gap: 18px;
+  align-items: flex-start;
   padding: 24px;
+}
+
+.funzione .bolla {
+  flex: none;
+}
+
+.scheda.funzione h3 {
+  margin: 10px 0 6px;
 }
 
 .funzione p {
   font-size: 16px;
+}
+
+/* Etichetta accanto al titolo: "Urgent" in rosso (come gli allarmi della web app), le altre tenui */
+.etichetta {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-family: var(--carattere-testo);
+  font-size: 13px;
+  font-weight: 800;
+  vertical-align: 3px;
+  color: var(--testo-secondario);
+  background: var(--latte-scuro);
+}
+
+.etichetta-urgente {
+  color: var(--critico-testo);
+  background: var(--critico-fondo);
+}
+
+/* Meno calcolo: titolo più piccolo dentro la sezione Come funziona */
+.titolo-calcolo {
+  margin-top: 64px;
+  font-size: clamp(24px, 3.4vw, 32px);
+}
+
+/* ---------- Risultati: un numero grande per scheda ---------- */
+.numero h3 {
+  margin-bottom: 4px;
+}
+
+.numero-grande {
+  font-family: var(--carattere-titoli);
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.scheda .numero-grande {
+  color: var(--accento-testo);
+}
+
+.numero-grande span {
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.scheda .numero-nota {
+  margin-top: 12px;
+  font-size: 15px;
+}
+
+/* Frase "link in arrivo" finché la web app non è online (la toglie pubblica.sh) */
+.scheda .nota-web-app {
+  margin-top: 16px;
+  font-weight: 800;
+  color: var(--accento-testo);
 }
 
 /* ---------- Galleria delle schermate: scorre di lato sul telefono ---------- */
