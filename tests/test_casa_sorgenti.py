@@ -87,6 +87,100 @@ def test_video_registrato_a_5_fotogrammi_al_secondo(tmp_path):
     assert secondi == pytest.approx([0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8])
 
 
+def test_video_decodificato_con_un_filo(tmp_path):
+    percorso = tmp_path / "prova.mp4"
+    scrivi_video(percorso, 10, 25)
+    cattura = sorgenti.nuova_cattura(str(percorso))
+    assert cattura.get(cv2.CAP_PROP_N_THREADS) == sorgenti.FILI_DECODIFICA
+    cattura.release()
+
+
+class FileFinto:
+    """Al posto di cv2.VideoCapture per un file: `quanti` fotogrammi a 10 al secondo (il pixel vale il numero del
+    fotogramma), poi grab() non riesce più come a fine file. Con rotto=True grab() dà un errore (disco scollegato)."""
+
+    def __init__(self, quanti: int, rotto: bool = False):
+        self.quanti = quanti
+        self.rotto = rotto
+        self.presi = 0
+        self.aperta = True
+
+    def isOpened(self) -> bool:
+        return self.aperta
+
+    def grab(self) -> bool:
+        if self.presi >= self.quanti:
+            if self.rotto:
+                raise OSError("disco scollegato")
+            return False
+        self.presi = self.presi + 1
+        return True
+
+    def get(self, proprieta) -> float:
+        return (self.presi - 1) * 100.0  # millisecondi del fotogramma preso
+
+    def retrieve(self):
+        return True, np.full((4, 4, 3), self.presi, np.uint8)
+
+    def release(self) -> None:
+        self.aperta = False
+
+
+def leggi_tutti(video: VideoRegistrato) -> list:
+    valori = []
+    while True:
+        fotogramma = video.leggi()
+        if fotogramma is None:
+            break
+        valori.append(int(fotogramma.immagine[0, 0, 0]))
+    return valori
+
+
+def test_video_letto_in_anticipo_senza_correre_avanti_ne_perdere_fotogrammi(monkeypatch):
+    finto = FileFinto(30)
+    apertura = AperturaFinta([finto])
+    monkeypatch.setattr(sorgenti, "nuova_cattura", apertura.apri)
+    video = VideoRegistrato("finto.mp4", 10, "prova")
+    time.sleep(0.2)
+    # il thread si ferma quando la coda è piena: al massimo quelli in coda più quello che sta per metterci
+    assert finto.presi <= sorgenti.FOTOGRAMMI_IN_ANTICIPO + 1
+    assert leggi_tutti(video) == list(range(1, 31))
+    # fine del file: il thread finisce da solo e chiude il file
+    assert video.finita
+    video.lettore.join(timeout=5)
+    assert not video.lettore.is_alive()
+    assert not finto.aperta
+    assert video.leggi() is None
+
+
+def test_video_fermato_prima_della_fine(monkeypatch):
+    # il programma si chiude a metà video (Ctrl+C): il thread esce e chiude il file
+    finto = FileFinto(1000)
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta([finto]).apri)
+    video = VideoRegistrato("finto.mp4", 10, "prova")
+    assert int(video.leggi().immagine[0, 0, 0]) == 1
+    assert int(video.leggi().immagine[0, 0, 0]) == 2
+    video.ferma()
+    assert not video.lettore.is_alive()
+    assert not finto.aperta
+    assert finto.presi < 1000
+    assert video.finita
+    assert video.leggi() is None
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_video_che_non_si_legge_piu_finisce_senza_bloccare(monkeypatch):
+    # errore di lettura a metà (file su un disco scollegato): i fotogrammi letti arrivano, poi la fine del video
+    finto = FileFinto(5, rotto=True)
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta([finto]).apri)
+    video = VideoRegistrato("finto.mp4", 10, "prova")
+    assert leggi_tutti(video) == [1, 2, 3, 4, 5]
+    assert video.finita
+    video.lettore.join(timeout=5)
+    assert not video.lettore.is_alive()
+    assert not finto.aperta
+
+
 def test_video_con_meno_fotogrammi_di_quelli_chiesti(tmp_path):
     percorso = tmp_path / "lento.mp4"
     scrivi_video(percorso, 10, 5)

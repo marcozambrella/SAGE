@@ -7,6 +7,7 @@ Gli indirizzi delle sorgenti restano sul PC di casa: non finiscono mai negli eve
 """
 
 from dataclasses import dataclass
+import queue
 import threading
 import time
 
@@ -17,6 +18,13 @@ PREFISSI_DAL_VIVO = ("rtsp://", "rtsps://", "http://", "https://")
 # Riconnessione di un flusso dal vivo caduto: attesa che raddoppia a ogni tentativo, al massimo un minuto.
 ATTESA_MINIMA_SECONDI = 1.0
 ATTESA_MASSIMA_SECONDI = 60.0
+# Decodifica con un filo solo: OpenCV di base ne usa uno per core, che su un video 1080p a 30 al secondo costano
+# 0,26 s di CPU per secondo di video (decodifica e conversione in BGR) invece di 0,10. I pixel sono gli stessi (FFmpeg
+# decodifica uguale con qualunque numero di fili). Pesa soprattutto in standby, dove la decodifica è quasi tutto.
+FILI_DECODIFICA = 1
+# Fotogrammi che il thread di lettura di un file può preparare prima che il ciclo li chieda: ne basta uno per non far
+# aspettare il ciclo; due assorbono le differenze di tempo tra un fotogramma e l'altro senza tenere memoria inutile.
+FOTOGRAMMI_IN_ANTICIPO = 2
 
 
 @dataclass
@@ -39,7 +47,7 @@ def nuova_cattura(sorgente: str) -> cv2.VideoCapture:
     """Apre la sorgente con OpenCV (può non riuscire: va controllato isOpened)."""
     if sorgente.isdigit():
         return cv2.VideoCapture(int(sorgente))
-    return cv2.VideoCapture(sorgente)
+    return cv2.VideoCapture(sorgente, cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, FILI_DECODIFICA])
 
 
 def apri_cattura(sorgente: str, telecamera_id: str) -> cv2.VideoCapture:
@@ -53,22 +61,30 @@ def apri_cattura(sorgente: str, telecamera_id: str) -> cv2.VideoCapture:
 class VideoRegistrato:
     """File video: si prende un fotogramma ogni 1/fps secondi del video, senza aspettare il tempo vero
     (si elabora veloce quanto la CPU, D23). Il tempo viene dal file, quindi vale anche per i video del telefono
-    con frequenza variabile."""
+    con frequenza variabile.
+
+    Un thread legge il file mentre il ciclo lavora (coordinatore, 03/12): così la decodifica, fatta con un filo solo
+    per spendere meno CPU, avviene mentre si controllano i pixel o girano i modelli sul fotogramma di adesso, invece
+    di aspettare. I fotogrammi arrivano a `leggi` tutti e nello stesso ordine di prima: ritorni indietro, notte e
+    standby lavorano sui fotogrammi già letti e non cambiano."""
 
     def __init__(self, percorso: str, fps: float, telecamera_id: str):
         self.cattura = apri_cattura(percorso, telecamera_id)
         self.passo = 1.0 / fps
         self.prossimo_secondo = 0.0
-        self.finita = False
+        self.finita = False              # la usa solo il ciclo: True dopo aver ricevuto la fine del video
+        # coda piccola: il thread va avanti al massimo di FOTOGRAMMI_IN_ANTICIPO e poi aspetta, senza buttarne
+        self.coda = queue.Queue(maxsize=FOTOGRAMMI_IN_ANTICIPO)
+        self.fermo = threading.Event()   # per fermare il thread prima della fine del file (programma chiuso)
+        self.lettore = threading.Thread(target=self.decodifica, daemon=True)
+        self.lettore.start()
 
-    def leggi(self) -> Fotogramma | None:
-        """Il prossimo fotogramma da elaborare; None a fine video (e da lì `finita` è True)."""
-        while not self.finita:
+    def prossimo_del_file(self) -> Fotogramma | None:
+        """Il prossimo fotogramma da elaborare letto dal file; None a fine video o se il file non si legge più."""
+        while True:
             # grab senza retrieve: i fotogrammi saltati non vengono convertiti in immagine
             if not self.cattura.grab():
-                self.finita = True
-                self.cattura.release()
-                break
+                return None
             secondi = self.cattura.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
             # un millesimo di tolleranza: i tempi del file sono arrotondati al millisecondo
             if secondi + 0.001 >= self.prossimo_secondo:
@@ -80,7 +96,36 @@ class VideoRegistrato:
                 if self.prossimo_secondo < secondi:
                     self.prossimo_secondo = secondi + self.passo
                 return Fotogramma(immagine, secondi)
-        return None
+
+    def decodifica(self) -> None:
+        """Il thread: mette in coda i fotogrammi in ordine (se la coda è piena aspetta) e alla fine None. Il None
+        arriva anche se la lettura si rompe, altrimenti il ciclo aspetterebbe per sempre."""
+        try:
+            fotogramma = self.prossimo_del_file()
+            while fotogramma is not None and not self.fermo.is_set():
+                self.coda.put(fotogramma)
+                fotogramma = self.prossimo_del_file()
+        finally:
+            self.cattura.release()
+            self.coda.put(None)
+
+    def leggi(self) -> Fotogramma | None:
+        """Il prossimo fotogramma da elaborare; None a fine video (e da lì `finita` è True)."""
+        if self.finita:
+            return None
+        fotogramma = self.coda.get()
+        if fotogramma is None:
+            self.finita = True
+        return fotogramma
+
+    def ferma(self) -> None:
+        """Chiusura prima della fine del file (programma chiuso): il thread smette di leggere e chiude il file."""
+        self.fermo.set()
+        # svuotando la coda il thread, se aspettava di metterci un fotogramma, riparte, vede `fermo` ed esce
+        while not self.coda.empty():
+            self.coda.get_nowait()
+        self.lettore.join(timeout=5)
+        self.finita = True
 
 
 def prossima_attesa(attesa: float) -> float:

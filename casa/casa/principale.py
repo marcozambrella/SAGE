@@ -755,5 +755,10 @@ def main(argomenti: list | None = None) -> None:
     if serve_rilevatore:
         percorso_rilevatore = RILEVATORE_PREDEFINITO
     percezione = Percezione(scelte.posa, percorso_rilevatore)
-    elabora(telecamere, percezione, registro, backend, ora_inizio)
-    registro.chiudi()
+    try:
+        elabora(telecamere, percezione, registro, backend, ora_inizio)
+    finally:
+        # anche con Ctrl+C o un errore: si fermano i thread di lettura, che chiudono file e telecamere
+        for telecamera in telecamere:
+            telecamera.sorgente.ferma()
+        registro.chiudi()
