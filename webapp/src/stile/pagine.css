@@ -895,3 +895,202 @@
     height: 156px;
   }
 }
+
+/* ---------- History schematica (Marco, 03/12): filtri, parti del giorno, una riga per voce ---------- */
+.filtri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+}
+
+.filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spazio-2);
+  min-height: 48px;
+  padding: 0 var(--spazio-4);
+  border: none;
+  border-radius: var(--raggio-pillola);
+  font: inherit;
+  font-weight: 800;
+  color: var(--testo-secondario);
+  background: var(--latte);
+  box-shadow: var(--ombra-incavata);
+  cursor: pointer;
+}
+
+.filtro[aria-pressed="true"] {
+  color: var(--bianco);
+  background: linear-gradient(170deg, var(--accento-alto), var(--accento-basso));
+  box-shadow: var(--ombra-accento);
+}
+
+.filtro-numero {
+  font-size: 14px;
+}
+
+/* Etichetta del tipo: icona + parola + colore della categoria */
+.tipo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--raggio-pillola);
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tipo.tipo-allarmi {
+  color: var(--critico-testo);
+  background: var(--critico-fondo);
+}
+
+.tipo.tipo-acqua {
+  color: var(--tipo-acqua-testo);
+  background: var(--tipo-acqua-fondo);
+}
+
+.tipo.tipo-cibo {
+  color: var(--buono-testo);
+  background: var(--buono-fondo);
+}
+
+.tipo.tipo-farmaci {
+  color: var(--tipo-farmaci-testo);
+  background: var(--tipo-farmaci-fondo);
+}
+
+.tipo.tipo-notte {
+  color: var(--tipo-notte-testo);
+  background: var(--tipo-notte-fondo);
+}
+
+.tipo.tipo-attivita {
+  color: var(--attenzione-testo);
+  background: var(--attenzione-fondo);
+}
+
+.parte-titolo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spazio-2);
+  margin-bottom: var(--spazio-3);
+  font-size: 20px;
+}
+
+.lista-storico {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voce-storico {
+  border-radius: var(--raggio-piccolo);
+  background: var(--latte);
+  box-shadow: var(--ombra-incavata);
+}
+
+.voce-critica {
+  box-shadow:
+    var(--ombra-incavata),
+    inset 0 0 0 2px var(--critico-testo);
+}
+
+/* La riga è un pulsante: ora, tipo, titolo su una riga sola (il titolo va a capo solo se serve) */
+.voce-storico-riga {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--spazio-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--spazio-2) var(--spazio-3);
+  border: none;
+  border-radius: var(--raggio-piccolo);
+  background: transparent;
+  color: var(--testo);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.voce-storico-ora {
+  min-width: 3em;
+  font-family: var(--carattere-titoli);
+  font-weight: 600;
+}
+
+.voce-storico-titolo {
+  min-width: 0;
+  font-weight: 700;
+}
+
+.voce-storico-famiglia {
+  color: var(--accento-testo);
+}
+
+.voce-storico-freccia {
+  display: grid;
+  color: var(--testo-secondario);
+  transition: transform 0.3s var(--molla);
+}
+
+.voce-storico-riga[aria-expanded="true"] .voce-storico-freccia {
+  transform: rotate(90deg);
+}
+
+.voce-storico-dettagli {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  padding: 0 var(--spazio-4) var(--spazio-4) calc(3em + var(--spazio-5));
+}
+
+/* Telefono: l'etichetta del tipo va sotto l'ora, il titolo prende tutta la larghezza */
+@media (max-width: 560px) {
+  .voce-storico-riga {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "ora tipo famiglia freccia"
+      "ora titolo famiglia freccia";
+    row-gap: 4px;
+  }
+
+  .voce-storico-ora {
+    grid-area: ora;
+    align-self: start;
+    padding-top: 3px;
+  }
+
+  .voce-storico-riga .tipo {
+    grid-area: tipo;
+    justify-self: start;
+  }
+
+  .voce-storico-titolo {
+    grid-area: titolo;
+  }
+
+  .voce-storico-famiglia {
+    grid-area: famiglia;
+  }
+
+  .voce-storico-freccia {
+    grid-area: freccia;
+  }
+
+  .voce-storico-dettagli {
+    padding-left: var(--spazio-4);
+  }
+}
+
+/* La voce aperta da un avviso ("See it in History"): anello rosso */
+.voce-storico.evento-evidenziato {
+  box-shadow:
+    var(--ombra-incavata),
+    0 0 0 3px var(--accento);
+}

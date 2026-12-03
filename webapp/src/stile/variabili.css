@@ -38,6 +38,14 @@
   --neutro-fondo: #ece7e1;
   --neutro-testo: #5c534c;
 
+  /* Tipi della History (Marco, 03/12): un colore per categoria, sempre con icona e parola. Contrasto da 5,5:1 */
+  --tipo-acqua-fondo: #dcebf7;
+  --tipo-acqua-testo: #1d5a8c;
+  --tipo-farmaci-fondo: #ece3f6;
+  --tipo-farmaci-testo: #5b3a8a;
+  --tipo-notte-fondo: #e1e4f3;
+  --tipo-notte-testo: #3a4380;
+
   /* Ombre morbide: il colore dell'ombra è un marrone caldo, non il nero, per restare "latte" */
   --ombra: 96, 82, 74;
   --ombra-gonfia:

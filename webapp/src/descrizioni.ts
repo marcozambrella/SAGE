@@ -1,6 +1,6 @@
 // Come si racconta un evento a una famiglia: icona, titolo, dettaglio e gravità (per il colore e l'etichetta).
 import type { NomeIcona } from "./componenti/Icona";
-import type { DoseFarmaco, Evento, Personalizzazione, TipoContenitore } from "./contratti";
+import type { Evento, Personalizzazione, TipoContenitore, TipoEvento } from "./contratti";
 import type { QuantoMangiatoAMano } from "./inserimenti";
 import { durata, maiuscola, millilitri, oraDellaCasa } from "./formato";
 
@@ -204,18 +204,6 @@ export function iconaCambiamento(cosa: string): NomeIcona {
   return "andamento";
 }
 
-// "Planned 08:00 · taken 08:07": la riga di testo sotto il nome del farmaco.
-export function orariDose(dose: DoseFarmaco, fusoOrario: string): string {
-  let testo = "Planned " + dose.orario_previsto;
-  if (dose.ora_presa !== null) {
-    testo = testo + " · taken " + oraDellaCasa(dose.ora_presa, fusoOrario);
-  }
-  if (dose.farmaco_riconosciuto === false) {
-    testo = testo + " · pill not recognised";
-  }
-  return testo;
-}
-
 // Quante bevute hanno il livello non visibile: non sono nei ml del giorno e si contano a parte.
 export function bevuteNonMisurate(eventi: Evento[]): number {
   let quante = 0;
@@ -236,4 +224,73 @@ export function testoNonMisurate(quante: number): string {
     return "+1 drink not measured";
   }
   return "+" + quante + " drinks not measured";
+}
+
+// ---------- History schematica (Marco, 03/12): ogni voce ha un tipo, con icona, colore e parola ----------
+
+// I filtri della History: ogni tipo di evento (e di inserimento a mano) sta in una categoria.
+export type Categoria = "allarmi" | "acqua" | "cibo" | "farmaci" | "notte" | "attivita";
+
+export const CATEGORIE: { categoria: Categoria; nome: string }[] = [
+  { categoria: "allarmi", nome: "Alerts" },
+  { categoria: "acqua", nome: "Water" },
+  { categoria: "cibo", nome: "Food" },
+  { categoria: "farmaci", nome: "Medications" },
+  { categoria: "notte", nome: "Night" },
+  { categoria: "attivita", nome: "Activity" },
+];
+
+// "dose" è la dose segnata a mano dalla famiglia.
+export type TipoVoce = TipoEvento | "dose";
+
+export type Etichetta = {
+  parola: string;
+  icona: NomeIcona;
+  categoria: Categoria;
+};
+
+export function etichettaDelTipo(tipo: TipoVoce): Etichetta {
+  if (tipo === "caduta") {
+    return { parola: "Fall", icona: "avviso", categoria: "allarmi" };
+  }
+  if (tipo === "uscita") {
+    return { parola: "Exit", icona: "porta", categoria: "allarmi" };
+  }
+  if (tipo === "inattivita") {
+    return { parola: "Inactivity", icona: "clessidra", categoria: "allarmi" };
+  }
+  if (tipo === "bevuta") {
+    return { parola: "Water", icona: "goccia", categoria: "acqua" };
+  }
+  if (tipo === "pasto") {
+    return { parola: "Meal", icona: "pasto", categoria: "cibo" };
+  }
+  if (tipo === "farmaco" || tipo === "dose") {
+    return { parola: "Medication", icona: "pillola", categoria: "farmaci" };
+  }
+  if (tipo === "sonno") {
+    return { parola: "In bed", icona: "letto", categoria: "notte" };
+  }
+  if (tipo === "alzata_notturna") {
+    return { parola: "Night rise", icona: "luna", categoria: "notte" };
+  }
+  if (tipo === "agitazione") {
+    return { parola: "Agitation", icona: "passi", categoria: "attivita" };
+  }
+  return { parola: "Bathroom", icona: "bagno", categoria: "attivita" };
+}
+
+// Le parti del giorno in cui la History raggruppa le voci, dall'ora "HH:MM".
+export function parteDelGiorno(ora: string): string {
+  const ore = Number(ora.slice(0, 2));
+  if (ore < 6) {
+    return "Night";
+  }
+  if (ore < 12) {
+    return "Morning";
+  }
+  if (ore < 18) {
+    return "Afternoon";
+  }
+  return "Evening";
 }

@@ -1,30 +1,42 @@
-// History: giorno per giorno, la linea del tempo degli eventi con le foto di prova e, mescolati in ordine di ora,
-// gli inserimenti a mano dei familiari (che si possono togliere da qui).
+// History schematica (Marco, 03/12: "troppo information dump"): giorno per giorno, l'elenco degli eventi e degli
+// inserimenti a mano, ciascuno su una riga con ora, etichetta del tipo e cosa è successo; filtri per tipo e gruppi per
+// parte del giorno. Foto, confidenza e dettagli si vedono solo aprendo la voce.
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { Evento, Personalizzazione } from "../contratti";
 import {
+  indirizzoFotoEvento,
   leggiEventiDemo,
   leggiPeriodoDemo,
   leggiPersonalizzazioneDemo,
   messaggioErrore,
   type GiorniDemo,
 } from "../api";
-import { giornoLungo, giornoSettimana, oggiNellaCasa, oraDellaCasa, spostaGiorno } from "../formato";
-import { delGiorno, useInserimenti, type InserimentoAMano } from "../inserimenti";
+import {
+  CATEGORIE,
+  descriviEvento,
+  etichettaDelTipo,
+  parteDelGiorno,
+  testoQuantoMangiato,
+  type Categoria,
+  type TipoVoce,
+} from "../descrizioni";
+import { giornoLungo, maiuscola, millilitri, oggiNellaCasa, oraDellaCasa } from "../formato";
+import { giorniDellaStriscia } from "../giorni";
+import { delGiorno, testoBicchieri, useInserimenti, type InserimentoAMano } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
+import EtichettaPasto from "../componenti/EtichettaPasto";
+import EtichettaSimulato from "../componenti/EtichettaSimulato";
+import Icona from "../componenti/Icona";
 import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
-import RigaEvento from "../componenti/RigaEvento";
-import RigaInserimento from "../componenti/RigaInserimento";
+import StrisciaGiorni from "../componenti/StrisciaGiorni";
 import TitoloPagina from "../componenti/TitoloPagina";
+import VoceStorico from "../componenti/VoceStorico";
 
 type Proprieta = {
   demo: boolean;
   personalizzazione: Personalizzazione | null;
 };
-
-// Quanti giorni si possono scegliere nella striscia in alto.
-const GIORNI_NELLA_STRISCIA = 14;
 
 export default function Storico({ demo, personalizzazione }: Proprieta) {
   if (demo || personalizzazione === null) {
@@ -33,33 +45,7 @@ export default function Storico({ demo, personalizzazione }: Proprieta) {
   return <StoricoCasaUtente personalizzazione={personalizzazione} />;
 }
 
-// La striscia dei giorni in alto, dal più recente.
-type ProprietaStriscia = {
-  giorni: string[];
-  giorno: string;
-  onScegli: (giorno: string) => void;
-};
-
-function StrisciaGiorni({ giorni, giorno, onScegli }: ProprietaStriscia) {
-  return (
-    <div className="striscia-giorni" role="group" aria-label="Choose a day">
-      {giorni.map((voce) => (
-        <button
-          key={voce}
-          type="button"
-          className="giorno-pallina"
-          aria-pressed={voce === giorno}
-          onClick={() => onScegli(voce)}
-        >
-          <span className="testo-piccolo">{giornoSettimana(voce)}</span>
-          <strong>{Number(voce.slice(8, 10))}</strong>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-// Una voce della linea del tempo: un evento delle telecamere oppure un inserimento a mano.
+// Una voce dell'elenco: un evento delle telecamere oppure un inserimento a mano.
 type Voce = {
   ora: string;
   evento: Evento | null;
@@ -76,68 +62,209 @@ function confrontaOra(a: Voce, b: Voce): number {
   return 0;
 }
 
-type ProprietaLinea = {
+function tipoDellaVoce(voce: Voce): TipoVoce {
+  if (voce.evento !== null) {
+    return voce.evento.tipo;
+  }
+  if (voce.inserimento !== null) {
+    return voce.inserimento.tipo;
+  }
+  return "bevuta";
+}
+
+type ProprietaDettagli = {
+  evento: Evento;
+  personalizzazione: Personalizzazione;
+};
+
+// I dettagli di un evento delle telecamere: cosa, dove, quanto è sicuro il modello e la foto di prova.
+function DettagliEvento({ evento, personalizzazione }: ProprietaDettagli) {
+  const [fotoMancante, setFotoMancante] = useState(false);
+  const descrizione = descriviEvento(evento, personalizzazione);
+  const indirizzoFoto = indirizzoFotoEvento(evento);
+  return (
+    <>
+      {evento.tipo === "pasto" && <EtichettaPasto quanto={evento.valori.quanto_mangiato} />}
+      {evento.tipo !== "pasto" && <p className="testo-secondario">{descrizione.dettaglio}</p>}
+      <p className="testo-secondario testo-piccolo">
+        {evento.stanza} · {Math.round(evento.confidenza * 100)}% confidence {evento.simulato && <EtichettaSimulato />}
+      </p>
+      {indirizzoFoto !== null && !fotoMancante && (
+        <img
+          className="evento-foto"
+          src={indirizzoFoto}
+          alt={"Evidence photo: " + descrizione.titolo}
+          loading="lazy"
+          onError={() => setFotoMancante(true)}
+        />
+      )}
+      {evento.ha_foto && indirizzoFoto === null && (
+        <div className="evento-foto evento-foto-segnaposto">
+          <Icona nome="foto" dimensione={28} />
+          <span>Evidence photo</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+// Titolo e dettaglio di un inserimento a mano, come per gli eventi.
+function testiInserimento(inserimento: InserimentoAMano): { titolo: string; dettaglio: string } {
+  if (inserimento.tipo === "bevuta") {
+    return { titolo: "Drank " + millilitri(inserimento.ml), dettaglio: testoBicchieri(inserimento) };
+  }
+  if (inserimento.tipo === "dose") {
+    return { titolo: "Took " + inserimento.nome, dettaglio: "Planned " + inserimento.orario_previsto };
+  }
+  let titolo = "Meal";
+  if (inserimento.cibi !== "") {
+    titolo = maiuscola(inserimento.cibi);
+  }
+  return { titolo: titolo, dettaglio: testoQuantoMangiato(inserimento.quanto) };
+}
+
+type ProprietaElenco = {
   eventi: Evento[];
   inserimenti: InserimentoAMano[];
   personalizzazione: Personalizzazione;
   onCancella: (id: string) => void;
-  // L'evento aperto da un avviso ("See it in History"): si evidenzia e si porta in vista. "" se nessuno.
+  // L'evento aperto da un avviso ("See it in History"): già aperto e portato in vista. "" se nessuno.
   eventoScelto: string;
 };
 
-function LineaDelTempo({ eventi, inserimenti, personalizzazione, onCancella, eventoScelto }: ProprietaLinea) {
-  const voci: Voce[] = [];
+// L'elenco del giorno: i filtri per tipo in alto, poi le voci divise per parte del giorno (Marco, 03/12: meno
+// "information dump").
+function ElencoDelGiorno({ eventi, inserimenti, personalizzazione, onCancella, eventoScelto }: ProprietaElenco) {
+  const [filtro, setFiltro] = useState<Categoria | "">("");
+  const tutte: Voce[] = [];
   for (const evento of eventi) {
     // Le visite al bagno si vedono solo se la famiglia le ha accese.
     if (evento.tipo === "visita_bagno" && !personalizzazione.regole.visite_bagno_attive) {
       continue;
     }
-    voci.push({ ora: oraDellaCasa(evento.inizio, personalizzazione.fuso_orario), evento: evento, inserimento: null });
+    tutte.push({ ora: oraDellaCasa(evento.inizio, personalizzazione.fuso_orario), evento: evento, inserimento: null });
   }
   for (const inserimento of inserimenti) {
-    voci.push({ ora: inserimento.ora, evento: null, inserimento: inserimento });
+    tutte.push({ ora: inserimento.ora, evento: null, inserimento: inserimento });
   }
-  voci.sort(confrontaOra);
-  const righe = [];
-  for (const voce of voci) {
-    if (voce.evento !== null) {
-      righe.push(
-        <RigaEvento
-          key={voce.evento.id}
-          evento={voce.evento}
-          personalizzazione={personalizzazione}
-          evidenziato={voce.evento.id === eventoScelto}
-        />,
-      );
-    }
-    if (voce.inserimento !== null) {
-      righe.push(
-        <RigaInserimento
-          key={voce.inserimento.id}
-          inserimento={voce.inserimento}
+  tutte.sort(confrontaOra);
 
-          onCancella={onCancella}
-        />,
-      );
+  // Quante voci per categoria: i filtri senza voci non si mostrano.
+  const conteggi: Record<Categoria, number> = { allarmi: 0, acqua: 0, cibo: 0, farmaci: 0, notte: 0, attivita: 0 };
+  for (const voce of tutte) {
+    const categoria = etichettaDelTipo(tipoDellaVoce(voce)).categoria;
+    conteggi[categoria] = conteggi[categoria] + 1;
+  }
+  const filtri = [];
+  for (const voce of CATEGORIE) {
+    if (conteggi[voce.categoria] === 0) {
+      continue;
+    }
+    filtri.push(
+      <button
+        key={voce.categoria}
+        type="button"
+        className={"filtro tipo-" + voce.categoria}
+        aria-pressed={filtro === voce.categoria}
+        onClick={() => setFiltro(voce.categoria)}
+      >
+        {voce.nome} <span className="filtro-numero">{conteggi[voce.categoria]}</span>
+      </button>,
+    );
+  }
+  const voci: Voce[] = [];
+  for (const voce of tutte) {
+    if (filtro === "" || etichettaDelTipo(tipoDellaVoce(voce)).categoria === filtro) {
+      voci.push(voce);
     }
   }
+
+  // Le parti del giorno, nell'ordine in cui arrivano le voci (già in ordine di ora).
+  const parti: { nome: string; voci: Voce[] }[] = [];
+  for (const voce of voci) {
+    const nome = parteDelGiorno(voce.ora);
+    if (parti.length === 0 || parti[parti.length - 1].nome !== nome) {
+      parti.push({ nome: nome, voci: [] });
+    }
+    parti[parti.length - 1].voci.push(voce);
+  }
+
+  function disegna(voce: Voce) {
+    if (voce.evento !== null) {
+      const evento = voce.evento;
+      const descrizione = descriviEvento(evento, personalizzazione);
+      return (
+        <VoceStorico
+          key={evento.id}
+          ora={voce.ora}
+          tipo={evento.tipo}
+          titolo={descrizione.titolo}
+          critica={descrizione.gravita === "critico"}
+          aMano={false}
+          evidenziata={evento.id === eventoScelto}
+        >
+          <DettagliEvento evento={evento} personalizzazione={personalizzazione} />
+        </VoceStorico>
+      );
+    }
+    if (voce.inserimento === null) {
+      return null;
+    }
+    const inserimento = voce.inserimento;
+    const testi = testiInserimento(inserimento);
+    const saltato = inserimento.tipo === "pasto" && inserimento.quanto === "niente";
+    return (
+      <VoceStorico
+        key={inserimento.id}
+        ora={voce.ora}
+        tipo={inserimento.tipo}
+        titolo={testi.titolo}
+        critica={saltato}
+        aMano={true}
+        evidenziata={false}
+      >
+        {testi.dettaglio !== "" && <p className="testo-secondario">{testi.dettaglio}</p>}
+        <div>
+          <button
+            type="button"
+            className="pulsante pulsante-pericolo"
+            aria-label={"Delete " + testi.titolo + " logged at " + voce.ora}
+            onClick={() => onCancella(inserimento.id)}
+          >
+            <Icona nome="cestino" /> Delete
+          </button>
+        </div>
+      </VoceStorico>
+    );
+  }
+
   return (
-    <section className="scheda">
-      <ol className="linea-tempo">{righe}</ol>
-    </section>
+    <div className="pila-larga">
+      <div className="filtri" role="group" aria-label="Show only">
+        <button type="button" className="filtro" aria-pressed={filtro === ""} onClick={() => setFiltro("")}>
+          All <span className="filtro-numero">{tutte.length}</span>
+        </button>
+        {filtri}
+      </div>
+      {parti.map((parte) => (
+        <section key={parte.nome} className="scheda parte-del-giorno" aria-label={parte.nome}>
+          <h2 className="parte-titolo">
+            {parte.nome} <span className="testo-secondario testo-piccolo">{parte.voci.length}</span>
+          </h2>
+          <ol className="lista-storico">{parte.voci.map(disegna)}</ol>
+        </section>
+      ))}
+    </div>
   );
 }
 
-// Casa dell'utente: senza telecamere la linea del tempo ha solo quello che ha segnato la famiglia.
+// Casa dell'utente: senza telecamere l'elenco ha solo quello che ha segnato la famiglia.
 function StoricoCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {
   const oggi = oggiNellaCasa(personalizzazione.fuso_orario);
   const [giorno, setGiorno] = useState(oggi);
   const { inserimenti, cancella } = useInserimenti(false);
 
-  const giorni: string[] = [];
-  for (let i = 0; i < GIORNI_NELLA_STRISCIA; i++) {
-    giorni.push(spostaGiorno(oggi, -i));
-  }
+  const giorni = giorniDellaStriscia(oggi, "");
   const delGiornoScelto = delGiorno(inserimenti, giorno);
 
   return (
@@ -146,11 +273,11 @@ function StoricoCasaUtente({ personalizzazione }: { personalizzazione: Personali
       <StrisciaGiorni giorni={giorni} giorno={giorno} onScegli={setGiorno} />
       {delGiornoScelto.length === 0 && (
         <p className="scheda testo-secondario">
-          Nothing was logged on this day. You can log drinks and meals on Today.
+          Nothing was logged on this day. You can log drinks, meals and doses on Water, Food and Medications.
         </p>
       )}
       {delGiornoScelto.length > 0 && (
-        <LineaDelTempo
+        <ElencoDelGiorno
           eventi={[]}
           inserimenti={delGiornoScelto}
           personalizzazione={personalizzazione}
@@ -227,13 +354,7 @@ function StoricoCasaDemo() {
   }
 
   // Gli ultimi giorni della casa demo, dal più recente, senza andare prima del primo giorno.
-  const giorni: string[] = [];
-  for (let i = 0; i < GIORNI_NELLA_STRISCIA; i++) {
-    const voce = spostaGiorno(periodo.al, -i);
-    if (voce >= periodo.dal) {
-      giorni.push(voce);
-    }
-  }
+  const giorni = giorniDellaStriscia(periodo.al, periodo.dal);
 
   let contenuto = <Caricamento errore={errore} />;
   if (personalizzazione !== null && eventi !== null) {
@@ -242,7 +363,7 @@ function StoricoCasaDemo() {
       contenuto = <p className="scheda testo-secondario">Nothing was recorded on this day.</p>;
     } else {
       contenuto = (
-        <LineaDelTempo
+        <ElencoDelGiorno
           eventi={eventi}
           inserimenti={delGiornoScelto}
           personalizzazione={personalizzazione}
