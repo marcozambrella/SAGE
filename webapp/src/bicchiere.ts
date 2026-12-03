@@ -3,7 +3,9 @@
 //   vicine, così una spinta diventa un'onda che corre da una parete all'altra. Sopra c'è un'onda leggera sempre accesa.
 // - Il bicchiere si sposta e si inclina solo un poco, col dito o col mouse, e torna al suo posto con una molla.
 //   L'acqua resta in piano mentre il vetro si inclina, e i colpi del bicchiere la fanno ondeggiare.
-// - Il vetro è trasparente; pareti, bordo e fondo hanno i riflessi metallici e cangianti del "liquid chrome".
+// - Il vetro è "Liquid Glass" (Marco, terzo giro): trasparente e spesso, senza colore. Verso i bordi fa da lente
+//   (una fascia più chiara e una linea scura sottile), l'orlo è una linea di luce, sopra c'è un velo appena smerigliato
+//   e i riflessi bianchi sono netti, su pareti e bocca. Il solo colore è quello dell'acqua.
 // Le misure sono in px di un bicchiere largo LARGHEZZA: il componente scala il disegno alla misura vera del canvas.
 
 export const LARGHEZZA = 220;
@@ -19,6 +21,8 @@ const FONDO = 18;
 const ELLISSE = 9;
 // L'acqua al 100% dell'obiettivo arriva qui, non fino all'orlo.
 const PIENO = 0.9;
+// Il fondo dell'interno: metà larghezza dove la parete interna incontra il fondo spesso.
+const FONDO_INTERNO = MEZZO_FONDO - PARETE + ((MEZZA_BOCCA - MEZZO_FONDO) * FONDO) / ALTO;
 // Quante molle ha la superficie.
 const COLONNE = 32;
 // Quanto si può spostare (px) e inclinare (radianti) il bicchiere.
@@ -233,68 +237,117 @@ function contornoEsterno(ctx: CanvasRenderingContext2D) {
 
 // L'interno, dove sta l'acqua.
 function contornoInterno(ctx: CanvasRenderingContext2D) {
-  const fondoInterno = MEZZO_FONDO - PARETE + ((MEZZA_BOCCA - MEZZO_FONDO) * FONDO) / ALTO;
   ctx.beginPath();
   ctx.moveTo(-MEZZA_BOCCA + PARETE, -ALTO);
-  ctx.lineTo(-fondoInterno, -FONDO);
-  ctx.quadraticCurveTo(0, -FONDO + ELLISSE, fondoInterno, -FONDO);
+  ctx.lineTo(-FONDO_INTERNO, -FONDO);
+  ctx.quadraticCurveTo(0, -FONDO + ELLISSE, FONDO_INTERNO, -FONDO);
   ctx.lineTo(MEZZA_BOCCA - PARETE, -ALTO);
   ctx.closePath();
 }
 
-// Il cromo liquido: bande di metallo chiaro e scuro con riflessi rosa, azzurri e lilla, che scorrono piano e si
-// spostano quando il bicchiere si inclina.
-function cromo(ctx: CanvasRenderingContext2D, stato: StatoBicchiere): CanvasGradient {
-  let scorre = stato.inclinazione * 260;
-  if (!stato.fermo) {
-    scorre = scorre + Math.sin(stato.tempo * 0.6) * 34;
+// La superficie dell'acqua da parete a parete, chiusa sotto: serve per riempirla.
+function percorsoAcqua(ctx: CanvasRenderingContext2D, punti: number[]) {
+  ctx.beginPath();
+  ctx.moveTo(xDellaColonna(0), punti[0]);
+  for (let i = 1; i < COLONNE; i++) {
+    ctx.lineTo(xDellaColonna(i), punti[i]);
   }
-  const gradiente = ctx.createLinearGradient(-MEZZA_BOCCA + scorre, -ALTO, MEZZA_BOCCA + scorre, 0);
-  gradiente.addColorStop(0, "#59606b");
-  gradiente.addColorStop(0.12, "#f4f7fb");
-  gradiente.addColorStop(0.22, "#9aa3b0");
-  gradiente.addColorStop(0.34, "#ffd3ec");
-  gradiente.addColorStop(0.44, "#eef7ff");
-  gradiente.addColorStop(0.55, "#a6eef0");
-  gradiente.addColorStop(0.66, "#7b8592");
-  gradiente.addColorStop(0.78, "#ffffff");
-  gradiente.addColorStop(0.9, "#cbb9ff");
-  gradiente.addColorStop(1, "#59606b");
-  return gradiente;
+  ctx.lineTo(MEZZA_BOCCA, 4);
+  ctx.lineTo(-MEZZA_BOCCA, 4);
+  ctx.closePath();
+}
+
+// Una fascia lungo il bordo, dentro il vetro: la linea del contorno esterno, larga il doppio e tagliata sulla sagoma,
+// così ne resta solo la metà interna.
+function fasciaDelBordo(ctx: CanvasRenderingContext2D, larghezza: number, colore: string) {
+  ctx.save();
+  contornoEsterno(ctx);
+  ctx.closePath();
+  ctx.clip();
+  ctx.lineWidth = larghezza * 2;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = colore;
+  contornoEsterno(ctx);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// La x della parete esterna sinistra all'altezza y (y negativo, verso l'alto).
+function xParete(y: number): number {
+  return -MEZZO_FONDO - ((MEZZA_BOCCA - MEZZO_FONDO) * -y) / ALTO;
+}
+
+// Un riflesso lungo e netto che segue una parete, "dentro" px all'interno del bordo. Sfuma alle due punte.
+// lato 1 è la parete sinistra, -1 quella destra (lo specchio).
+function riflessoSullaParete(
+  ctx: CanvasRenderingContext2D,
+  lato: number,
+  dentro: number,
+  da: number,
+  a: number,
+  larghezza: number,
+  forza: number,
+) {
+  const gradiente = ctx.createLinearGradient(0, da, 0, a);
+  gradiente.addColorStop(0, "rgba(255, 255, 255, 0)");
+  gradiente.addColorStop(0.18, "rgba(255, 255, 255, " + forza + ")");
+  gradiente.addColorStop(0.65, "rgba(255, 255, 255, " + forza * 0.8 + ")");
+  gradiente.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.strokeStyle = gradiente;
+  ctx.lineWidth = larghezza;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(lato * (xParete(da) + dentro), da);
+  ctx.lineTo(lato * (xParete(a) + dentro), a);
+  ctx.stroke();
 }
 
 export function disegna(ctx: CanvasRenderingContext2D, stato: StatoBicchiere) {
   ctx.clearRect(0, 0, LARGHEZZA, ALTEZZA);
   const baseX = LARGHEZZA / 2 + stato.spostamento;
   const baseY = ALTEZZA - 22;
+  const conAcqua = stato.livello > 0.004;
+  // Quando il bicchiere si inclina, i riflessi scivolano un poco sulle pareti (fermo: inclinazione 0)
+  const luce = stato.inclinazione * 40;
 
   // L'ombra morbida sotto il bicchiere, sul piano (non si inclina)
   const ombra = ctx.createRadialGradient(baseX, baseY + 4, 4, baseX, baseY + 4, MEZZO_FONDO + 24);
-  ombra.addColorStop(0, "rgba(60, 70, 90, 0.28)");
+  ombra.addColorStop(0, "rgba(60, 70, 90, 0.26)");
   ombra.addColorStop(1, "rgba(60, 70, 90, 0)");
   ctx.fillStyle = ombra;
   ctx.beginPath();
   ctx.ellipse(baseX, baseY + 4, MEZZO_FONDO + 24, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // La luce che il fondo spesso (e l'acqua) concentra sul piano: una macchia chiara dentro l'ombra
+  let coloreCaustica = "rgba(255, 255, 255, 0.7)";
+  if (conAcqua) {
+    coloreCaustica = "rgba(170, 220, 255, 0.75)";
+  }
+  const caustica = ctx.createRadialGradient(baseX + 12, baseY + 5, 1, baseX + 12, baseY + 5, 30);
+  caustica.addColorStop(0, coloreCaustica);
+  caustica.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = caustica;
+  ctx.beginPath();
+  ctx.ellipse(baseX + 12, baseY + 5, 30, 6, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.save();
   ctx.translate(baseX, baseY);
   ctx.rotate(stato.inclinazione);
 
-  // Il vetro: quasi trasparente, appena azzurro, più chiaro sui lati
-  const vetro = ctx.createLinearGradient(-MEZZA_BOCCA, 0, MEZZA_BOCCA, 0);
-  vetro.addColorStop(0, "rgba(255, 255, 255, 0.5)");
-  vetro.addColorStop(0.25, "rgba(225, 238, 250, 0.16)");
-  vetro.addColorStop(0.75, "rgba(225, 238, 250, 0.12)");
-  vetro.addColorStop(1, "rgba(255, 255, 255, 0.42)");
+  // Il velo smerigliato: bianco appena velato, più chiaro in alto dove prende la luce
+  const velo = ctx.createLinearGradient(0, -ALTO, 0, 0);
+  velo.addColorStop(0, "rgba(255, 255, 255, 0.3)");
+  velo.addColorStop(0.5, "rgba(255, 255, 255, 0.14)");
+  velo.addColorStop(1, "rgba(255, 255, 255, 0.22)");
   contornoEsterno(ctx);
   ctx.closePath();
-  ctx.fillStyle = vetro;
+  ctx.fillStyle = velo;
   ctx.fill();
 
   // L'acqua, tagliata sulla forma dell'interno. La superficie resta in piano nel mondo: nel bicchiere inclinato pende
   // al contrario dell'inclinazione.
-  if (stato.livello > 0.004) {
+  if (conAcqua) {
     const livello = yDelLivello(stato.livello);
     const pendenza = Math.tan(stato.inclinazione);
     const punti: number[] = [];
@@ -308,15 +361,18 @@ export function disegna(ctx: CanvasRenderingContext2D, stato: StatoBicchiere) {
     const acqua = ctx.createLinearGradient(0, livello - 10, 0, 0);
     acqua.addColorStop(0, "rgba(130, 200, 244, 0.82)");
     acqua.addColorStop(1, "rgba(40, 112, 182, 0.9)");
-    ctx.beginPath();
-    ctx.moveTo(xDellaColonna(0), punti[0]);
-    for (let i = 1; i < COLONNE; i++) {
-      ctx.lineTo(xDellaColonna(i), punti[i]);
-    }
-    ctx.lineTo(MEZZA_BOCCA, 4);
-    ctx.lineTo(-MEZZA_BOCCA, 4);
-    ctx.closePath();
+    percorsoAcqua(ctx, punti);
     ctx.fillStyle = acqua;
+    ctx.fill();
+    // La lente del vetro: vicino alle pareti l'acqua si vede più scura e stretta, al centro più chiara
+    const lente = ctx.createLinearGradient(-MEZZA_BOCCA, 0, MEZZA_BOCCA, 0);
+    lente.addColorStop(0, "rgba(8, 44, 96, 0.34)");
+    lente.addColorStop(0.2, "rgba(8, 44, 96, 0)");
+    lente.addColorStop(0.45, "rgba(255, 255, 255, 0.1)");
+    lente.addColorStop(0.8, "rgba(8, 44, 96, 0)");
+    lente.addColorStop(1, "rgba(8, 44, 96, 0.3)");
+    percorsoAcqua(ctx, punti);
+    ctx.fillStyle = lente;
     ctx.fill();
     // La pelle chiara della superficie e la fascia di luce appena sotto
     ctx.beginPath();
@@ -325,7 +381,7 @@ export function disegna(ctx: CanvasRenderingContext2D, stato: StatoBicchiere) {
       ctx.lineTo(xDellaColonna(i), punti[i]);
     }
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "rgba(232, 247, 255, 0.95)";
+    ctx.strokeStyle = "rgba(238, 249, 255, 0.95)";
     ctx.stroke();
     ctx.translate(0, 6);
     ctx.lineWidth = 7;
@@ -349,46 +405,91 @@ export function disegna(ctx: CanvasRenderingContext2D, stato: StatoBicchiere) {
   }
   ctx.globalAlpha = 1;
 
-  // I riflessi lunghi sul vetro: uno largo a sinistra, uno sottile a destra
-  const riflesso = ctx.createLinearGradient(0, -ALTO, 0, -FONDO);
-  riflesso.addColorStop(0, "rgba(255, 255, 255, 0.75)");
-  riflesso.addColorStop(1, "rgba(255, 255, 255, 0.05)");
-  ctx.strokeStyle = riflesso;
-  ctx.lineCap = "round";
-  ctx.lineWidth = 7;
+  // Il fondo spesso: un blocco di vetro pieno, più chiaro in basso; con l'acqua sopra ne prende un po' il colore
+  let coloreFondo = "rgba(255, 255, 255, 0.12)";
+  if (conAcqua) {
+    coloreFondo = "rgba(120, 190, 240, 0.34)";
+  }
+  ctx.save();
+  contornoEsterno(ctx);
+  ctx.closePath();
+  ctx.clip();
+  const fondo = ctx.createLinearGradient(0, -FONDO, 0, 0);
+  fondo.addColorStop(0, coloreFondo);
+  fondo.addColorStop(1, "rgba(255, 255, 255, 0.55)");
   ctx.beginPath();
-  ctx.moveTo(-MEZZA_BOCCA + 17, -ALTO + 20);
-  ctx.lineTo(-MEZZO_FONDO + 14, -FONDO - 14);
-  ctx.stroke();
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(MEZZA_BOCCA - 16, -ALTO + 26);
-  ctx.lineTo(MEZZA_BOCCA - 19, -ALTO + 92);
-  ctx.stroke();
+  ctx.moveTo(-MEZZA_BOCCA, -FONDO);
+  ctx.lineTo(-FONDO_INTERNO, -FONDO);
+  ctx.quadraticCurveTo(0, -FONDO + ELLISSE, FONDO_INTERNO, -FONDO);
+  ctx.lineTo(MEZZA_BOCCA, -FONDO);
+  ctx.lineTo(MEZZA_BOCCA, 2);
+  ctx.lineTo(-MEZZA_BOCCA, 2);
+  ctx.closePath();
+  ctx.fillStyle = fondo;
+  ctx.fill();
+  ctx.restore();
 
-  // Pareti, fondo e bordo in cromo liquido
-  const metallo = cromo(ctx, stato);
-  ctx.strokeStyle = metallo;
+  // Lo spessore del vetro e la lente dei bordi: fuori una linea scura sottilissima che lo stacca dalla scheda, dentro
+  // una fascia chiara larga (il vetro spesso visto di taglio), una linea scura dove la luce si piega e l'orlo di luce
   ctx.lineJoin = "round";
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = "rgba(30, 50, 70, 0.22)";
   contornoEsterno(ctx);
   ctx.stroke();
-  ctx.lineWidth = 2;
-  ctx.globalAlpha = 0.7;
+  fasciaDelBordo(ctx, 12, "rgba(255, 255, 255, 0.2)");
+  fasciaDelBordo(ctx, 5, "rgba(60, 80, 100, 0.13)");
+  fasciaDelBordo(ctx, 1.6, "rgba(255, 255, 255, 0.95)");
+  // La parete interna e il fondo interno: linee di luce sottili
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
   contornoInterno(ctx);
   ctx.stroke();
-  ctx.globalAlpha = 1;
-  // Il fondo spesso: un'ellisse di vetro e cromo
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.ellipse(0, -FONDO / 2, MEZZO_FONDO - 4, ELLISSE / 2 + 2, 0, 0, Math.PI);
+  ctx.moveTo(-MEZZO_FONDO + 12, -3);
+  ctx.quadraticCurveTo(0, 1, MEZZO_FONDO - 12, -3);
   ctx.stroke();
-  // La bocca: l'ellisse in alto, vista appena dall'alto
-  ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
-  ctx.lineWidth = 4.5;
+
+  // I riflessi bianchi netti: uno lungo e sottile a sinistra con un alone largo accanto, uno corto a destra
+  riflessoSullaParete(ctx, 1, 18 + luce, -ALTO + 14, -FONDO - 8, 12, 0.2);
+  riflessoSullaParete(ctx, 1, 9 + luce, -ALTO + 16, -FONDO - 12, 3, 0.95);
+  riflessoSullaParete(ctx, -1, 7 - luce, -ALTO + 20, -ALTO + 118, 2, 0.8);
+
+  // La bocca vista appena dall'alto: dentro un velo, dietro una linea di luce sottile, davanti l'orlo pieno di luce,
+  // e due punti di luce netti sul labbro
+  ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
   ctx.beginPath();
   ctx.ellipse(0, -ALTO, MEZZA_BOCCA, ELLISSE, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = "rgba(30, 50, 70, 0.2)";
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.beginPath();
+  ctx.ellipse(0, -ALTO, MEZZA_BOCCA - PARETE, ELLISSE - 2, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.beginPath();
+  ctx.ellipse(0, -ALTO, MEZZA_BOCCA, ELLISSE, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+  ctx.beginPath();
+  ctx.ellipse(0, -ALTO, MEZZA_BOCCA, ELLISSE, 0, 0, Math.PI);
+  ctx.stroke();
+  const scivola = stato.inclinazione * 0.8;
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.ellipse(0, -ALTO, MEZZA_BOCCA, ELLISSE, 0, Math.PI * 0.64 + scivola, Math.PI * 0.84 + scivola);
+  ctx.stroke();
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.ellipse(0, -ALTO, MEZZA_BOCCA, ELLISSE, 0, Math.PI * 1.66 + scivola, Math.PI * 1.78 + scivola);
   ctx.stroke();
 
   ctx.restore();
