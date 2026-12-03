@@ -81,6 +81,16 @@ Niente più bot Telegram: il backend scrive allarmi e promemoria come `Avviso` (
   rapporto tra pixel scesi e altezza del contenitore nello stesso fotogramma, quindi vale anche se il contenitore
   è più lontano o più vicino. Se `contenitore_id` è nella personalizzazione, il backend ricalcola
   `ml = percentuale / 100 × capienza_ml` di quel contenitore; altrimenti tiene i ml del programma di casa.
+- **Livello della bottiglia dalle 21 alle 21** (Marco, 04/12): alle 21 il programma di casa legge il livello della
+  bottiglia appoggiata e manda un evento `bottiglia_giorno` per le 24 ore appena finite (`inizio` le 21 del giorno
+  prima, `fine` le 21 di oggi), con i due livelli, `piu_persone` e `riempita`. Il backend applica la regola solo se
+  in quelle 24 ore c'era una persona sola (nessun fotogramma con due o più persone), la bottiglia non è mai stata
+  riempita o cambiata e i due livelli sono letti. In quel caso i ml bevuti dalla bottiglia diventano una media
+  pesata: 60% `(livello_inizio − livello_fine) / 100 × capienza_ml` e 40% la somma delle bevute coordinate dalla
+  bottiglia nelle stesse 24 ore. La differenza rispetto alla somma va in `correzione_bottiglia_ml` del giorno in cui
+  finiscono le 24 ore ed è già compresa in `acqua_ml`. Bicchieri e tazze si sommano come prima. Altrimenti
+  `correzione_bottiglia_ml` è `null` e resta la regola di sempre. Gli eventi `bottiglia_giorno` servono ai report e
+  non compaiono in `GET /demo/eventi` senza `tipo`.
 - **Aderenza ai farmaci**: `null` se nel periodo non c'è ancora nessuna dose valutata.
 - **Quanto ha mangiato** (Marco, 25/11): niente percentuale, tre categorie. Il programma di casa arrotonda la
   percentuale del piatto: sotto il 35% `meno_di_meta`, dal 35 al 75% `meta`, oltre il 75% `tutto`; `null` se non

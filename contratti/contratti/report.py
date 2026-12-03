@@ -59,6 +59,10 @@ class CambiamentoRoutine(BaseModel):
 class ReportGiornaliero(BaseModel):
     data: datetime.date
     acqua_ml: float
+    # Correzione dei ml bevuti dalla bottiglia con il livello dalle 21 alle 21 (Marco, 04/12), già compresa in
+    # acqua_ml: 60% calo del livello + 40% somma delle bevute dalla bottiglia, meno quella somma. None se quel giorno
+    # la regola non valeva (più persone, bottiglia riempita, livello non letto).
+    correzione_bottiglia_ml: float | None = None
     obiettivo_acqua_ml: int
     bevute: int
     dosi: list[DoseFarmaco]
@@ -85,6 +89,10 @@ class RiassuntoGiorno(BaseModel):
 
     data: datetime.date
     acqua_ml: float
+    # Correzione dei ml bevuti dalla bottiglia con il livello dalle 21 alle 21 (Marco, 04/12), già compresa in
+    # acqua_ml: 60% calo del livello + 40% somma delle bevute dalla bottiglia, meno quella somma. None se quel giorno
+    # la regola non valeva (più persone, bottiglia riempita, livello non letto).
+    correzione_bottiglia_ml: float | None = None
     dosi_previste: int
     dosi_in_orario: int
     dosi_in_ritardo: int

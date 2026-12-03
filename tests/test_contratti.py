@@ -48,6 +48,8 @@ ESEMPI = [
     evento_esempio("agitazione", {"inversioni": 14}),
     evento_esempio("inattivita", {"ultima_telecamera_id": "cucina"}),
     evento_esempio("visita_bagno", {"zona_id": "porta-bagno"}),
+    evento_esempio("bottiglia_giorno", {"contenitore_id": "bottiglia", "capienza_ml": 1500, "livello_inizio": 92.0,
+                                        "livello_fine": 31.5, "piu_persone": False, "riempita": False}),
 ]
 
 

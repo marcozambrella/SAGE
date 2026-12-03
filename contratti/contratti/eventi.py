@@ -136,6 +136,24 @@ class ValoriVisitaBagno(BaseModel):
     zona_id: str
 
 
+class ValoriBottigliaGiorno(BaseModel):
+    """Livello della bottiglia dalle 21 alle 21 (Marco, 04/12): lo si legge alle 21 (bottiglia appoggiata e
+    visibile) e il calo nelle 24 ore corregge i ml bevuti dalla bottiglia. inizio = le 21 del giorno prima,
+    fine = le 21 del giorno a cui va la correzione. La regola la applica il backend: vale solo con una persona sola,
+    bottiglia mai riempita e i due livelli letti; altrimenti resta la somma delle bevute."""
+
+    # Il contenitore della personalizzazione, se riconosciuto: il backend usa la sua capienza.
+    contenitore_id: str | None = None
+    capienza_ml: float
+    # Percentuale di altezza piena della bottiglia (0-100), come in ValoriBevuta. None se non si è potuta leggere.
+    livello_inizio: float | None
+    livello_fine: float | None
+    # Almeno un fotogramma di una telecamera con due o più persone nelle 24 ore (solo conteggio, Marco 04/12).
+    piu_persone: bool
+    # Il livello è salito almeno una volta nelle 24 ore (riempita o cambiata): la regola non vale (Marco, 04/12).
+    riempita: bool
+
+
 class EventoCaduta(EventoBase):
     tipo: Literal["caduta"]
     valori: ValoriCaduta
@@ -186,10 +204,15 @@ class EventoVisitaBagno(EventoBase):
     valori: ValoriVisitaBagno
 
 
+class EventoBottigliaGiorno(EventoBase):
+    tipo: Literal["bottiglia_giorno"]
+    valori: ValoriBottigliaGiorno
+
+
 # Un evento è uno di questi tipi: il campo "tipo" dice quale (e quindi che "valori" aspettarsi).
 Evento = Annotated[
     EventoCaduta | EventoUscita | EventoBevuta | EventoFarmaco | EventoPasto | EventoAlzataNotturna | EventoSonno
-    | EventoAgitazione | EventoInattivita | EventoVisitaBagno,
+    | EventoAgitazione | EventoInattivita | EventoVisitaBagno | EventoBottigliaGiorno,
     Field(discriminator="tipo"),
 ]
 
