@@ -66,6 +66,7 @@ def leggi_fotogrammi(percorso: str, fps: float, quanti: int) -> list:
         if fotogramma is None:
             break
         immagini.append(fotogramma.immagine)
+    video.ferma()  # il video non è finito: si ferma il thread di lettura
     return immagini
 
 
