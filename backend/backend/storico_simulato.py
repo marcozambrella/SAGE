@@ -114,6 +114,10 @@ VISITE_BAGNO_MASSIME = 6
 DURATA_MASSIMA_VISITA = 8
 # una sola inattività in tutto lo storico: di giorno, per poco più delle ore_inattivita della personalizzazione
 MINUTI_IN_PIU_INATTIVITA = (15, 60)
+# bottiglia dalle 21 alle 21 (API.md, Marco 04/12): il livello scende un po' più delle bevute viste dalla bottiglia
+# (sorsi che la telecamera non vede). In tre giorni la regola non vale, così la demo mostra tutti i casi.
+CALO_IN_PIU_BOTTIGLIA = (1.0, 1.3)
+GIORNI_SENZA_REGOLA_BOTTIGLIA = ["piu_persone", "riempita", "senza_lettura"]
 
 # Usata solo se la casa demo non ha ancora una personalizzazione (di solito la manda il programma di casa).
 PERSONALIZZAZIONE_DEMO = Personalizzazione(
@@ -482,6 +486,50 @@ def cadute_e_uscite(
     return eventi
 
 
+def bottiglia_del_giorno(
+    rng: random.Random, data: datetime.date, personalizzazione: Personalizzazione, fuso: ZoneInfo, altri: list,
+    caso: str
+) -> list:
+    """L'evento bottiglia_giorno delle 24 ore che finiscono alle 21 di `data`, coerente con le bevute simulate dalla
+    bottiglia (`altri`: gli eventi del giorno). `caso`: "valida", oppure uno di GIORNI_SENZA_REGOLA_BOTTIGLIA.
+    Nessun evento se la personalizzazione non ha una bottiglia."""
+    bottiglia = None
+    for contenitore in personalizzazione.contenitori:
+        if bottiglia is None and contenitore.tipo == "bottiglia":
+            bottiglia = contenitore
+    if bottiglia is None:
+        return []
+    # le bevute sono tra le 7:30 e le 19: dentro le 24 ore dalle 21 di ieri
+    bevuti_ml = 0.0
+    for dati in altri:
+        if dati["tipo"] == "bevuta" and dati["valori"]["contenitore"] == "bottiglia":
+            bevuti_ml = bevuti_ml + dati["valori"]["ml"]
+    minimo, massimo = CALO_IN_PIU_BOTTIGLIA
+    calo = bevuti_ml * rng.uniform(minimo, massimo) / bottiglia.capienza_ml * 100
+    livello_inizio = rng.uniform(min(calo + 5, 100), 100)
+    livello_fine = max(livello_inizio - calo, 0)
+    # il giorno scelto, oppure più di una bottiglia in un giorno: per forza l'ha riempita
+    riempita = caso == "riempita" or calo > 95
+    if riempita:
+        # riempita nel pomeriggio: alle 21 è più piena di quanto dicono le bevute
+        livello_fine = rng.uniform(60, 95)
+    valori = {
+        "contenitore_id": bottiglia.id,
+        "capienza_ml": bottiglia.capienza_ml,
+        "livello_inizio": round(livello_inizio, 1),
+        "livello_fine": round(livello_fine, 1),
+        # una visita: qualche fotogramma con due persone
+        "piu_persone": caso == "piu_persone",
+        "riempita": riempita,
+    }
+    # alle 21 la bottiglia non si vedeva
+    if caso == "senza_lettura":
+        valori["livello_fine"] = None
+    inizio = momento(data - datetime.timedelta(days=1), 21 * 60, fuso)
+    fine = momento(data, 21 * 60, fuso)
+    return [dati_evento(rng, personalizzazione, "bottiglia_giorno", inizio, fine, "kitchen", valori)]
+
+
 def eventi_del_giorno(
     rng: random.Random,
     data: datetime.date,
@@ -493,6 +541,8 @@ def eventi_del_giorno(
     poca_acqua: bool,
     con_sonno: bool,
     inattivo: bool,
+    rng_bottiglia: random.Random,
+    caso_bottiglia: str,
 ) -> list[EventoBase]:
     fuso = ZoneInfo(personalizzazione.fuso_orario)
     tutti = []
@@ -506,6 +556,8 @@ def eventi_del_giorno(
     tutti.extend(visite_al_bagno_di_giorno(rng, data, personalizzazione, fuso))
     if inattivo:
         tutti = con_inattivita(rng, data, personalizzazione, fuso, tutti)
+    # per ultima e con il suo generatore: gli eventi di prima restano uguali, con gli stessi id
+    tutti.extend(bottiglia_del_giorno(rng_bottiglia, data, personalizzazione, fuso, tutti, caso_bottiglia))
 
     eventi = []
     numero = 0
@@ -534,6 +586,11 @@ def genera_storico(
     primo_massimo = max(numero_giorni - GIORNI_DI_POCA_ACQUA, 0)
     primo_poca_acqua = rng.randint(primo_minimo, primo_massimo)
     giorno_inattivo = rng.randrange(numero_giorni)
+    # la bottiglia ha un generatore suo (aggiunta il 04/12): lo storico di prima resta identico e ricaricarlo online
+    # aggiunge solo le bottiglie, senza doppioni
+    rng_bottiglia = random.Random(seme + 1)
+    quanti_senza_regola = min(len(GIORNI_SENZA_REGOLA_BOTTIGLIA), numero_giorni)
+    giorni_senza_regola = rng_bottiglia.sample(range(numero_giorni), quanti_senza_regola)
     eventi = []
     for indice in range(numero_giorni):
         data = dal + datetime.timedelta(days=indice)
@@ -542,8 +599,12 @@ def genera_storico(
         # il sonno del primo giorno comincerebbe il giorno prima: /demo/periodo aprirebbe un giorno quasi vuoto
         con_sonno = indice > 0
         inattivo = indice == giorno_inattivo
+        caso_bottiglia = "valida"
+        for posizione in range(quanti_senza_regola):
+            if giorni_senza_regola[posizione] == indice:
+                caso_bottiglia = GIORNI_SENZA_REGOLA_BOTTIGLIA[posizione]
         eventi.extend(eventi_del_giorno(rng, data, personalizzazione, seme, vietati, permessi, con_caduta,
-                                        poca_acqua, con_sonno, inattivo))
+                                        poca_acqua, con_sonno, inattivo, rng_bottiglia, caso_bottiglia))
     return eventi
 
 

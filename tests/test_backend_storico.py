@@ -148,7 +148,9 @@ def test_storico_comincia_dal_primo_giorno():
     roma = ZoneInfo(PERSONALIZZAZIONE_DEMO.fuso_orario)
     primo = eventi[0].inizio
     for evento in eventi:
-        primo = min(primo, evento.inizio)
+        # come /demo/periodo: la bottiglia dalle 21 alle 21 comincia per forza il giorno prima e non conta
+        if evento.tipo != "bottiglia_giorno":
+            primo = min(primo, evento.inizio)
     # /demo/periodo apre lo storico dal primo evento: niente sonno iniziato il giorno prima
     assert primo.astimezone(roma).date() == DAL
 
@@ -217,7 +219,8 @@ def test_una_sola_inattivita_e_nessuno_visto_in_quelle_ore():
     ore = (ricompare - ultima_volta).total_seconds() / 3600
     assert PERSONALIZZAZIONE_DEMO.regole.ore_inattivita < ore < PERSONALIZZAZIONE_DEMO.regole.ore_inattivita + 1.5
     for evento in eventi:
-        if evento.tipo == "inattivita":
+        # la bottiglia copre le 24 ore ma è una lettura delle 21, non una persona vista
+        if evento.tipo == "inattivita" or evento.tipo == "bottiglia_giorno":
             continue
         fine = evento.fine
         if fine is None:
@@ -251,6 +254,52 @@ def test_cambiamenti_solo_nella_settimana_difficile():
         settimana = calcola_report_periodo("settimanale", dal, dal + datetime.timedelta(days=6), eventi,
                                            PERSONALIZZAZIONE_DEMO, DOPO)
         assert settimana.cambiamenti == []
+
+
+def test_una_bottiglia_al_giorno_coerente_con_le_bevute():
+    eventi = genera_storico(PERSONALIZZAZIONE_DEMO, DAL, AL, SEME_PREDEFINITO)
+    roma = ZoneInfo(PERSONALIZZAZIONE_DEMO.fuso_orario)
+    bottiglie = []
+    for evento in eventi:
+        if evento.tipo == "bottiglia_giorno":
+            bottiglie.append(evento)
+    assert len(bottiglie) == 28
+    casi = Counter()
+    for bottiglia in bottiglie:
+        assert bottiglia.simulato is True
+        assert bottiglia.id.startswith("sim-7-")
+        assert bottiglia.valori.contenitore_id == "bottiglia"
+        # dalle 21 del giorno prima alle 21
+        assert bottiglia.fine.astimezone(roma).hour == 21
+        assert bottiglia.fine - bottiglia.inizio == datetime.timedelta(days=1)
+        if bottiglia.valori.piu_persone:
+            casi["piu_persone"] = casi["piu_persone"] + 1
+        if bottiglia.valori.riempita:
+            casi["riempita"] = casi["riempita"] + 1
+        if bottiglia.valori.livello_fine is None:
+            casi["senza_lettura"] = casi["senza_lettura"] + 1
+    # ogni caso in cui la regola non vale, così la demo li mostra tutti; riempita anche nei giorni in cui ha bevuto
+    # più di una bottiglia
+    assert casi["piu_persone"] == 1
+    assert casi["senza_lettura"] == 1
+    assert 1 <= casi["riempita"] <= 8
+
+    senza_correzione = 0
+    for giorno in report_dei_giorni(eventi):
+        if giorno.correzione_bottiglia_ml is None:
+            senza_correzione = senza_correzione + 1
+            continue
+        # il livello scende un po' più delle bevute viste: la correzione è positiva e piccola (1 ml in più per i
+        # livelli arrotondati a un decimale: 0.05% di 1500 ml ciascuno)
+        bevuti_dalla_bottiglia = 0.0
+        for evento in eventi:
+            if evento.tipo != "bevuta" or evento.valori.contenitore != "bottiglia":
+                continue
+            if evento.inizio.astimezone(roma).date() == giorno.data:
+                bevuti_dalla_bottiglia = bevuti_dalla_bottiglia + evento.valori.ml
+        assert 0 <= giorno.correzione_bottiglia_ml <= 0.6 * 0.3 * bevuti_dalla_bottiglia + 1
+    # la regola vale nella maggior parte dei giorni
+    assert 3 <= senza_correzione <= 10
 
 
 def test_bevute_con_il_contenitore_della_personalizzazione():
