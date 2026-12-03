@@ -1,0 +1,206 @@
+# SAGE benchmarks
+
+Numbers measured on **public datasets only**. Marco's own recordings are used for the demo, never for choosing
+thresholds or reporting results. Weights are not in this repository: they come from the Kaggle kernels in
+`allenamento/kaggle/` (commands at the end).
+
+How to read the tables:
+- **Test** means videos or subjects never used for training or for choosing thresholds; thresholds were chosen on a
+  separate validation split.
+- For the object detectors (door, medication, plate), the public datasets only provide train and validation
+  splits. The reported numbers are on validation, which is also where the best epoch was picked, so they are
+  slightly optimistic.
+- CPU times are on the target PC: AMD Ryzen 5 3500U (4 cores, 8 threads, no GPU), 1920×1080 frame, `imgsz=640`,
+  Ultralytics 8.4.216 with PyTorch 2.15 on CPU, median of 20 calls after 3 warm-up calls, measured on 3 December
+  2026 with the PC otherwise idle.
+
+## Shared perception (no training)
+
+| Model | Role | ms per frame (Ryzen 5 3500U) |
+|---|---|---|
+| `yolo26n-pose` (COCO) | people, 17 keypoints, real-time option | 75-83 (two runs) |
+| `yolo26s-pose` (COCO) | people, 17 keypoints, used for the demo | 181 |
+| `yolo26n` (COCO) | objects: cup, bottle, wine glass, bowl, dining table, foods (banana, pizza...) | 67 |
+
+On this PC the `.pt` files run faster than ONNX Runtime (pose n: 97.5 vs 124.4 ms in an earlier run with older
+versions), so the home program uses `.pt`.
+
+## Falls
+
+Datasets: CAUCAFall (CC BY 4.0, infrared, camera high in a corner), GMDCSA-24 (CC BY 4.0, three real homes, low
+light), UR Fall camera 0 (CC BY-NC-SA 4.0) and Le2i (CC BY-NC-SA). Splits are by subject or room, never by window:
+
+| Dataset | Validation | Test |
+|---|---|---|
+| CAUCAFall | subject 9 | subjects 8 and 10 |
+| GMDCSA-24 | subject 3 | subject 4 |
+| Le2i | Coffee_room_02 | Home_02 |
+| UR Fall | falls 21-24, daily activities 30-34 | falls ≥ 25, daily activities ≥ 35 |
+
+Test set: 98 videos, 39 falls, 15 minutes. A fall counts as caught if an alarm fires between 1 s before its start
+and 5 s after its end. False alarms per hour are pessimistic, because public clips are short and full of falls
+and people lying down.
+
+**Full home system** (`casa/casa/caduta.py`, commit f9bc175). The pipeline is:
+1. pose at 5 fps;
+2. geometry: torso ≥ 60° from vertical, wide box, standing less than 3 s before, on the floor for 2 s;
+3. an ST-GCN skeleton classifier confirms (3 windows ≥ 0.94 and torso ≥ 70°);
+4. hysteresis on "on the floor";
+5. the alarm also fires after 30 s on the floor without confirmation, or from the classifier alone when it is very
+   confident (pose s: 6 windows ≥ 0.995; pose n: 2 windows ≥ 0.995).
+
+| Pose | Falls caught (test) | Caught, falls with ≥ 4 s of video after | False alarms per hour | F1 | Delay, median (max) |
+|---|---|---|---|---|---|
+| **s (demo)** | **23/39** | **17/20** | **8** | **0.72** | 2.5 s (5.3 s) |
+| n (real time) | 22/39 | 18/20 | 8 | 0.70 | — |
+
+On validation (84 videos, 42 falls, 17 minutes): pose s caught 28/42 falls with 7 false alarms per hour (F1 0.78);
+pose n caught 30/42 with 3.5 per hour (F1 0.82). Most falls the system misses on the test set are clips that end
+before the home rules can decide. Only 20 of the 39 test falls have at least 4 s of video after the fall starts;
+at home the video keeps going.
+
+**ST-GCN classifier alone** (2-second windows at 5 fps, threshold 0.94, F1 on 5-second pieces; 4-6 ms per window on
+CPU):
+
+| Pose | Validation | Test |
+|---|---|---|
+| s | 40/41 falls, 28 false alarms/h, F1 0.886 | 38/39, 71.6/h, F1 0.868 |
+| n | 40/41, 35/h, F1 0.852 | 39/39, 107/h, F1 0.810 |
+
+The classifier alone catches almost every fall, but raises too many false alarms. The geometry rules in the full
+system cut false alarms by a factor of 9-13, at the cost of falls that are cut short in the clips.
+
+## Door (leaving home)
+
+YOLO26 detector, classes `door_open` (half-open counts as open) and `door_closed`, confidence threshold 0.5.
+Validation set: 1,780 images from five Roboflow datasets, all CC BY 4.0: `123-dq7dq/open-door`, `ba-8hmzk/door`,
+`biswajeet-panda/door-open-closed-relabel`, `olajos-kistg/doors-knobs-stairs-v3` and `test-hkoqb/fyp-door`.
+Two more Roboflow datasets were excluded after visual inspection: one shows wardrobe doors, the other truck doors.
+
+**v2** adds two datasets filmed from above, both CC BY 4.0:
+- `object-detection-dd0tg/door-open-close-detection`: a CCTV camera high in a corner, open and closed doors;
+- `khu-uwwss/cpfd-front-door`: a ceiling camera looking down at a front door, including infrared night frames. It is
+  labelled "open" only, so we keep only the images with an open door.
+
+Both versions were compared locally on the same images (mAP50 / mAP50-95):
+
+| Model | Original validation (1,780 images) | Views from above / infrared (111 images) | ms per frame (Ryzen 5 3500U) |
+|---|---|---|---|
+| v1 n | 0.969 / 0.788 | 0.028 / 0.013 | same network as v2 n |
+| **v2 n (in use)** | **0.969 / 0.789** | **0.838 / 0.680** | **63** |
+| v1 s | 0.965 / 0.796 | 0.082 / 0.023 | same network as v2 s |
+| v2 s | 0.970 / 0.793 | 0.822 / 0.698 | 161 |
+
+v2 was kept because it does not lose anything on the original validation and goes from unusable to good on views
+from above. Its weak spot: closed doors seen from above reach only 0.45 mAP50-95, because only one of the overhead
+datasets has closed doors (45 validation images), against 0.91 for open doors.
+
+## Medication
+
+**Detector v3** (YOLO26 n), classes `pill`, `blister`, `medicine_box`, `pill_organizer`, `compartment`. Datasets:
+- `perfect9015/pillsdetectiondataset` (CC0);
+- `alexanderyyy/pills-detection-dataset` (CC BY-NC-SA), capped at 3,000 close-up images;
+- `melikeklahc/yolocilin-medicine-box-detection` (CC BY 4.0);
+- Roboflow: `andre-anrfr/pill-box`, `gary-ofgwc/pill-box`, `medai2/blister`, `yoloultra/tablet-blister`
+  (CC BY 4.0) and `yolov11pills/pillbox` (public domain);
+- for pills held in a hand: `s-workspace-stj6f/medication-administration-action` and
+  `ppe-detection-djbfk/medication-intake` (CC BY 4.0).
+
+30% of the training images get an extra copy degraded "like our camera": grey (infrared), low resolution, noise, and
+a hand over the object.
+
+| Model | Validation mAP50 | Validation mAP50-95 | Pills held in hand (74 images), mAP50 / mAP50-95 | ms per frame |
+|---|---|---|---|---|
+| **v3 n (in use)** | **0.961** | **0.773** | **0.975 / 0.691** | **67** |
+| v3 s | 0.961 | 0.798 | — | 146 (Kaggle's 4-core CPU) |
+| v2 n | 0.961 | 0.777 | 0.827 / 0.573 | — |
+
+mAP50-95 per class for v3 n: pill 0.81, blister 0.87, box 0.81, pill organizer 0.60, compartment 0.77. Open versus
+closed compartments do not exist in public data, so they are not distinguished. We found no public medication
+dataset filmed by a home camera from above or in infrared (about 70 Roboflow projects and the Kaggle catalogue were
+checked): all are close-up photos, which is why the camera-like copies above are there.
+
+## Plate (how much was eaten)
+
+YOLO26-seg n, a single class `food`, run on the crop of the plate before and after the meal: eaten % =
+100 × (1 − area after / area before), rounded by the home program to less than half, half or all. Datasets:
+- FoodSeg103 (Apache 2.0);
+- UNIMIB2016 (trays seen from above; license not declared);
+- Food Recognition 2022;
+- Roboflow, all CC BY 4.0: `crab-robot-2025/leftover-foods`, `georges-workspace/food-tray-detection`,
+  `hust-ajpvu/food`, `miyams-workspace/tray-segmentation` and `xuhong0987-gmail-com/hospital-meal`.
+
+| Model | Validation mask mAP50 | Validation mask mAP50-95 | ms per frame |
+|---|---|---|---|
+| **n (in use)** | **0.667** | **0.501** | **89** (full 1080p frame; at home it only runs on the plate crop) |
+| s | 0.674 | 0.508 | 292 (Kaggle's 4-core CPU) |
+
+Honest limits:
+- the eaten percentage itself has not been measured on real before/after plates, only the masks;
+- about 600 of the 10,700 Roboflow images had swapped labels in this training run (a bug fixed afterwards).
+
+## Gestures: hand to mouth (drinking, eating, medication)
+
+There is no trained model here: skeleton classifiers (ST-GCN, 4 classes or binary) trained on Charades were no
+better than a simple rule, so the home program uses the rule. Hand to mouth: the minimum wrist-to-nose distance is
+below 0.25 of the person's box height for at least 1.0 s, at 5 fps. Which action it is comes from the object
+detected near the head: cup or bottle means drinking, pill or organizer means medication, food means eating.
+
+Charades (non-commercial license), official test split; thresholds chosen on 15% of the training subjects:
+
+| Rule (test) | Caught | Precision of detected segments | Segments without a gesture per hour | F1 |
+|---|---|---|---|---|
+| hand to mouth (any gesture) | 572/721 (79%) | — | 116 | — |
+| drinking: hand to mouth + cup or bottle within 0.2 box heights of the nose, from 2 s before to 2 s after | 161/300 (54%) | 0.37 | 77 | 0.44 |
+
+**These results are weak.** Charades labels are wide: a whole "drinking" interval while the cup sits in front of the
+person, not the moment it reaches the mouth. Drinking, eating and taking a pill are nearly the same movement for 17
+keypoints, and COCO barely sees a cup covered by the hand (confidence 0.05-0.16). Datasets filmed by fixed home cameras
+(Toyota Smarthome, ETRI-Activity3D) would fit better, but they require an access request.
+
+## Home program speed
+
+The whole home program (`casa/`) with one camera, all 10 analyzers and four zones (door, table, bed, bathroom), pose
+s, on the Ryzen 5 3500U, measured on 3 December 2026 with the PC otherwise idle (home code at commit cd7cb5f). Units
+are **seconds per second of video**: wall clock / CPU time summed over all cores. Below 1.0 wall clock means it keeps
+up with real time.
+
+Three modes:
+- **always on**: every analyzed frame goes through the models;
+- **standby** (day): when no pixel changes for 3 s and no analyzer is waiting for something, the camera only checks
+  whether pixels change, at full frame rate. About 2.5 ms per 1080p frame, mostly the downscaling. As soon as
+  something moves, it goes back to normal;
+- **slow night**: at night, one frame every 3 s. If someone appears or disappears between two analyzed frames, the
+  moment is found by bisection in the buffered frames and re-analyzed at full rate from one second before. If someone
+  is on the floor outside the bed, the whole interval is re-analyzed at full rate, because the fall classifier needs
+  the full sequence.
+
+| Video | Always on | Standby (day) | Slow night |
+|---|---|---|---|
+| Simulated day: 768×432 at 10 fps, 379 s (50 s empty room, Intel `one-by-one-person-detection` 139 s, 190 s empty) | 1.26 / 8.28 (1,897 frames analyzed, 251 ms each, 247 of which in perception) | **0.65 / 4.22** (964 frames analyzed) | **0.29 / 1.88** (404 frames analyzed) |
+| Continuous motion: Intel `worker-zone-detection`, 1080p at 60 fps, 76 s | 1.44 / 9.57 (380 frames analyzed, 287 ms each) | 1.46 / 9.49 (standby never triggers, the scene always moves) | 1.13 / 7.01 (268 frames analyzed) |
+| Pure standby: a still 1080p30 scene with camera noise, 180 s | — | **0.10 / 0.16** (0.08 / 0.28 before the single-thread decoding fix) | — |
+
+Where the CPU goes in pure standby, per second of video: decoding all 30 frames 0.083 s, converting the 10 used frames
+to BGR 0.019 s, the pixel check 0.052 s, everything else 0.001 s. With standby, an empty room costs about 2% of one
+core-second per second instead of 8 core-seconds when always on. With pose s and the camera always on, the program
+does not keep up with real time on this PC: pose n is the real-time option.
+
+The pose-n numbers were not re-measured with the new standby. The Intel sample videos are at
+github.com/intel-iot-devkit/sample-videos and are not in this repository. The still scene was generated with
+`ffmpeg -loop 1 -framerate 30 -i frame.png -t 180 -vf "noise=alls=4:allf=t,format=yuv420p" -c:v libx264 -preset veryfast -crf 23 -g 60 still.mp4`.
+
+## Reproducing the numbers
+
+Kernels run on Kaggle (`allenamento/kaggle/lancia.sh <name>`, then `allenamento/kaggle/segui.sh <name>` downloads the
+output into `runs/kaggle/<name>/`). GPU kernels need `GPU_APPROVATA=si` in front of the command.
+
+| Numbers | How |
+|---|---|
+| Fall skeletons and labels | kernels `cadute_scheletri` (CPU) and `etichette_cadute` (CPU) |
+| ST-GCN fall classifier | kernels `cadute_stgcn` and `cadute_stgcn_s` (CPU) |
+| Full home fall system | `python allenamento/valuta_cadute_casa.py <casa folder> runs/kaggle/etichette_cadute/etichette_cadute.json --solo-casa`, run with the home program's environment |
+| Door, medication, plate detectors | GPU kernels `porta_det`, `farmaci_det` and `cibo_seg` (the Roboflow datasets are downloaded with `allenamento/scarica_roboflow.py` and uploaded as private Kaggle datasets) |
+| Gesture rule | kernels `gesti_scheletri` (pose) and `oggetti_charades_1`/`_2` (objects), then `python allenamento/tara_gesti.py runs/dataset_gesti_n runs/kaggle/oggetti_charades_1 runs/kaggle/oggetti_charades_2` |
+| Home program speed | from the `casa/` folder, with the weights in `pesi/`: `uv run python -m casa.velocita --configurazione conf.json --giri 1 --cartella <logs folder>`. Default is day standby (start time 10:00); add `--ora-inizio 2` for the slow night, `--senza-risparmio` for always on. `conf.json` is one camera with all analyzers, the four zones and the video as source |
+| Model speed alone | `uv run python -m casa.velocita --video <video> --fotogrammi 60 --giri 2` (pose n, pose s, and with the object detector) |
