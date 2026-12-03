@@ -784,10 +784,15 @@
   margin-bottom: 2px;
 }
 
+/* Il testo resta nel centro gonfio, lontano dalla cucitura dove il colore scurisce */
+.bolla-giorno > span {
+  max-width: 78%;
+}
+
+/* Il testo della bolla prende il colore del suo cuscino (bianco sui colori pieni, scuro su giallo e arancio) */
 .bolla-giorno-nome {
   font-size: 14px;
   font-weight: 800;
-  color: var(--testo-secondario);
 }
 
 .bolla-giorno-numero {
@@ -799,8 +804,8 @@
 
 .bolla-giorno-sotto {
   font-size: 13px;
+  font-weight: 600;
   line-height: 1.25;
-  color: var(--testo-secondario);
 }
 
 .bolla-giorno-dettagli {
@@ -1059,30 +1064,23 @@
   padding-left: 7px;
   overflow: hidden;
   border-radius: var(--raggio-pillola);
-  color: var(--bianco);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--area-testo) 55%, white),
-    color-mix(in srgb, var(--area-testo) 80%, white)
-  );
+  color: var(--oggetto-icona);
+  /* Un salsicciotto gonfio del colore pieno della corsia: luce sopra, ombra sotto */
+  background: linear-gradient(180deg, var(--oggetto-chiaro) 0%, var(--oggetto) 45%, var(--oggetto-scuro) 100%);
   box-shadow:
-    0 6px 10px -5px rgba(var(--ombra), 0.45),
-    inset 2px 3px 5px rgba(255, 255, 255, 0.35),
-    inset -2px -3px 5px rgba(0, 0, 0, 0.12);
+    0 8px 10px -6px rgba(var(--ombra), 0.5),
+    inset 0 2px 2px rgba(255, 255, 255, 0.35),
+    inset 0 -3px 4px rgba(0, 0, 0, 0.18);
   transition: transform 0.5s var(--molla);
 }
 
-/* Urgente (una caduta, un'uscita vietata, un'inattività, un pasto saltato): rosa con l'anello rosso */
-.segno.critico .segno-pallina {
-  color: var(--critico-testo);
-  background: radial-gradient(120% 120% at 28% 18%, var(--bianco) 0%, #fbe1df 45%, #f3cbc7 100%);
-  box-shadow:
-    var(--volume-piccolo),
-    0 0 0 2px var(--critico-testo);
-}
-
+/* Urgente (una caduta, un'uscita vietata, un'inattività, un pasto saltato): cuscino rosso */
+.segno.critico .segno-pallina,
 .barra-durata.critica .barra-durata-corpo {
-  background: linear-gradient(180deg, #d0574b, var(--critico-testo));
+  --oggetto-chiaro: #e2474a;
+  --oggetto: #c4252d;
+  --oggetto-scuro: #7d1219;
+  --oggetto-icona: #ffffff;
 }
 
 /* Aperto nel dettaglio: anello rosso. Arrivato da un avviso: anello e alone */
