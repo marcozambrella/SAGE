@@ -1,4 +1,5 @@
-// Trends: idratazione, aderenza ai farmaci, pasti, notte, cadute nel tempo (da ReportPeriodo.giorni, API.md).
+// Trends: idratazione, aderenza ai farmaci, pasti, notte, cadute nel tempo (da ReportPeriodo.giorni, API.md), e in
+// fondo i cambi di routine rispetto alle 4 settimane prima (dai report, tolti il 03/12).
 import { useEffect, useState } from "react";
 import type { Evento, Personalizzazione, ReportPeriodo, RiassuntoGiorno } from "../contratti";
 import {
@@ -20,6 +21,7 @@ import {
   quanti,
   spostaGiorno,
 } from "../formato";
+import CambiamentiRoutine from "../componenti/CambiamentiRoutine";
 import Caricamento from "../componenti/Caricamento";
 import {
   GraficoAcqua,
@@ -357,6 +359,8 @@ function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizza
         <summary>See every day as a table</summary>
         <TabellaGiorni giorni={report.giorni} mostraBagno={bagnoAcceso} />
       </details>
+
+      <CambiamentiRoutine report={report} bagnoAcceso={bagnoAcceso} />
     </div>
   );
 }

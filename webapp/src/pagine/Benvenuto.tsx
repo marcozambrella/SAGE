@@ -14,9 +14,9 @@ const PUNTI: { icona: NomeIcona; titolo: string; testo: string }[] = [
     testo: "Urgent alerts in the app, and on your device, for falls and night-time exits.",
   },
   {
-    icona: "documento",
-    titolo: "Calm reports",
-    testo: "Daily, weekly and monthly summaries to share with the doctor.",
+    icona: "andamento",
+    titolo: "Calm trends",
+    testo: "Water, medication, meals and nights over weeks and months, and what changed.",
   },
 ];
 

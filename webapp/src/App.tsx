@@ -22,10 +22,10 @@ import {
   salvaPersonalizzazione,
 } from "./salvataggio";
 
-// Le due pagine con i grafici si scaricano solo quando servono: la libreria dei grafici pesa più di tutto il resto,
-// e così la prima apertura dal telefono resta veloce. Mentre arrivano, Struttura mostra la scheda di caricamento.
+// La pagina con i grafici si scarica solo quando serve: la libreria dei grafici pesa più di tutto il resto,
+// e così la prima apertura dal telefono resta veloce. Mentre arriva, Struttura mostra la scheda di caricamento.
+// Niente pagina Reports (Marco, 03/12): il giorno lo racconta Today, i cambi di routine stanno in Trends.
 const Andamenti = lazy(() => import("./pagine/Andamenti"));
-const Report = lazy(() => import("./pagine/Report"));
 
 export default function App() {
   // La personalizzazione della famiglia, letta dal browser all'avvio (null se non è ancora stata fatta).
@@ -53,7 +53,6 @@ export default function App() {
         <Route path="/today" element={<Oggi demo={false} personalizzazione={p} />} />
         <Route path="/history" element={<Storico demo={false} personalizzazione={p} />} />
         <Route path="/trends" element={<Andamenti demo={false} personalizzazione={p} />} />
-        <Route path="/reports" element={<Report demo={false} personalizzazione={p} />} />
         <Route path="/medications" element={<Farmaci demo={false} personalizzazione={p} />} />
         <Route path="/cameras" element={<Telecamere demo={false} personalizzazione={p} />} />
         <Route path="/alerts" element={<Allarmi demo={false} personalizzazione={p} onSalva={salva} />} />
@@ -83,7 +82,6 @@ export default function App() {
         <Route path="today" element={<Oggi demo={true} personalizzazione={null} />} />
         <Route path="history" element={<Storico demo={true} personalizzazione={null} />} />
         <Route path="trends" element={<Andamenti demo={true} personalizzazione={null} />} />
-        <Route path="reports" element={<Report demo={true} personalizzazione={null} />} />
         <Route path="medications" element={<Farmaci demo={true} personalizzazione={null} />} />
         <Route path="cameras" element={<Telecamere demo={true} personalizzazione={null} />} />
         <Route path="alerts" element={<Allarmi demo={true} personalizzazione={null} onSalva={salva} />} />

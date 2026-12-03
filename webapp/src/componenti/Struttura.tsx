@@ -19,7 +19,6 @@ const VOCI_PRINCIPALI: Voce[] = [
   { percorso: "today", titolo: "Today", icona: "sole" },
   { percorso: "history", titolo: "History", icona: "calendario" },
   { percorso: "trends", titolo: "Trends", icona: "andamento" },
-  { percorso: "reports", titolo: "Reports", icona: "documento" },
 ];
 
 const ALTRE_VOCI: Voce[] = [
