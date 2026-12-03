@@ -27,7 +27,7 @@ from contratti.eventi import TIPI_URGENTI, Evento, EventoBase
 from contratti.report import Avviso, ReportGiornaliero, ReportPeriodo
 
 from backend.allarmi import avvisi_del_giorno, serve_allarme
-from backend.archivio import ArchivioDatabase
+from backend.archivio import ArchivioDatabase, e_postgres
 from backend.coordinatore import Coordinato, coordina, fine_o_inizio
 from backend.regole import (
     FUSO_ORARIO_PREDEFINITO,
@@ -60,9 +60,13 @@ async def ciclo_di_vita(app: FastAPI):
     load_dotenv(CARTELLA_BACKEND / ".env")
     app.state.token_casa = os.environ.get("TOKEN_CASA", "")
     app.state.token_cron = os.environ.get("TOKEN_CRON", "")
-    indirizzo_database = os.environ.get("DATABASE_URL", "")
+    # Su Render l'indirizzo si incolla a mano: tolgo spazi e virgolette intorno (03/12, primo deploy fallito)
+    indirizzo_database = os.environ.get("DATABASE_URL", "").strip().strip("\"'")
     if indirizzo_database == "":
         indirizzo_database = str(SQLITE_PREDEFINITO)
+    elif not e_postgres(indirizzo_database):
+        # Altrimenti lo prenderebbe per il nome di un file SQLite ("unable to open database file")
+        raise RuntimeError("DATABASE_URL deve iniziare con postgresql:// (l'indirizzo di Neon, senza 'psql' davanti)")
     app.state.archivio = ArchivioDatabase(indirizzo_database)
     yield
 
