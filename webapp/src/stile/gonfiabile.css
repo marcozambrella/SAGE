@@ -23,6 +23,8 @@
   --area: #e6eef6;
   --area-scuro: #d3dfeb;
   --area-testo: var(--accento-testo);
+  /* Il colore dell'area (Marco, 04/12: "aggiungiamo colori alle sfere e alle sezioni"): senza un'area, quasi bianco */
+  --sfera: #eef2f6;
 
   /* La superficie delle schede: bianca e calma, con l'ombra larga e il chiarore in basso */
   --volume: var(--ombra-gonfia);
@@ -30,12 +32,17 @@
   --volume-piccolo: var(--ombra-gonfia-piccola);
 }
 
-/* ---------- Gli accenti delle aree: pastello per i binari e le etichette, colore scuro per icone e nomi ---------- */
+/* ---------- I colori delle aree ----------
+   --sfera: il colore della sfera di Today (anche quella 3D, sfere3d.ts) e dei segni della History; mescolato con il
+   bianco fa il velo delle schede della sezione. Morbidi ma pieni e puliti, chiari abbastanza perché il testo scuro
+   sopra resti sopra 4,5:1 (misurato sui pixel). Pastello per i binari, colore scuro per icone e nomi. */
 .area-acqua {
   --area-chiaro: #f3f8fd;
   --area: #e0edf9;
   --area-scuro: #c9def2;
   --area-testo: #1d5a8c;
+  /* azzurro cielo */
+  --sfera: #9fd3f7;
 }
 
 .area-cibo {
@@ -43,6 +50,8 @@
   --area: #fbe8da;
   --area-scuro: #f3d5be;
   --area-testo: #8a4314;
+  /* pesca */
+  --sfera: #ffc6a3;
 }
 
 .area-farmaci {
@@ -50,6 +59,8 @@
   --area: #ebe5f7;
   --area-scuro: #dad0ef;
   --area-testo: #5b3a8a;
+  /* lavanda */
+  --sfera: #c9baf7;
 }
 
 .area-notte {
@@ -57,6 +68,8 @@
   --area: #e4e7f6;
   --area-scuro: #cfd5ee;
   --area-testo: #3a4380;
+  /* indaco tenue */
+  --sfera: #b4bdf2;
 }
 
 /* Gli avvisi urgenti della History (cadute, uscite, inattività): il rosso, solo qui e per le dosi saltate */
@@ -65,6 +78,8 @@
   --area: #f9e2df;
   --area-scuro: #f1cdc8;
   --area-testo: #a1281c;
+  /* rosa: il rosso tenue dell'urgente */
+  --sfera: #f9c4bd;
 }
 
 .area-sicurezza {
@@ -72,6 +87,8 @@
   --area: #def0e5;
   --area-scuro: #c8e5d3;
   --area-testo: #1e6a3c;
+  /* menta */
+  --sfera: #a5e3c6;
 }
 
 .area-attivita {
@@ -79,6 +96,20 @@
   --area: #f8eec9;
   --area-scuro: #efdea5;
   --area-testo: #7a4f00;
+  /* giallo burro */
+  --sfera: #ffe193;
+}
+
+/* Dentro una sezione anche i pozzetti (le righe delle liste, i campi, le tessere, il vassoio) sono del suo colore,
+   appena più scuri della scheda: mescolato con il grigio del fondo veniva grigiastro, con un bianco freddo resta pulito */
+.area-acqua,
+.area-cibo,
+.area-farmaci,
+.area-notte,
+.area-allarmi,
+.area-sicurezza,
+.area-attivita {
+  --latte: color-mix(in srgb, var(--sfera) 32%, #f1f5f7);
 }
 
 /* ---------- Le superfici grandi: schede, striscione della demo, foglio di More, riquadri, barra in basso ---------- */
@@ -109,6 +140,26 @@
   box-shadow:
     inset 0 2px 3px rgba(255, 255, 255, 1),
     0 8px 16px -12px rgba(var(--ombra), 0.32);
+}
+
+/* Le schede di una sezione (Water, Food, Medications, Trends, i dettagli di una sfera, un evento della History) hanno
+   un velo del colore della sua area; i riquadri dentro, più chiari della scheda. Le altre schede restano bianche. */
+.scheda:is(.area-acqua, .area-cibo, .area-farmaci, .area-notte, .area-allarmi, .area-sicurezza, .area-attivita),
+:is(.area-acqua, .area-cibo, .area-farmaci, .area-notte, .area-allarmi, .area-sicurezza, .area-attivita) .scheda {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sfera) 14%, #ffffff) 0%,
+    color-mix(in srgb, var(--sfera) 26%, #f7fafc) 100%
+  );
+}
+
+.riquadro:is(.area-acqua, .area-cibo, .area-farmaci, .area-notte, .area-allarmi, .area-sicurezza, .area-attivita),
+:is(.area-acqua, .area-cibo, .area-farmaci, .area-notte, .area-allarmi, .area-sicurezza, .area-attivita) .riquadro {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sfera) 4%, #ffffff) 0%,
+    color-mix(in srgb, var(--sfera) 10%, #f5f8fa) 100%
+  );
 }
 
 /* La barra in basso: un cuscino lungo di vinile bianco, appena trasparente sopra la pagina */
@@ -142,9 +193,7 @@
 }
 
 /* Le piccole sfere delle icone: tonde, con la luce in alto e il bordo in basso che si schiarisce */
-.bolla-icona,
-.corsia-pallina,
-.segno-pallina {
+.bolla-icona {
   color: var(--area-testo);
   background: radial-gradient(
     circle at 50% 30%,
@@ -156,6 +205,24 @@
   );
   box-shadow:
     inset 0 -2px 3px rgba(255, 255, 255, 0.9),
+    0 8px 12px -7px rgba(var(--ombra), 0.45),
+    0 14px 22px -14px rgba(var(--ombra), 0.25);
+}
+
+/* I segni della History e le palline delle corsie: piccole sfere del colore della loro area */
+.corsia-pallina,
+.segno-pallina {
+  color: var(--area-testo);
+  background: radial-gradient(
+    circle at 50% 30%,
+    color-mix(in srgb, var(--sfera) 35%, #ffffff) 0%,
+    color-mix(in srgb, var(--sfera) 80%, #ffffff) 34%,
+    var(--sfera) 70%,
+    color-mix(in srgb, var(--sfera) 82%, #5f7088) 92%,
+    color-mix(in srgb, var(--sfera) 75%, #ffffff) 100%
+  );
+  box-shadow:
+    inset 0 -2px 3px rgba(255, 255, 255, 0.6),
     0 8px 12px -7px rgba(var(--ombra), 0.45),
     0 14px 22px -14px rgba(var(--ombra), 0.25);
 }
@@ -189,18 +256,25 @@
 }
 
 /* ---------- Le sfere di Today (riserva in CSS delle sfere 3D) ---------- */
+/* Del colore della loro area (--sfera): chiare in alto dove arriva la luce, più scure verso il basso, con il bordo
+   inferiore che si schiarisce */
 .bolla-giorno {
   z-index: 1;
   background: radial-gradient(
     circle at 50% 30%,
-    #ffffff 0%,
-    #fafbfc 28%,
-    #e8edf2 56%,
-    #d3dbe3 80%,
-    #c7d1da 91%,
-    #d8dee5 100%
+    color-mix(in srgb, var(--sfera) 30%, #ffffff) 0%,
+    color-mix(in srgb, var(--sfera) 70%, #ffffff) 28%,
+    var(--sfera) 58%,
+    color-mix(in srgb, var(--sfera) 86%, #5f7088) 82%,
+    color-mix(in srgb, var(--sfera) 80%, #5f7088) 91%,
+    color-mix(in srgb, var(--sfera) 70%, #ffffff) 100%
   );
-  box-shadow: inset 0 -7px 12px -4px rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 -7px 12px -4px rgba(255, 255, 255, 0.6);
+}
+
+/* Una sfera con qualcosa da guardare (una caduta, una dose saltata) diventa rosa: il rosso tenue dell'urgente */
+.bolla-giorno-attenzione {
+  --sfera: #f9c4bd;
 }
 
 /* L'ombra di contatto: un'ellisse sfumata sul piano, staccata da sotto la sfera */
@@ -225,9 +299,10 @@
     0 0 22px 4px rgba(161, 40, 28, 0.22);
 }
 
+/* Un rosso più scuro del solito: sulla sfera rosa resta sopra 5:1 */
 .bolla-giorno-attenzione .bolla-icona,
 .bolla-giorno-attenzione .bolla-giorno-numero {
-  color: var(--critico-testo);
+  color: #8c1d14;
 }
 
 /* La sfera aperta: un alone blu tenue intorno */

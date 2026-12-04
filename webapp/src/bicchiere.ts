@@ -8,7 +8,9 @@
 //   e i riflessi bianchi sono netti, su pareti e bocca. Il solo colore è quello dell'acqua.
 // Le misure sono in px di un bicchiere largo LARGHEZZA: il componente scala il disegno alla misura vera del canvas.
 
-export const LARGHEZZA = 220;
+// 220 px di bicchiere più 16 di margine per lato (Marco, 04/12): inclinato e spostato al massimo, il bordo della bocca
+// arriva a 115 px dal centro e prima si tagliava. La forma e la fisica non cambiano.
+export const LARGHEZZA = 252;
 export const ALTEZZA = 290;
 
 // La forma, con l'origine al centro della base: y negativo è verso l'alto.
