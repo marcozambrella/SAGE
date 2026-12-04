@@ -57,6 +57,8 @@ type Bolla = {
   icona: NomeIcona;
   numero: string;
   sotto: string;
+  // Senza dati: "No data yet" o "Off" al posto del numero (BollaGiorno.tsx)
+  vuota: boolean;
   attenzione: boolean;
   // Quanti promemoria ha la sua area (dose saltata, acqua poca): un campanello sulla sfera
   richiami: number;
@@ -127,6 +129,7 @@ function Centro({ titolo, sotto, bolle, mascotte }: ProprietaCentro) {
         icona={bolla.icona}
         numero={bolla.numero}
         sotto={bolla.sotto}
+        vuota={bolla.vuota}
         attenzione={bolla.attenzione}
         richiami={bolla.richiami}
         aperta={aperta === bolla.chiave}
@@ -283,6 +286,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       icona: "goccia",
       numero: millilitri(dati.acquaMl),
       sotto: Math.round((dati.acquaMl / dati.obiettivoMl) * 100) + "% of the goal",
+      vuota: false,
       attenzione: false,
       richiami: dati.promemoriaAcqua.length,
       dettagli: (
@@ -302,6 +306,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       icona: "pillola",
       numero: numeroDosi,
       sotto: sottoDosi,
+      vuota: false,
       attenzione: qualcheDoseSaltata(dati.dosi) || dati.promemoriaDosi.length > 0,
       richiami: dati.promemoriaDosi.length,
       dettagli: (
@@ -320,6 +325,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       icona: "pasto",
       numero: String(dati.pasti),
       sotto: sottoPasti,
+      vuota: false,
       attenzione: false,
       richiami: 0,
       dettagli: (
@@ -332,6 +338,46 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       ),
     },
   ];
+}
+
+// Una sfera della casa propria che aspetta le telecamere (Marco, 04/12: le sfere ci sono sempre): colore e icona
+// della sua area, niente numeri finti. Aperta mostra lo stato vuoto delle pagine senza telecamere.
+function bollaInAttesa(chiave: string, area: string, nome: string, icona: NomeIcona, testo: string): Bolla {
+  return {
+    chiave: chiave,
+    area: area,
+    nome: nome,
+    icona: icona,
+    numero: "No data yet",
+    sotto: "waiting for cameras",
+    vuota: true,
+    attenzione: false,
+    richiami: 0,
+    dettagli: <InAttesaTelecamere testo={testo} paginaDemo="/demo/today" piccola />,
+  };
+}
+
+// Bathroom con le visite al bagno spente nelle regole: la sfera c'è lo stesso e dice dove accenderle.
+function bollaBagnoSpenta(prefisso: string): Bolla {
+  return {
+    chiave: "bagno",
+    area: "area-attivita",
+    nome: "Bathroom",
+    icona: "bagno",
+    numero: "Off",
+    sotto: "turn on in Settings",
+    vuota: true,
+    attenzione: false,
+    richiami: 0,
+    dettagli: (
+      <div className="pila-larga">
+        <p className="testo-secondario">
+          Bathroom visits are off. Turn them on in Settings to count visits by day and at night.
+        </p>
+        <VaiAllaPagina verso={prefisso + "/settings"} testo="Settings" />
+      </div>
+    ),
+  };
 }
 
 function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {
@@ -359,6 +405,26 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
     promemoriaAcqua: [],
     promemoriaDosi: [],
   });
+  // Le altre sfere della casa demo, in attesa delle telecamere
+  const fineTesto = " will appear here as soon as the cameras at " + nome + "'s home are connected.";
+  bolle.push(
+    bollaInAttesa("notte", "area-notte", "Last night", "letto", "Time in bed and night-time rises" + fineTesto),
+  );
+  bolle.push(
+    bollaInAttesa(
+      "sicurezza",
+      "area-sicurezza",
+      "Safety",
+      "scudo",
+      "Falls, exits in no-exit hours and inactivity alerts" + fineTesto,
+    ),
+  );
+  bolle.push(bollaInAttesa("agitazione", "area-attivita", "Agitation", "passi", "Restless pacing" + fineTesto));
+  if (personalizzazione.regole.visite_bagno_attive) {
+    bolle.push(bollaInAttesa("bagno", "area-attivita", "Bathroom", "bagno", "Bathroom visits" + fineTesto));
+  } else {
+    bolle.push(bollaBagnoSpenta(""));
+  }
   const mascotte = statoDellaMascotte({
     urgenti: 0,
     dosi: dosi,
@@ -472,6 +538,7 @@ function OggiCasaDemo() {
     icona: "letto",
     numero: numeroNotte,
     sotto: sottoNotte,
+    vuota: false,
     attenzione: false,
     richiami: 0,
     dettagli: <SonnoDellaNotte report={report} fusoOrario={fuso} />,
@@ -489,6 +556,7 @@ function OggiCasaDemo() {
     icona: "scudo",
     numero: String(allarmi),
     sotto: sottoSicurezza,
+    vuota: false,
     attenzione: allarmi > 0,
     richiami: 0,
     dettagli: (
@@ -523,6 +591,7 @@ function OggiCasaDemo() {
     icona: "passi",
     numero: numeroAgitazione,
     sotto: "restless pacing",
+    vuota: false,
     attenzione: false,
     richiami: 0,
     dettagli: <AgitazioneDelGiorno minuti={report.agitazione_minuti} />,
@@ -536,10 +605,13 @@ function OggiCasaDemo() {
       icona: "bagno",
       numero: String(report.visite_bagno),
       sotto: report.visite_bagno_notte + " at night",
+      vuota: false,
       attenzione: false,
       richiami: 0,
       dettagli: <BagnoDelGiorno visite={report.visite_bagno} notte={report.visite_bagno_notte} />,
     });
+  } else {
+    bolle.push(bollaBagnoSpenta("/demo"));
   }
 
   return (
