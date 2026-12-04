@@ -148,19 +148,21 @@
   text-align: center;
 }
 
-/* Il logo grande (la nuvola con gli occhi): si "gonfia" piano, come un respiro */
-.benvenuto-nuvola {
+/* Il logo grande (la campanella su fondo salvia): si "gonfia" piano, come un respiro */
+.benvenuto-logo {
   width: 176px;
   height: 176px;
   margin-bottom: var(--spazio-3);
   animation: respiro 5s ease-in-out infinite;
 }
 
-.benvenuto-nuvola img {
+/* Un'ombra del riquadro, non un filtro: sopra la faccia niente filtri, così gli occhi restano nitidi */
+.benvenuto-logo img {
   display: block;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 22px 22px rgba(29, 90, 163, 0.26));
+  border-radius: 23%;
+  box-shadow: 0 22px 30px -12px rgba(var(--ombra), 0.32);
 }
 
 @keyframes respiro {

@@ -47,7 +47,7 @@
   padding: var(--spazio-2) var(--spazio-1) 0;
 }
 
-/* ---------- Logo: la nuvola con gli occhi su un quadrato arrotondato (logo.svg) ---------- */
+/* ---------- Logo: la campanella su un quadrato arrotondato salvia (logo.svg) ---------- */
 .logo {
   display: inline-flex;
   align-items: center;
@@ -56,12 +56,14 @@
   text-decoration: none;
 }
 
-/* L'icona posa sul fondo con un'ombra morbida e blu */
+/* L'icona posa sul fondo con un'ombra morbida. Un'ombra del riquadro (con gli stessi angoli del logo), non un filtro:
+   sopra la faccia niente filtri, così gli occhi restano nitidi */
 .logo-icona {
   display: block;
   width: 46px;
   height: 46px;
-  filter: drop-shadow(0 8px 10px rgba(29, 90, 163, 0.28));
+  border-radius: 23%;
+  box-shadow: 0 8px 12px -4px rgba(var(--ombra), 0.3);
 }
 
 .logo-nome {
