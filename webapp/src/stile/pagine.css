@@ -930,11 +930,12 @@
     0 6px 10px -6px rgba(161, 40, 28, 0.5);
 }
 
-/* Nome e riga sotto un po' più scuri del secondario: la sfera scende verso il grigio, e il testo resta sopra 5:1 */
+/* Sulle sfere colorate nome e riga sotto hanno il colore del testo principale: restano sopra 4,5:1 anche dove la
+   sfera scende verso il basso */
 .bolla-giorno-nome {
   font-size: 14px;
   font-weight: 800;
-  color: #3a4450;
+  color: var(--testo);
 }
 
 .bolla-giorno-numero {
@@ -946,8 +947,9 @@
 
 .bolla-giorno-sotto {
   font-size: 13px;
+  font-weight: 600;
   line-height: 1.25;
-  color: #3a4450;
+  color: var(--testo);
 }
 
 .bolla-giorno-dettagli {
@@ -1149,10 +1151,10 @@
   flex: 1;
   height: 100%;
   border-radius: var(--raggio-pillola);
-  background: color-mix(in srgb, var(--area) 60%, transparent);
+  background: color-mix(in srgb, var(--sfera) 30%, transparent);
   box-shadow:
-    inset 3px 4px 8px rgba(var(--ombra), 0.12),
-    inset -3px -3px 8px rgba(255, 255, 255, 0.7);
+    inset 0 3px 8px rgba(var(--ombra), 0.1),
+    inset 0 -2px 4px rgba(255, 255, 255, 0.8);
 }
 
 /* Un segno: il bersaglio è 44 x 44, la pallina dentro è più piccola */

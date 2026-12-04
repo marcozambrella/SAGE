@@ -613,8 +613,9 @@ function titoloPannello(voci: Voce[]): string {
   return voci.length + " " + nomeCategoria(voci[0].categoria).nome + " events";
 }
 
+// Ogni evento del pannello ha il velo del colore della sua corsia (gonfiabile.css)
 function classeDettaglio(voce: Voce, eventoScelto: string): string {
-  let classe = "riquadro dettaglio-voce";
+  let classe = "riquadro dettaglio-voce " + nomeCategoria(voce.categoria).area;
   if (voce.id === eventoScelto) {
     classe = classe + " evidenziata";
   }

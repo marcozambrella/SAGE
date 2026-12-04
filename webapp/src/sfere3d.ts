@@ -2,7 +2,8 @@
 // - Un solo canvas dietro le bolle: per ogni pulsante .bolla-giorno c'è una sfera bianca, un po' schiacciata come un
 //   pallone morbido, nello stesso posto e della stessa misura. Il testo e il pulsante restano HTML sopra: nitidi,
 //   accessibili, cliccabili. La camera è ortografica e misura in px, così la sfera combacia con il pulsante.
-// - Il materiale è vinile bianco opaco con un po' di sheen; la luce da studio arriva dall'alto e scende verso un grigio
+// - Il materiale è vinile opaco con un po' di sheen, del colore della sua area (--sfera in gonfiabile.css: Marco,
+//   04/12, "aggiungiamo colori alle sfere"); la nuvola del logo resta bianca; la luce da studio arriva dall'alto e scende verso un grigio
 //   freddo, e un chiarore dal basso schiarisce il bordo inferiore. Sotto ogni sfera c'è un'ombra di contatto morbida.
 // - Ogni sfera fluttua piano; al passaggio del mouse si gonfia, premuta si schiaccia (più bassa e più larga) e
 //   rimbalza con una molla. Al centro, al posto del logo piatto, la nuvola del logo fatta di sfere unite, con gli occhi.
@@ -42,6 +43,8 @@ const FOTOGRAMMA_TROPPO_LENTO = 0.05;
 
 type Oggetto = {
   elemento: HTMLElement;
+  // Il colore della sfera letto dal CSS (--sfera): se cambia (la sfera diventa "attenzione") cambia il materiale
+  colore: string;
   // La sfera, o la nuvola del logo (un gruppo di sfere con gli occhi)
   corpo: Object3D;
   ombra: Mesh;
@@ -66,6 +69,8 @@ type Pezzi = {
   lucina: MeshBasicMaterial;
   macchia: CanvasTexture;
   guancia: MeshBasicMaterial;
+  // Un vinile per ogni colore di sfera, creato la prima volta che serve
+  colorati: Map<string, MeshPhysicalMaterial>;
 };
 
 type Stato = {
@@ -135,7 +140,30 @@ function creaPezzi(): Pezzi {
     lucina: new MeshBasicMaterial({ color: 0xffffff }),
     macchia: macchia,
     guancia: new MeshBasicMaterial({ map: macchia, color: 0xff9fb5, transparent: true, opacity: 0.6 }),
+    colorati: new Map<string, MeshPhysicalMaterial>(),
   };
+}
+
+// Il vinile del colore dato (es. "#9fd3f7"): lo stesso materiale morbido e opaco, solo colorato. Vuoto: bianco.
+function vinileDi(pezzi: Pezzi, colore: string): MeshPhysicalMaterial {
+  if (colore === "") {
+    return pezzi.vinile;
+  }
+  let materiale = pezzi.colorati.get(colore);
+  if (materiale === undefined) {
+    materiale = pezzi.vinile.clone();
+    materiale.color.set(colore);
+    // Un poco di luce propria dello stesso colore: nell'ombra la sfera resta del suo colore, non diventa grigia
+    // (come la luce che passa dentro un vinile morbido)
+    materiale.emissive.set(colore);
+    materiale.emissiveIntensity = 0.2;
+    pezzi.colorati.set(colore, materiale);
+  }
+  return materiale;
+}
+
+function coloreDi(elemento: HTMLElement): string {
+  return getComputedStyle(elemento).getPropertyValue("--sfera").trim();
 }
 
 function liberaPezzi(pezzi: Pezzi) {
@@ -147,6 +175,9 @@ function liberaPezzi(pezzi: Pezzi) {
   pezzi.lucina.dispose();
   pezzi.guancia.dispose();
   pezzi.macchia.dispose();
+  for (const materiale of pezzi.colorati.values()) {
+    materiale.dispose();
+  }
 }
 
 // Una sfera di diametro 1 messa al suo posto e allungata o schiacciata (larga, alta, profonda).
@@ -190,10 +221,12 @@ function creaNuvola(pezzi: Pezzi): Group {
 
 function aggiungi(stato: Stato, elemento: HTMLElement, nuvola: boolean) {
   let corpo: Object3D;
+  let colore = "";
   if (nuvola) {
     corpo = creaNuvola(stato.pezzi);
   } else {
-    corpo = new Mesh(stato.pezzi.sfera, stato.pezzi.vinile);
+    colore = coloreDi(elemento);
+    corpo = new Mesh(stato.pezzi.sfera, vinileDi(stato.pezzi, colore));
   }
   const materialeOmbra = new MeshBasicMaterial({
     map: stato.pezzi.macchia,
@@ -208,6 +241,7 @@ function aggiungi(stato: Stato, elemento: HTMLElement, nuvola: boolean) {
   stato.scena.add(corpo);
   stato.oggetti.set(elemento, {
     elemento: elemento,
+    colore: colore,
     corpo: corpo,
     ombra: ombra,
     materialeOmbra: materialeOmbra,
@@ -286,6 +320,14 @@ function muovi(stato: Stato, oggetto: Oggetto, origine: { x: number; y: number }
   }
   oggetto.corpo.visible = true;
   oggetto.ombra.visible = true;
+  // Una sfera può diventare "attenzione" (rosa) o tornare del suo colore quando arrivano dati nuovi
+  if (!oggetto.nuvola && oggetto.corpo instanceof Mesh) {
+    const colore = coloreDi(oggetto.elemento);
+    if (colore !== oggetto.colore) {
+      oggetto.colore = colore;
+      oggetto.corpo.material = vinileDi(stato.pezzi, colore);
+    }
+  }
   const diametro = oggetto.elemento.offsetWidth;
   const centroX = posto.x + diametro / 2 - origine.x;
   const centroY = posto.y + oggetto.elemento.offsetHeight / 2 - origine.y;
@@ -366,7 +408,7 @@ export function avviaSfere(contenitore: HTMLElement, tela: HTMLCanvasElement): (
   // La luce da studio: dall'alto bianca, da sotto un grigio freddo; una luce principale dall'alto davanti e una
   // debole da sotto che schiarisce il bordo inferiore (la luce che passa dentro il vinile).
   // (three divide la luce diffusa per pi greco: per un bianco pieno servono intensità intorno a 3)
-  scena.add(new HemisphereLight(0xffffff, 0x9aa9ba, 2.3));
+  scena.add(new HemisphereLight(0xffffff, 0xaab6c4, 2.3));
   const principale = new DirectionalLight(0xffffff, 2.4);
   principale.position.set(0.05, 1, 0.55);
   scena.add(principale);
