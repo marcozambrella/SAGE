@@ -208,10 +208,16 @@
   font-size: 17px;
 }
 
-/* Medications: nella barra solo da 600 px, nel foglio "More" solo sotto */
+/* Medications: nella barra solo da 600 px, nel foglio "More" solo sotto. Sul telefono le voci sono strette (6 in
+   meno di 400 px): angoli meno tondi e lettere un poco più fitte, così "History" non tocca i bordi del cuscinetto */
 @media (max-width: 599px) {
   .solo-largo {
     display: none !important;
+  }
+
+  .voce-barra {
+    border-radius: 18px;
+    letter-spacing: -0.01em;
   }
 }
 
