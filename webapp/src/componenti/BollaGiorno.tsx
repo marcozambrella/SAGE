@@ -12,6 +12,9 @@ type Proprieta = {
   icona: NomeIcona;
   numero: string;
   sotto: string;
+  // Senza dati (Marco, 04/12: le sfere ci sono sempre): al posto del numero una parola neutra, "No data yet" o
+  // "Off", scritta più piccola.
+  vuota: boolean;
   // "critico" colora la bolla di rosso tenue: c'è qualcosa da guardare (una caduta, una dose saltata...).
   attenzione: boolean;
   // Quanti promemoria ha l'area: un campanello sulla sfera, e la frase nei dettagli (Marco, 04/12).
@@ -29,7 +32,7 @@ function testoRichiami(quanti: number): string {
 }
 
 export default function BollaGiorno(proprieta: Proprieta) {
-  const { posto, area, nome, icona, numero, sotto, attenzione, richiami, aperta, onTocca, children } = proprieta;
+  const { posto, area, nome, icona, numero, sotto, vuota, attenzione, richiami, aperta, onTocca, children } = proprieta;
   const id = useId();
   const dettagli = useRef<HTMLElement>(null);
 
@@ -45,6 +48,10 @@ export default function BollaGiorno(proprieta: Proprieta) {
   if (aperta) {
     classeBlocco = classeBlocco + " aperta";
   }
+  let classeNumero = "bolla-giorno-numero";
+  if (vuota) {
+    classeNumero = classeNumero + " bolla-giorno-vuota";
+  }
   let classeBolla = "bolla-giorno";
   if (attenzione) {
     classeBolla = classeBolla + " bolla-giorno-attenzione";
@@ -56,7 +63,7 @@ export default function BollaGiorno(proprieta: Proprieta) {
           <Icona nome={icona} dimensione={18} />
         </span>
         <span className="bolla-giorno-nome">{nome}</span>
-        <strong className="bolla-giorno-numero">{numero}</strong>
+        <strong className={classeNumero}>{numero}</strong>
         <span className="bolla-giorno-sotto">{sotto}</span>
         {richiami > 0 && (
           <>

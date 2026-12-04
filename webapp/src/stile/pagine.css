@@ -239,6 +239,13 @@
   max-width: 46ch;
 }
 
+/* Dentro i dettagli di una sfera di Today lo stato vuoto non fa una seconda scheda: la scheda c'è già intorno */
+.bolla-giorno-dettagli .scheda.attesa {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
 .attesa-lente {
   position: relative;
   display: grid;
@@ -939,6 +946,11 @@
   font-size: 23px;
   font-weight: 600;
   line-height: 1.15;
+}
+
+/* Senza dati, "No data yet" o "Off": più piccolo del numero, così sta nella sfera */
+.bolla-giorno-numero.bolla-giorno-vuota {
+  font-size: 18px;
 }
 
 .bolla-giorno-sotto {
