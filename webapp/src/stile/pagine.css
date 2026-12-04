@@ -1410,10 +1410,13 @@
 
 /* Le proporzioni sono quelle del disegno (220 x 290, bicchiere.ts). pan-y: sul telefono si scorre ancora la pagina,
    il dito che va di lato sposta il bicchiere */
+/* Il canvas è largo 252 su 220 del bicchiere (bicchiere.ts): il margine in più sporge ai lati con un margine negativo,
+   così il bicchiere ha la stessa misura di prima e il testo accanto non si sposta */
 .bicchiere {
   flex: none;
-  width: 128px;
+  width: calc(128px * 252 / 220);
   height: 169px;
+  margin: 0 calc(128px * -16 / 220);
   touch-action: pan-y;
   cursor: grab;
 }
@@ -1424,8 +1427,9 @@
 
 @media (min-width: 600px) {
   .bicchiere {
-    width: 200px;
+    width: calc(200px * 252 / 220);
     height: 264px;
+    margin: 0 calc(200px * -16 / 220);
   }
 }
 
