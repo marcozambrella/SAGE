@@ -13,7 +13,7 @@ import {
   leggiReportGiornaliero,
   messaggioErrore,
 } from "../api";
-import { allarmeUscitaDemo, promemoria, senzaUsciteMute, urgenti } from "../avvisi";
+import { allarmeUscitaDemo, avvisiDelTipo, promemoria, senzaUsciteMute, urgenti } from "../avvisi";
 import { bevuteNonMisurate, testoNonMisurate } from "../descrizioni";
 import { dosiDelGiornoCasa, dosiDelGiornoDemo, type DoseDelGiorno } from "../dosi";
 import { durata, giornoLungo, millilitri, oggiNellaCasa } from "../formato";
@@ -30,10 +30,10 @@ import InserisciAMano from "../componenti/InserisciAMano";
 import ListaDosi from "../componenti/ListaDosi";
 import ListaPasti from "../componenti/ListaPasti";
 import ListaPromemoria from "../componenti/ListaPromemoria";
-import RiquadroUrgenti from "../componenti/RiquadroUrgenti";
 import Scheda from "../componenti/Scheda";
 import SegnaDose from "../componenti/SegnaDose";
 import SonnoDellaNotte from "../componenti/SonnoDellaNotte";
+import StrisciaUrgenti from "../componenti/StrisciaUrgenti";
 import TotaleAcqua from "../componenti/TotaleAcqua";
 
 type Proprieta = {
@@ -58,6 +58,8 @@ type Bolla = {
   numero: string;
   sotto: string;
   attenzione: boolean;
+  // Quanti promemoria ha la sua area (dose saltata, acqua poca): un campanello sulla sfera
+  richiami: number;
   dettagli: ReactNode;
 };
 
@@ -125,6 +127,7 @@ function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
         numero={bolla.numero}
         sotto={bolla.sotto}
         attenzione={bolla.attenzione}
+        richiami={bolla.richiami}
         aperta={aperta === bolla.chiave}
         onTocca={() => tocca(bolla.chiave)}
       >
@@ -189,6 +192,9 @@ type ProprietaBolle = {
   dettagliAcqua: ReactNode;
   dettagliPasti: ReactNode;
   pasti: number;
+  // I promemoria della casa demo (Marco, 04/12): l'acqua poca nella sfera Water, la dose saltata in Medications
+  promemoriaAcqua: Avviso[];
+  promemoriaDosi: Avviso[];
 };
 
 // Le tre bolle che ci sono in tutte e due le case: acqua, medicine e pasti.
@@ -212,8 +218,10 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       numero: millilitri(dati.acquaMl),
       sotto: Math.round((dati.acquaMl / dati.obiettivoMl) * 100) + "% of the goal",
       attenzione: false,
+      richiami: dati.promemoriaAcqua.length,
       dettagli: (
         <div className="pila-larga">
+          <ListaPromemoria avvisi={dati.promemoriaAcqua} fusoOrario={dati.fusoOrario} />
           <TotaleAcqua ml={dati.acquaMl} obiettivoMl={dati.obiettivoMl} bevute={dati.bevute} conBarra={true} />
           {dati.dettagliAcqua}
           <InserisciAMano cosa="bevuta" fusoOrario={dati.fusoOrario} giorno={dati.giorno} onAggiungi={dati.aggiungi} />
@@ -228,9 +236,11 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       icona: "pillola",
       numero: numeroDosi,
       sotto: sottoDosi,
-      attenzione: qualcheDoseSaltata(dati.dosi),
+      attenzione: qualcheDoseSaltata(dati.dosi) || dati.promemoriaDosi.length > 0,
+      richiami: dati.promemoriaDosi.length,
       dettagli: (
         <div className="pila-larga">
+          <ListaPromemoria avvisi={dati.promemoriaDosi} fusoOrario={dati.fusoOrario} />
           <ListaDosi dosi={dati.dosi} onCancella={dati.cancella} />
           <SegnaDose dosi={dati.dosi} giorno={dati.giorno} onAggiungi={dati.aggiungi} testo="Log a dose" />
           <VaiAllaPagina verso={dati.prefisso + "/medications"} testo="Medications" />
@@ -245,6 +255,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       numero: String(dati.pasti),
       sotto: sottoPasti,
       attenzione: false,
+      richiami: 0,
       dettagli: (
         <div className="pila-larga">
           {dati.pasti === 0 && <p className="testo-secondario">No meals on this day yet.</p>}
@@ -279,6 +290,8 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
     dettagliAcqua: null,
     dettagliPasti: <ListaPasti pasti={[]} pastiAMano={pasti} fusoOrario={fuso} onCancella={cancella} />,
     pasti: pasti.length,
+    promemoriaAcqua: [],
+    promemoriaDosi: [],
   });
 
   return (
@@ -350,6 +363,8 @@ function OggiCasaDemo() {
     dettagliAcqua: nonMisurate > 0 && <p className="testo-secondario testo-piccolo">{testoNonMisurate(nonMisurate)}</p>,
     dettagliPasti: <ListaPasti pasti={report.pasti} pastiAMano={pasti} fusoOrario={fuso} onCancella={cancella} />,
     pasti: report.pasti.length + pasti.length,
+    promemoriaAcqua: avvisiDelTipo(promemoria(avvisi), "acqua_poca"),
+    promemoriaDosi: avvisiDelTipo(promemoria(avvisi), "farmaco_saltato"),
   });
 
   let numeroNotte = "—";
@@ -366,6 +381,7 @@ function OggiCasaDemo() {
     numero: numeroNotte,
     sotto: sottoNotte,
     attenzione: false,
+    richiami: 0,
     dettagli: <SonnoDellaNotte report={report} fusoOrario={fuso} />,
   });
 
@@ -382,6 +398,7 @@ function OggiCasaDemo() {
     numero: String(allarmi),
     sotto: sottoSicurezza,
     attenzione: allarmi > 0,
+    richiami: 0,
     dettagli: (
       <div className="tessere">
         <div className="tessera">
@@ -415,6 +432,7 @@ function OggiCasaDemo() {
     numero: numeroAgitazione,
     sotto: "restless pacing",
     attenzione: false,
+    richiami: 0,
     dettagli: <AgitazioneDelGiorno minuti={report.agitazione_minuti} />,
   });
 
@@ -427,18 +445,19 @@ function OggiCasaDemo() {
       numero: String(report.visite_bagno),
       sotto: report.visite_bagno_notte + " at night",
       attenzione: false,
+      richiami: 0,
       dettagli: <BagnoDelGiorno visite={report.visite_bagno} notte={report.visite_bagno_notte} />,
     });
   }
 
   return (
     <div className="pila-larga entrata">
-      {/* Avvisi letti ogni 10 secondi (D60): gli urgenti in rosso, i promemoria più tranquilli. */}
-      <RiquadroUrgenti
+      {/* Avvisi letti ogni 10 secondi (D60): gli urgenti in righe rosse sottili sopra l'anello (Marco, 04/12), i
+          promemoria dentro la sfera della loro area. */}
+      <StrisciaUrgenti
         avvisi={senzaUsciteMute(urgenti(avvisi), allarmeUscitaDemo(personalizzazione))}
         fusoOrario={fuso}
       />
-      <ListaPromemoria avvisi={promemoria(avvisi)} fusoOrario={fuso} />
       <Centro
         titolo={personalizzazione.anziano.nome + "'s day"}
         sotto={

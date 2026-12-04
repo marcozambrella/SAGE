@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Avviso, Personalizzazione, TipoAvviso } from "./contratti";
 import { leggiAvvisiDemo, leggiPeriodoDemo } from "./api";
 import type { NomeIcona } from "./componenti/Icona";
+import { giornoDellaCasa } from "./formato";
 import { notificaUrgentiNuovi, preparaNotifiche } from "./notifiche";
 
 const OGNI_QUANTI_MILLISECONDI = 10000;
@@ -147,6 +148,26 @@ export function promemoria(avvisi: Avviso[] | null): Avviso[] {
     }
   }
   return scelti;
+}
+
+// I promemoria di un tipo solo: in Today la dose saltata va nella sfera Medications, l'acqua poca in quella Water.
+export function avvisiDelTipo(avvisi: Avviso[], tipo: TipoAvviso): Avviso[] {
+  const scelti: Avviso[] = [];
+  for (const avviso of avvisi) {
+    if (avviso.tipo === tipo) {
+      scelti.push(avviso);
+    }
+  }
+  return scelti;
+}
+
+// Dove si apre in History l'evento di un avviso (con la foto di prova). Solo nella casa demo, l'unica con avvisi.
+export function indirizzoInHistory(avviso: Avviso, fusoOrario: string): string {
+  let evento = "";
+  if (avviso.evento_id !== null) {
+    evento = avviso.evento_id;
+  }
+  return "/demo/history?giorno=" + giornoDellaCasa(avviso.ora, fusoOrario) + "&evento=" + encodeURIComponent(evento);
 }
 
 export function iconaAvviso(tipo: TipoAvviso): NomeIcona {

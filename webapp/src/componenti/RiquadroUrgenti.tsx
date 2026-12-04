@@ -1,9 +1,10 @@
-// "Needs your attention": gli avvisi urgenti (caduta, uscita, inattività) in rosso, in Today e in Alerts (D60).
+// "Needs your attention": gli avvisi urgenti (caduta, uscita, inattività) in rosso, in Alerts (D60). In Today sono
+// righe sottili sopra l'anello (StrisciaUrgenti).
 // Il pulsante apre l'evento in History, dove c'è la foto di prova.
 import { Link } from "react-router";
 import type { Avviso } from "../contratti";
-import { iconaAvviso } from "../avvisi";
-import { giornoDellaCasa, oraDellaCasa } from "../formato";
+import { iconaAvviso, indirizzoInHistory } from "../avvisi";
+import { oraDellaCasa } from "../formato";
 import Icona from "./Icona";
 
 type Proprieta = {
@@ -32,15 +33,7 @@ export default function RiquadroUrgenti({ avvisi, fusoOrario }: Proprieta) {
             <div className="pila" style={{ gap: 8 }}>
               <strong>{avviso.testo}</strong>
               {avviso.evento_id !== null && (
-                <Link
-                  to={
-                    "/demo/history?giorno=" +
-                    giornoDellaCasa(avviso.ora, fusoOrario) +
-                    "&evento=" +
-                    encodeURIComponent(avviso.evento_id)
-                  }
-                  className="pulsante pulsante-secondario"
-                >
+                <Link to={indirizzoInHistory(avviso, fusoOrario)} className="pulsante pulsante-secondario">
                   <Icona nome="foto" /> See it in History
                 </Link>
               )}

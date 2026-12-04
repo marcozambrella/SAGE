@@ -14,13 +14,22 @@ type Proprieta = {
   sotto: string;
   // "critico" colora la bolla di rosso tenue: c'è qualcosa da guardare (una caduta, una dose saltata...).
   attenzione: boolean;
+  // Quanti promemoria ha l'area: un campanello sulla sfera, e la frase nei dettagli (Marco, 04/12).
+  richiami: number;
   aperta: boolean;
   onTocca: () => void;
   children: ReactNode;
 };
 
+function testoRichiami(quanti: number): string {
+  if (quanti === 1) {
+    return "1 reminder";
+  }
+  return quanti + " reminders";
+}
+
 export default function BollaGiorno(proprieta: Proprieta) {
-  const { posto, area, nome, icona, numero, sotto, attenzione, aperta, onTocca, children } = proprieta;
+  const { posto, area, nome, icona, numero, sotto, attenzione, richiami, aperta, onTocca, children } = proprieta;
   const id = useId();
   const dettagli = useRef<HTMLElement>(null);
 
@@ -49,6 +58,14 @@ export default function BollaGiorno(proprieta: Proprieta) {
         <span className="bolla-giorno-nome">{nome}</span>
         <strong className="bolla-giorno-numero">{numero}</strong>
         <span className="bolla-giorno-sotto">{sotto}</span>
+        {richiami > 0 && (
+          <>
+            <span className="bolla-giorno-richiamo" aria-hidden="true">
+              <Icona nome="campanella" dimensione={16} />
+            </span>
+            <span className="solo-lettore-schermo">, {testoRichiami(richiami)}</span>
+          </>
+        )}
       </button>
       {aperta && (
         <section
