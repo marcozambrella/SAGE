@@ -1,4 +1,4 @@
-// Logo di SAGE: la nuvola con gli occhi (logo.svg) e il nome.
+// Logo di SAGE: la campanella color burro su fondo salvia (logo.svg) e il nome.
 import { Link } from "react-router";
 import logo from "../logo.svg";
 

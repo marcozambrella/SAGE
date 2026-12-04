@@ -25,7 +25,7 @@ export default function Benvenuto() {
   return (
     <div className="pagina-sola benvenuto entrata">
       <div className="benvenuto-eroe">
-        <div className="benvenuto-nuvola" aria-hidden="true">
+        <div className="benvenuto-logo" aria-hidden="true">
           <img src={logo} alt="" width={176} height={176} />
         </div>
         <p className="logo-nome">SAGE</p>

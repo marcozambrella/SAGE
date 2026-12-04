@@ -1,11 +1,11 @@
-// Today come centro (Marco, 03/12): il logo in mezzo, le sezioni del giorno intorno su un anello, come bolle che
-// mostrano solo il numero chiave e, toccate, si aprono con i dettagli. Sul telefono il logo sta in alto e le bolle
-// sotto, in griglia. Gli avvisi urgenti restano sopra, ben visibili.
+// Today come centro (Marco, 03/12): la mascotte in mezzo (la campanella, Marco 04/12), le sezioni del giorno intorno
+// su un anello, come bolle che mostrano solo il numero chiave e, toccate, si aprono con i dettagli. Sul telefono la
+// mascotte sta in alto e le bolle sotto, in griglia. Gli avvisi urgenti restano sopra, ben visibili.
 // Casa dell'utente: acqua, pasti e dosi segnati a mano, in attesa delle telecamere. Casa demo: il report del giorno,
 // più gli inserimenti a mano (solo nel browser).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router";
-import type { Avviso, Personalizzazione, ReportGiornaliero } from "../contratti";
+import type { Avviso, FasciaOraria, Personalizzazione, ReportGiornaliero } from "../contratti";
 import {
   leggiEventiDemo,
   leggiPeriodoDemo,
@@ -15,10 +15,9 @@ import {
 } from "../api";
 import { allarmeUscitaDemo, avvisiDelTipo, promemoria, senzaUsciteMute, urgenti } from "../avvisi";
 import { bevuteNonMisurate, testoNonMisurate } from "../descrizioni";
-import { dosiDelGiornoCasa, dosiDelGiornoDemo, type DoseDelGiorno } from "../dosi";
-import { durata, giornoLungo, millilitri, oggiNellaCasa } from "../formato";
+import { dosiDelGiornoCasa, dosiDelGiornoDemo, MINUTI_DOPO, type DoseDelGiorno } from "../dosi";
+import { durata, giornoLungo, millilitri, minutiDallOrario, oggiNellaCasa, oraDellaCasa } from "../formato";
 import { bevuteAMano, pastiAMano, sommaMl, useInserimenti, type InserimentoAMano } from "../inserimenti";
-import logo from "../logo.svg";
 import AgitazioneDelGiorno from "../componenti/AgitazioneDelGiorno";
 import BagnoDelGiorno from "../componenti/BagnoDelGiorno";
 import BollaGiorno from "../componenti/BollaGiorno";
@@ -30,6 +29,7 @@ import InserisciAMano from "../componenti/InserisciAMano";
 import ListaDosi from "../componenti/ListaDosi";
 import ListaPasti from "../componenti/ListaPasti";
 import ListaPromemoria from "../componenti/ListaPromemoria";
+import Mascotte, { type StatoMascotte } from "../componenti/Mascotte";
 import Scheda from "../componenti/Scheda";
 import SegnaDose from "../componenti/SegnaDose";
 import SonnoDellaNotte from "../componenti/SonnoDellaNotte";
@@ -67,6 +67,7 @@ type ProprietaCentro = {
   titolo: string;
   sotto: ReactNode;
   bolle: Bolla[];
+  mascotte: StatoMascotte;
 };
 
 // L'angolo della bolla numero "indice" sull'anello: angoli uguali, la prima in alto, poi in senso orario (Marco, 03/12:
@@ -77,8 +78,8 @@ function postoSullAnello(indice: number, quante: number): CSSProperties {
   return posto;
 }
 
-// Il logo in mezzo e le bolle intorno (sul telefono il CSS le mette tutte sotto il logo, in griglia).
-function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
+// La mascotte in mezzo e le bolle intorno (sul telefono il CSS le mette tutte sotto la mascotte, in griglia).
+function Centro({ titolo, sotto, bolle, mascotte }: ProprietaCentro) {
   const [aperta, setAperta] = useState("");
   const contenitore = useRef<HTMLDivElement>(null);
   const tela = useRef<HTMLCanvasElement>(null);
@@ -140,8 +141,8 @@ function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
     <div className="centro-oggi" ref={contenitore}>
       <canvas className="sfere-tela" ref={tela} aria-hidden="true" />
       <div className="centro-logo">
-        <div className="logo-grande" aria-hidden="true">
-          <img src={logo} alt="" width={124} height={124} />
+        <div className="logo-grande">
+          <Mascotte stato={mascotte} />
         </div>
         <h1>{titolo}</h1>
         <p className="testo-secondario">{sotto}</p>
@@ -177,6 +178,71 @@ function qualcheDoseSaltata(dosi: DoseDelGiorno[]): boolean {
     }
   }
   return false;
+}
+
+// Una dose non ancora presa nella sua ora: dall'orario previsto fino alla fine della finestra (dosi.ts).
+function qualcheDoseDaPrendere(dosi: DoseDelGiorno[], adesso: string): boolean {
+  for (const dose of dosi) {
+    if (dose.stato !== "in_attesa" && dose.stato !== "non_segnata") {
+      continue;
+    }
+    const minuti = minutiDallOrario(dose.orario_previsto, adesso);
+    if (minuti >= 0 && minuti <= MINUTI_DOPO) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// "HH:MM" dentro una fascia oraria; se alle < dalle la fascia passa la mezzanotte (es. 22:00 → 07:00).
+function dentroLaFascia(fascia: FasciaOraria, ora: string): boolean {
+  if (fascia.dalle <= fascia.alle) {
+    return ora >= fascia.dalle && ora < fascia.alle;
+  }
+  return ora >= fascia.dalle || ora < fascia.alle;
+}
+
+type DatiMascotte = {
+  urgenti: number;
+  dosi: DoseDelGiorno[];
+  promemoriaDosi: number;
+  acquaMl: number;
+  obiettivoMl: number;
+  promemoriaAcqua: number;
+  // Il giorno mostrato in Today: nella casa demo è l'ultimo giorno con dati, anche se è già passato
+  giorno: string;
+  fusoOrario: string;
+  orariNotte: FasciaOraria;
+};
+
+// Lo stato della mascotte, in quest'ordine (Marco, 04/12): avviso urgente, dose saltata o da prendere, acqua sotto
+// metà dell'obiettivo dal pomeriggio, notte negli orari di notte, altrimenti bene. Il pomeriggio comincia alle 16:00,
+// come il promemoria dell'acqua del backend (API.md); un giorno già passato è finito, quindi conta tutto.
+function statoDellaMascotte(dati: DatiMascotte): StatoMascotte {
+  if (dati.urgenti > 0) {
+    return "avviso";
+  }
+  const adesso = oraDellaCasa(new Date().toISOString(), dati.fusoOrario);
+  const eOggi = dati.giorno === oggiNellaCasa(dati.fusoOrario);
+  let daPrendere = false;
+  if (eOggi) {
+    daPrendere = qualcheDoseDaPrendere(dati.dosi, adesso);
+  }
+  if (dati.promemoriaDosi > 0 || qualcheDoseSaltata(dati.dosi) || daPrendere) {
+    return "dose";
+  }
+  let pomeriggio = true;
+  if (eOggi) {
+    pomeriggio = adesso >= "16:00";
+  }
+  const acquaPoca = pomeriggio && dati.acquaMl < dati.obiettivoMl / 2;
+  if (dati.promemoriaAcqua > 0 || acquaPoca) {
+    return "acqua";
+  }
+  if (dentroLaFascia(dati.orariNotte, adesso)) {
+    return "notte";
+  }
+  return "bene";
 }
 
 type ProprietaBolle = {
@@ -293,10 +359,21 @@ function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizza
     promemoriaAcqua: [],
     promemoriaDosi: [],
   });
+  const mascotte = statoDellaMascotte({
+    urgenti: 0,
+    dosi: dosi,
+    promemoriaDosi: 0,
+    acquaMl: sommaMl(bevute),
+    obiettivoMl: personalizzazione.anziano.obiettivo_acqua_ml,
+    promemoriaAcqua: 0,
+    giorno: giorno,
+    fusoOrario: fuso,
+    orariNotte: personalizzazione.regole.orari_notte,
+  });
 
   return (
     <div className="pila-larga entrata">
-      <Centro titolo={nome + "'s day"} sotto={giornoLungo(giorno)} bolle={bolle} />
+      <Centro titolo={nome + "'s day"} sotto={giornoLungo(giorno)} bolle={bolle} mascotte={mascotte} />
       <InAttesaTelecamere
         testo={
           "Time in bed, night-time activity and safety will appear here as soon as the cameras at " +
@@ -350,11 +427,15 @@ function OggiCasaDemo() {
   const bevute = bevuteAMano(inserimenti, report.data);
   const pasti = pastiAMano(inserimenti, report.data);
   const dosi = dosiDelGiornoDemo(report.dosi, personalizzazione.farmaci, inserimenti, report.data, fuso);
+  const urgentiDaMostrare = senzaUsciteMute(urgenti(avvisi), allarmeUscitaDemo(personalizzazione));
+  const promemoriaAcqua = avvisiDelTipo(promemoria(avvisi), "acqua_poca");
+  const promemoriaDosi = avvisiDelTipo(promemoria(avvisi), "farmaco_saltato");
+  const acquaMl = report.acqua_ml + sommaMl(bevute);
   const bolle = bolleDiBase({
     prefisso: "/demo",
     giorno: report.data,
     fusoOrario: fuso,
-    acquaMl: report.acqua_ml + sommaMl(bevute),
+    acquaMl: acquaMl,
     obiettivoMl: report.obiettivo_acqua_ml,
     bevute: report.bevute + bevute.length,
     dosi: dosi,
@@ -363,8 +444,19 @@ function OggiCasaDemo() {
     dettagliAcqua: nonMisurate > 0 && <p className="testo-secondario testo-piccolo">{testoNonMisurate(nonMisurate)}</p>,
     dettagliPasti: <ListaPasti pasti={report.pasti} pastiAMano={pasti} fusoOrario={fuso} onCancella={cancella} />,
     pasti: report.pasti.length + pasti.length,
-    promemoriaAcqua: avvisiDelTipo(promemoria(avvisi), "acqua_poca"),
-    promemoriaDosi: avvisiDelTipo(promemoria(avvisi), "farmaco_saltato"),
+    promemoriaAcqua: promemoriaAcqua,
+    promemoriaDosi: promemoriaDosi,
+  });
+  const mascotte = statoDellaMascotte({
+    urgenti: urgentiDaMostrare.length,
+    dosi: dosi,
+    promemoriaDosi: promemoriaDosi.length,
+    acquaMl: acquaMl,
+    obiettivoMl: report.obiettivo_acqua_ml,
+    promemoriaAcqua: promemoriaAcqua.length,
+    giorno: report.data,
+    fusoOrario: fuso,
+    orariNotte: personalizzazione.regole.orari_notte,
   });
 
   let numeroNotte = "—";
@@ -454,10 +546,7 @@ function OggiCasaDemo() {
     <div className="pila-larga entrata">
       {/* Avvisi letti ogni 10 secondi (D60): gli urgenti in righe rosse sottili sopra l'anello (Marco, 04/12), i
           promemoria dentro la sfera della loro area. */}
-      <StrisciaUrgenti
-        avvisi={senzaUsciteMute(urgenti(avvisi), allarmeUscitaDemo(personalizzazione))}
-        fusoOrario={fuso}
-      />
+      <StrisciaUrgenti avvisi={urgentiDaMostrare} fusoOrario={fuso} />
       <Centro
         titolo={personalizzazione.anziano.nome + "'s day"}
         sotto={
@@ -466,6 +555,7 @@ function OggiCasaDemo() {
           </>
         }
         bolle={bolle}
+        mascotte={mascotte}
       />
     </div>
   );
