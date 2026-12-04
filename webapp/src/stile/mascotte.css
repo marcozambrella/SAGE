@@ -1,0 +1,625 @@
+/*
+  La mascotte (Mascotte.tsx): la campanella di argilla color burro. Il CSS viene dalla pagina dei loghi scelta da
+  Marco (04/12): le azioni a caso mettono la classe "fa-<azione>" sull'SVG, lo stato della giornata sta in data-stato.
+  Nessun filtro CSS sui gruppi con la faccia, così gli occhi restano nitidi.
+*/
+
+/* Il pulsante intorno: invisibile, solo il contorno quando ci si arriva con la tastiera */
+.mascotte-pulsante {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mascotte {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.mascotte * {
+  transition: opacity 0.25s ease;
+}
+
+.mascotte .corpo-wrap,
+.mascotte .corpo {
+  transform-box: view-box;
+  transform-origin: 100px 184px;
+}
+
+.mascotte .corpo {
+  animation: mascotte-molla 3.4s ease-in-out infinite;
+}
+
+.mascotte .dondola {
+  transform-box: view-box;
+  transform-origin: 100px 38px;
+  animation: mascotte-dondolo 3.6s ease-in-out infinite;
+}
+
+.mascotte .batacchio {
+  transform-box: view-box;
+  transform-origin: 100px 150px;
+}
+
+.mascotte .ombra-terra,
+.mascotte .scintilla {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mascotte .pupille {
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mascotte .occhio {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Le "z" della notte: sul fondo chiaro della web app un pervinca (nella pagina dei loghi erano chiare su un palco
+   scuro) */
+.mascotte .zzz {
+  font-family: var(--carattere-titoli);
+  font-weight: 700;
+  fill: #8e9cf6;
+}
+
+/* Le parti che compaiono solo in un'azione o in uno stato */
+.mascotte .saggio,
+.mascotte .chiuso,
+.mascotte .felice,
+.mascotte .sopracciglia,
+.mascotte .bocca-o,
+.mascotte .bocca-sbadiglio,
+.mascotte .bocca-fischio,
+.mascotte .onde,
+.mascotte .nota,
+.mascotte .scintilla,
+.mascotte .fumetto,
+.mascotte .zzz,
+.mascotte .avviso,
+.mascotte .alone {
+  opacity: 0;
+}
+
+.mascotte .fumetto,
+.mascotte .avviso {
+  transform-box: fill-box;
+  transform-origin: 20% 100%;
+  transform: scale(0.4);
+  transition:
+    opacity 0.3s ease,
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---------- Battito di ciglia, a caso ---------- */
+.mascotte.batte .occhio {
+  animation: mascotte-batti .18s ease-in-out;
+}
+
+/* ---------- Le azioni a caso quando va tutto bene ---------- */
+.mascotte.fa-din .dondola {
+  animation: mascotte-suona 0.4s ease-in-out 4;
+}
+
+.mascotte.fa-din .batacchio {
+  animation: mascotte-suona 0.4s ease-in-out 4 reverse;
+}
+
+.mascotte.fa-din .onde {
+  opacity: 1;
+}
+
+.mascotte.fa-din .onde path {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotte-onda 0.8s ease-out 2;
+}
+
+.mascotte.fa-saltello .corpo-wrap {
+  animation: mascotte-salta 0.9s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mascotte.fa-saltello .ombra-terra {
+  animation: mascotte-ombra-salto 0.9s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mascotte.fa-giravolta .corpo-wrap {
+  animation: mascotte-giravolta 1.1s ease-in-out;
+}
+
+.mascotte.fa-giravolta .ombra-terra {
+  animation: mascotte-ombra-salto 1.1s ease-in-out;
+}
+
+.mascotte.fa-ballo .corpo-wrap {
+  animation: mascotte-ballo 2.4s ease-in-out;
+}
+
+.mascotte.fa-guarda .pupille {
+  animation: mascotte-guarda-intorno 2.6s ease-in-out;
+}
+
+.mascotte.fa-guarda .dondola {
+  animation: mascotte-inclina 2.6s ease-in-out;
+}
+
+.mascotte.fa-stupore .pupille {
+  transform: translate(3px, -4px);
+}
+
+.mascotte.fa-stupore .bocca-sorriso {
+  opacity: 0;
+}
+
+.mascotte.fa-stupore .bocca-o {
+  opacity: 1;
+}
+
+.mascotte.fa-stupore .scintilla {
+  animation: mascotte-scintilla 1.8s ease-out;
+}
+
+.mascotte.fa-stupore .corpo-wrap {
+  animation: mascotte-sobbalzo 0.5s ease-out;
+}
+
+.mascotte.fa-sorriso .occhio {
+  opacity: 0;
+}
+
+.mascotte.fa-sorriso .felice {
+  opacity: 1;
+}
+
+.mascotte.fa-sorriso .corpo-wrap {
+  animation: mascotte-dimena 0.45s ease-in-out 4;
+}
+
+.mascotte.fa-occhiolino .occhio-dx {
+  opacity: 0;
+}
+
+.mascotte.fa-occhiolino .chiuso-dx {
+  opacity: 1;
+}
+
+.mascotte.fa-saggia .puntino {
+  opacity: 0;
+}
+
+.mascotte.fa-saggia .saggio {
+  opacity: 1;
+}
+
+.mascotte.fa-sbadiglio .occhio {
+  opacity: 0;
+}
+
+.mascotte.fa-sbadiglio .chiuso {
+  opacity: 1;
+}
+
+.mascotte.fa-sbadiglio .bocca-sorriso {
+  opacity: 0;
+}
+
+.mascotte.fa-sbadiglio .bocca-sbadiglio {
+  opacity: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotte-sbadiglio 2.2s ease-in-out;
+}
+
+.mascotte.fa-sbadiglio .corpo {
+  animation: mascotte-stira 2.2s ease-in-out;
+}
+
+.mascotte.fa-canticchia .bocca-sorriso {
+  opacity: 0;
+}
+
+.mascotte.fa-canticchia .bocca-fischio {
+  opacity: 1;
+}
+
+.mascotte.fa-canticchia .nota {
+  animation: mascotte-nota-sale 1.4s ease-out 2;
+}
+
+.mascotte.fa-canticchia .nota-2 {
+  animation-delay: 0.7s;
+}
+
+.mascotte.fa-canticchia .dondola {
+  animation: mascotte-dondolo 1.4s ease-in-out 2;
+}
+
+/* Toccata: salta di gioia */
+.mascotte.gioia .occhio {
+  opacity: 0;
+}
+
+.mascotte.gioia .felice-occhi .felice {
+  opacity: 1;
+}
+
+.mascotte.gioia .corpo-wrap {
+  animation: mascotte-salta 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 2;
+}
+
+/* ---------- Gli stati della giornata (dopo le azioni: a parità di peso vincono loro) ---------- */
+.mascotte[data-stato="acqua"] .sopracciglia,
+.mascotte[data-stato="dose"] .sopracciglia {
+  opacity: 1;
+}
+
+.mascotte[data-stato="acqua"] .pupille,
+.mascotte[data-stato="dose"] .pupille {
+  transform: translate(3px, -4px);
+}
+
+.mascotte[data-stato="acqua"] .bocca-sorriso {
+  opacity: 0;
+}
+
+.mascotte[data-stato="acqua"] .bocca-o {
+  opacity: 1;
+}
+
+.mascotte[data-stato="acqua"] .fumetto-acqua,
+.mascotte[data-stato="dose"] .fumetto-dose {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.mascotte[data-stato="notte"] .occhio {
+  opacity: 0;
+}
+
+.mascotte[data-stato="notte"] .chiuso,
+.mascotte[data-stato="notte"] .zzz {
+  opacity: 1;
+}
+
+.mascotte[data-stato="notte"] .bocca-sorriso {
+  opacity: 0;
+}
+
+.mascotte[data-stato="notte"] .zzz text {
+  animation: mascotte-sale 3s ease-in-out infinite;
+}
+
+.mascotte[data-stato="notte"] .zzz .z-piccola {
+  animation-delay: 1.2s;
+}
+
+.mascotte[data-stato="notte"] .corpo {
+  animation-duration: 6s;
+}
+
+.mascotte[data-stato="notte"] .dondola {
+  animation: none;
+}
+
+/* Avviso: niente occhi sgranati; preoccupata e decisa, suona forte, onde rosse e punto esclamativo */
+.mascotte[data-stato="avviso"] .sopracciglia {
+  opacity: 1;
+}
+
+.mascotte[data-stato="avviso"] .bocca-sorriso {
+  opacity: 0;
+}
+
+.mascotte[data-stato="avviso"] .bocca-o {
+  opacity: 1;
+}
+
+.mascotte[data-stato="avviso"] .avviso {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.mascotte[data-stato="avviso"] .avviso circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotte-pulsa 1s ease-in-out infinite;
+}
+
+.mascotte[data-stato="avviso"] .dondola {
+  animation: mascotte-suona 0.32s ease-in-out infinite;
+}
+
+.mascotte[data-stato="avviso"] .batacchio {
+  animation: mascotte-suona 0.32s ease-in-out infinite reverse;
+}
+
+.mascotte[data-stato="avviso"] .onde {
+  opacity: 1;
+}
+
+.mascotte[data-stato="avviso"] .onde path {
+  stroke: #ff6b6b;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotte-onda 0.8s ease-out infinite;
+}
+
+.mascotte[data-stato="avviso"] .alone {
+  opacity: 1;
+  animation: mascotte-alone 1.6s ease-in-out infinite;
+}
+
+@keyframes mascotte-molla {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.02, 0.98);
+  }
+}
+
+@keyframes mascotte-dondolo {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes mascotte-suona {
+  0%,
+  100% {
+    transform: rotate(-12deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes mascotte-onda {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes mascotte-batti {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes mascotte-salta {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  20% {
+    transform: translateY(0) scale(1.08, 0.9);
+  }
+  50% {
+    transform: translateY(-22px) scale(0.94, 1.07);
+  }
+  80% {
+    transform: translateY(0) scale(1.06, 0.94);
+  }
+}
+
+@keyframes mascotte-ombra-salto {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.12;
+  }
+  50% {
+    transform: scale(0.7);
+    opacity: 0.06;
+  }
+}
+
+@keyframes mascotte-giravolta {
+  0%,
+  100% {
+    transform: scaleX(1) translateY(0);
+  }
+  25% {
+    transform: scaleX(0.05) translateY(-8px);
+  }
+  50% {
+    transform: scaleX(-1) translateY(-12px);
+  }
+  75% {
+    transform: scaleX(0.05) translateY(-8px);
+  }
+}
+
+@keyframes mascotte-ballo {
+  0%,
+  25%,
+  50%,
+  75%,
+  100% {
+    transform: rotate(0) translateY(0);
+  }
+  12% {
+    transform: rotate(-8deg) translateY(-7px);
+  }
+  37% {
+    transform: rotate(8deg) translateY(-7px);
+  }
+  62% {
+    transform: rotate(-8deg) translateY(-7px);
+  }
+  87% {
+    transform: rotate(8deg) translateY(-7px);
+  }
+}
+
+@keyframes mascotte-guarda-intorno {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20%,
+  42% {
+    transform: translate(-4px, 0);
+  }
+  56%,
+  82% {
+    transform: translate(4px, -1px);
+  }
+}
+
+@keyframes mascotte-inclina {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20%,
+  42% {
+    transform: rotate(-5deg);
+  }
+  56%,
+  82% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes mascotte-scintilla {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.1) rotate(30deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8) rotate(60deg);
+  }
+}
+
+@keyframes mascotte-sobbalzo {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes mascotte-dimena {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-5deg);
+  }
+  75% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes mascotte-sbadiglio {
+  0%,
+  100% {
+    transform: scale(0.4);
+  }
+  30%,
+  70% {
+    transform: scale(1.15);
+  }
+}
+
+@keyframes mascotte-stira {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  30%,
+  70% {
+    transform: scale(0.97, 1.06);
+  }
+}
+
+@keyframes mascotte-nota-sale {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px) rotate(0);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(10px, -26px) rotate(14deg);
+  }
+}
+
+@keyframes mascotte-sale {
+  0% {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+
+@keyframes mascotte-pulsa {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes mascotte-alone {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascotte,
+  .mascotte * {
+    animation: none !important;
+  }
+}
