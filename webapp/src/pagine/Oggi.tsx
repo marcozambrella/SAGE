@@ -18,6 +18,7 @@ import { bevuteNonMisurate, testoNonMisurate } from "../descrizioni";
 import { dosiDelGiornoCasa, dosiDelGiornoDemo, type DoseDelGiorno } from "../dosi";
 import { durata, giornoLungo, millilitri, oggiNellaCasa } from "../formato";
 import { bevuteAMano, pastiAMano, sommaMl, useInserimenti, type InserimentoAMano } from "../inserimenti";
+import logo from "../logo.svg";
 import AgitazioneDelGiorno from "../componenti/AgitazioneDelGiorno";
 import BagnoDelGiorno from "../componenti/BagnoDelGiorno";
 import BollaGiorno from "../componenti/BollaGiorno";
@@ -110,7 +111,7 @@ function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
     <div className="centro-oggi">
       <div className="centro-logo">
         <div className="logo-grande" aria-hidden="true">
-          <Icona nome="cuore" dimensione={64} />
+          <img src={logo} alt="" width={124} height={124} />
         </div>
         <h1>{titolo}</h1>
         <p className="testo-secondario">{sotto}</p>

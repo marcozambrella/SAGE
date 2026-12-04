@@ -1,6 +1,7 @@
 // Apertura (D28): cosa fa SAGE e il pulsante per iniziare la personalizzazione.
 import { Link } from "react-router";
 import Icona, { type NomeIcona } from "../componenti/Icona";
+import logo from "../logo.svg";
 
 const PUNTI: { icona: NomeIcona; titolo: string; testo: string }[] = [
   {
@@ -25,9 +26,7 @@ export default function Benvenuto() {
     <div className="pagina-sola benvenuto entrata">
       <div className="benvenuto-eroe">
         <div className="benvenuto-nuvola" aria-hidden="true">
-          <span className="benvenuto-cuore">
-            <Icona nome="cuore" dimensione={56} />
-          </span>
+          <img src={logo} alt="" width={176} height={176} />
         </div>
         <p className="logo-nome">SAGE</p>
         <h1>A gentle eye on the people you love</h1>

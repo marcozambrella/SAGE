@@ -47,7 +47,7 @@
   padding: var(--spazio-2) var(--spazio-1) 0;
 }
 
-/* ---------- Logo: pallina gonfia con un cuore caldo ---------- */
+/* ---------- Logo: la nuvola con gli occhi su un quadrato arrotondato (logo.svg) ---------- */
 .logo {
   display: inline-flex;
   align-items: center;
@@ -56,15 +56,12 @@
   text-decoration: none;
 }
 
-.logo-pallina {
-  display: grid;
-  place-items: center;
+/* L'icona posa sul fondo con un'ombra morbida e blu */
+.logo-icona {
+  display: block;
   width: 46px;
   height: 46px;
-  border-radius: 50%;
-  color: var(--accento);
-  background: radial-gradient(circle at 32% 28%, var(--bianco) 35%, var(--latte-scuro) 100%);
-  box-shadow: var(--ombra-gonfia-piccola);
+  filter: drop-shadow(0 8px 10px rgba(29, 90, 163, 0.28));
 }
 
 .logo-nome {

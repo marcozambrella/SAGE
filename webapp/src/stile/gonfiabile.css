@@ -143,7 +143,6 @@
 
 /* Le piccole sfere delle icone: tonde, con la luce in alto e il bordo in basso che si schiarisce */
 .bolla-icona,
-.logo-pallina,
 .corsia-pallina,
 .segno-pallina {
   color: var(--area-testo);
@@ -216,11 +215,6 @@
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(var(--ombra), 0.32), rgba(var(--ombra), 0));
   pointer-events: none;
-}
-
-/* Il logo al centro: la nuvola posa sul piano come le sfere */
-.logo-grande {
-  z-index: 1;
 }
 
 /* Una sfera con qualcosa da guardare (una caduta, una dose saltata): numero e icona rossi e un alone rosso tenue */

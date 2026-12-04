@@ -148,21 +148,19 @@
   text-align: center;
 }
 
-/* Grande nuvola gonfia con il cuore: si "gonfia" piano, come un respiro */
+/* Il logo grande (la nuvola con gli occhi): si "gonfia" piano, come un respiro */
 .benvenuto-nuvola {
-  display: grid;
-  place-items: center;
   width: 176px;
   height: 176px;
   margin-bottom: var(--spazio-3);
-  border-radius: 46% 54% 50% 50% / 52% 48% 52% 48%;
-  background: radial-gradient(circle at 50% 30%, var(--bianco) 30%, #e9eff4 75%, #d7dfe7 100%);
-  box-shadow:
-    22px 28px 50px rgba(var(--ombra), 0.22),
-    -14px -14px 34px rgba(255, 255, 255, 0.95),
-    inset -14px -18px 30px rgba(var(--ombra), 0.1),
-    inset 10px 12px 24px rgba(255, 255, 255, 0.9);
   animation: respiro 5s ease-in-out infinite;
+}
+
+.benvenuto-nuvola img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 22px 22px rgba(29, 90, 163, 0.26));
 }
 
 @keyframes respiro {
@@ -173,15 +171,6 @@
   50% {
     transform: scale(1.04) translateY(-4px);
   }
-}
-
-.benvenuto-cuore {
-  color: var(--accento);
-  filter: drop-shadow(3px 5px 6px rgba(176, 30, 39, 0.3));
-}
-
-.benvenuto-cuore svg {
-  fill: var(--accento-chiaro);
 }
 
 .benvenuto-eroe h1 {
@@ -740,13 +729,15 @@
 
 .logo-grande {
   position: relative;
-  isolation: isolate;
-  display: grid;
-  place-items: center;
   width: 132px;
   height: 132px;
-  border-radius: 50%;
-  color: var(--accento);
+}
+
+.logo-grande img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 18px 18px rgba(29, 90, 163, 0.26));
 }
 
 .bolla-giorno-blocco {
