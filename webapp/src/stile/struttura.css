@@ -83,7 +83,7 @@
   margin-bottom: var(--spazio-5);
   padding: var(--spazio-3) var(--spazio-4);
   border-radius: var(--raggio-medio);
-  background: linear-gradient(150deg, #fdf3f1, var(--accento-tenue));
+  background: linear-gradient(180deg, #ffffff, #f2f6f9);
   box-shadow: var(--ombra-gonfia-piccola);
 }
 
@@ -144,7 +144,7 @@
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: rgba(60, 45, 35, 0.28);
+  background: rgba(30, 45, 60, 0.28);
   animation: dissolvenza 0.2s ease both;
 }
 
@@ -224,7 +224,7 @@
   bottom: 0;
   z-index: 10;
   padding: var(--spazio-4) var(--spazio-4) calc(var(--spazio-4) + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(239, 237, 234, 0), var(--latte) 35%);
+  background: linear-gradient(180deg, rgba(232, 240, 243, 0), var(--latte) 35%);
 }
 
 .barra-azioni-interno {

@@ -5,7 +5,7 @@
   position: relative;
   padding: var(--spazio-5);
   border-radius: var(--raggio-grande);
-  background: linear-gradient(150deg, var(--latte-chiaro) 0%, #f6f2ec 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f2f6f9 100%);
   box-shadow: var(--ombra-gonfia);
 }
 
@@ -37,7 +37,7 @@
 .riquadro {
   padding: var(--spazio-4);
   border-radius: var(--raggio-medio);
-  background: linear-gradient(150deg, #fffefc, #f6f2ec);
+  background: linear-gradient(180deg, #f7fafc, #eef3f7);
   box-shadow: var(--ombra-gonfia-piccola);
 }
 
@@ -74,8 +74,8 @@
 
 .pulsante-principale:active {
   box-shadow:
-    3px 4px 10px rgba(176, 30, 39, 0.3),
-    inset 4px 6px 10px rgba(110, 10, 18, 0.3);
+    inset 0 4px 8px rgba(10, 40, 90, 0.3),
+    0 5px 8px -5px rgba(24, 76, 140, 0.5);
 }
 
 .pulsante-secondario {
@@ -159,7 +159,7 @@
 }
 
 .campo-pozzetto input::placeholder {
-  color: #766c65;
+  color: #5d6875;
   font-weight: 600;
 }
 
@@ -208,7 +208,7 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, var(--bianco) 30%, #ece6de 100%);
+  background: radial-gradient(circle at 50% 30%, var(--bianco) 30%, #dde5ec 100%);
   box-shadow:
     3px 4px 8px rgba(var(--ombra), 0.3),
     inset -2px -3px 5px rgba(var(--ombra), 0.12);
@@ -269,7 +269,7 @@
   gap: 4px;
   padding: 2px 10px;
   border-radius: var(--raggio-pillola);
-  border: 2px dashed #a3978d;
+  border: 2px dashed #93a0ad;
   color: var(--neutro-testo);
   font-size: 13px;
   font-weight: 800;
@@ -465,7 +465,7 @@
 /* Non misurato: binario vuoto e tratteggiato, come l'etichetta "Simulated" */
 .barra-pasto-non-misurato {
   background: transparent;
-  border: 2px dashed #a3978d;
+  border: 2px dashed #93a0ad;
   box-shadow: none;
 }
 
@@ -551,7 +551,7 @@
 }
 
 .legenda-non-misurato {
-  border: 2px dashed #a3978d;
+  border: 2px dashed #93a0ad;
 }
 
 /* Pasto saltato (segnato da un familiare): binario vuoto con il bordo rosso */

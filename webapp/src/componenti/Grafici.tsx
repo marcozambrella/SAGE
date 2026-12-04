@@ -23,12 +23,12 @@ import { durata, giornoBreve, giornoDelMese, giornoLungo, millilitri } from "../
 const COLORE_ACQUA = "#2f78b8";
 const COLORE_NOTTE = "#4b56a8";
 const COLORE_ATTIVITA = "#9a6400";
-const SUPERFICIE = "#f8f5f0";
-const GRIGLIA = "#e2ddd8";
-const TESTO = "#2f2a27";
-const TESTO_SECONDARIO = "#5a524c";
+const SUPERFICIE = "#f3f7fa";
+const GRIGLIA = "#dce4ea";
+const TESTO = "#232a33";
+const TESTO_SECONDARIO = "#4b5663";
 // Dosi: in orario è il caso normale e resta in grigio; in ritardo e saltate sono i colori di stato.
-const DOSE_IN_ORARIO = "#d4cbc1";
+const DOSE_IN_ORARIO = "#c9d3dc";
 const DOSE_IN_RITARDO = "#d99a1c";
 const DOSE_SALTATA = "#b23a2b";
 
@@ -37,13 +37,13 @@ const TESTO_ASSI = { fill: TESTO_SECONDARIO, fontSize: 13, fontFamily: "Nunito" 
 const STILE_SUGGERIMENTO = {
   borderRadius: 18,
   border: "none",
-  background: "#fffefc",
-  boxShadow: "6px 8px 18px rgba(118, 90, 68, 0.2)",
+  background: "#ffffff",
+  boxShadow: "0 10px 24px rgba(44, 64, 86, 0.2)",
   fontFamily: "Nunito",
   fontWeight: 700,
   color: TESTO,
 };
-const CURSORE_BARRE = { fill: "rgba(192, 81, 47, 0.08)" };
+const CURSORE_BARRE = { fill: "rgba(35, 101, 181, 0.08)" };
 
 // Una settimana si legge "Mon 8"; un mese, con 30 barre, solo "8". Se le etichette non ci stanno lo stesso,
 // l'asse (interval="preserveStartEnd") ne salta qualcuna tenendo la prima e l'ultima.

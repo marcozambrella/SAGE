@@ -17,8 +17,8 @@ const COPERCHI: Record<string, string> = {
   in_orario: "#3f9a5a",
   in_ritardo: "#e0a419",
   saltata: "#c4252d",
-  in_attesa: "#9c9187",
-  non_segnata: "#9c9187",
+  in_attesa: "#93a0ad",
+  non_segnata: "#93a0ad",
 };
 
 // I colori delle pillole, uno per farmaco nell'ordine in cui compaiono.
@@ -173,17 +173,17 @@ export default function Portapillole({ dosi, giorno, onAggiungi, onCancella }: P
 
   return (
     <div className="pila-larga">
-      {/* I gradienti d'argilla delle caselle, una volta sola per tutte */}
+      {/* I gradienti delle caselle (vinile bianco, pozzetto freddo), una volta sola per tutte */}
       <svg width="0" height="0" className="portapillole-definizioni" aria-hidden="true">
         <defs>
           <linearGradient id="portapillole-scatola" x1="0" y1="0" x2="0.4" y2="1">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="55%" stopColor="#f1ebf9" />
-            <stop offset="100%" stopColor="#d9cbef" />
+            <stop offset="55%" stopColor="#f2f5f8" />
+            <stop offset="100%" stopColor="#d5dde5" />
           </linearGradient>
           <linearGradient id="portapillole-pozzetto" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#d6c9ea" />
-            <stop offset="100%" stopColor="#f3eefa" />
+            <stop offset="0%" stopColor="#cfd8e1" />
+            <stop offset="100%" stopColor="#f1f5f8" />
           </linearGradient>
         </defs>
       </svg>

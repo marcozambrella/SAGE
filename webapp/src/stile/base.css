@@ -20,10 +20,10 @@ body {
   line-height: 1.5;
   color: var(--testo);
   background-color: var(--latte);
-  /* Atmosfera: due nuvole sfumate dietro alle schede, calda in alto a destra e perla in basso a sinistra */
+  /* Un cielo pallido e freddo, appena teal in basso, con un chiarore bianco in alto: il bianco delle schede risalta */
   background-image:
-    radial-gradient(60vmax 50vmax at 100% -10%, rgba(236, 122, 114, 0.13), transparent 70%),
-    radial-gradient(60vmax 60vmax at -10% 100%, rgba(190, 204, 224, 0.45), transparent 70%);
+    radial-gradient(90vmax 60vmax at 50% -12%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #edf4f7 0%, #e3eef1 60%, #d9e8eb 100%);
 }
 
 h1,

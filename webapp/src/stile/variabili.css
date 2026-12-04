@@ -1,31 +1,31 @@
 /*
-  Variabili del design system "puffy soft" (D20): forme gonfie e arrotondate, ombre morbide esterne e interne,
-  bianco latte e un solo accento caldo. Tutti i colori del testo sono controllati per il contrasto WCAG AA
-  (almeno 4,5:1 sul fondo su cui stanno).
+  Variabili del design system. Quarto giro (Marco, 04/12): materiale "nuvola", vinile bianco opaco e morbido sotto
+  una luce da studio diffusa, su un fondo chiaro e freddo. Il colore è poco: un accento tenue per area nelle icone,
+  il blu del logo per le azioni, il rosso solo per l'urgente e per una dose saltata. Tutti i colori del testo sono
+  controllati per il contrasto WCAG AA (almeno 4,5:1 sul fondo su cui stanno, misurato anche sui pixel).
 */
 :root {
-  /* Bianco vinile (Marco, 03/12): fondo, schede, pozzetti. Un bianco appena grigio, meno beige di prima */
-  --latte: #efedea;
-  --latte-chiaro: #fbfaf8;
-  --latte-scuro: #e4e0db;
+  /* Fondo freddo e chiaro (cielo pallido, appena teal) e bianchi della nuvola */
+  --latte: #e8f0f3;
+  --latte-chiaro: #f8fbfc;
+  --latte-scuro: #dde6eb;
   --bianco: #ffffff;
 
-  /* Testo: 12,1:1 e 6,5:1 sul fondo; il secondario resta sopra 5:1 anche nell'angolo più scuro dei pastelli */
-  --testo: #2f2a27;
-  --testo-secondario: #5a524c;
+  /* Testo: grigio blu scuro. Il secondario resta sopra 5:1 anche nel grigio più scuro in fondo a un cuscino */
+  --testo: #232a33;
+  --testo-secondario: #4b5663;
 
-  /* Accento rosso caldo, vicino al rosso dei robot gonfiabili (Marco, 03/12). Testo bianco sopra: da 5,0:1 (alto)
-     a 6,9:1 (basso) */
-  --accento: #c4252d;
-  --accento-alto: #cf3236;
-  --accento-basso: #b01e27;
-  --accento-chiaro: #ec7a72;
-  --accento-tenue: #fbe1de;
-  /* Accento usato come colore del testo su fondo chiaro: 5,9:1 sul tenue, 6,6:1 sul bianco vinile */
-  --accento-testo: #a81f28;
+  /* Le azioni: il blu del logo. Testo bianco sopra: 5,2:1 nel mezzo del pulsante */
+  --accento: #2365b5;
+  --accento-alto: #3576c4;
+  --accento-basso: #1b5499;
+  --accento-chiaro: #8fbdee;
+  --accento-tenue: #e3eefa;
+  /* Accento usato come colore del testo su fondo chiaro: 6,6:1 sul bianco */
+  --accento-testo: #1d5aa3;
 
   /* Perla fredda: solo per l'atmosfera dello sfondo, mai per il testo */
-  --perla: #dfe5ee;
+  --perla: #dce7ee;
 
   /* Stati (in orario, in ritardo, saltata, in attesa): fondo tenue + testo scuro dello stesso colore,
      sempre insieme a un'icona e a una parola, mai il colore da solo */
@@ -35,38 +35,38 @@
   --attenzione-testo: #7a4f00;
   --critico-fondo: #f8d8d2;
   --critico-testo: #a1281c;
-  --neutro-fondo: #ece7e1;
-  --neutro-testo: #5c534c;
+  --neutro-fondo: #e6ecf1;
+  --neutro-testo: #4b5663;
 
-  /* Ombre morbide: il colore dell'ombra è un marrone caldo, non il nero, per restare "latte" */
-  --ombra: 96, 82, 74;
-  /* Argilla (Marco, 03/12 sera): ombra esterna sospesa, luce interna in alto a sinistra, ombra interna in basso a
-     destra */
+  /* Ombre morbide: un grigio blu freddo, mai il nero */
+  --ombra: 44, 64, 86;
+  /* Il cuscino: sotto un'ombra di contatto vicina e una larga e tenue; dentro, in alto la luce, sul bordo in basso
+     un chiarore sottile (la luce che passa dentro il vinile) */
   --ombra-gonfia:
-    0 22px 38px -16px rgba(var(--ombra), 0.36),
-    0 6px 12px -5px rgba(var(--ombra), 0.12),
-    inset 7px 9px 14px rgba(255, 255, 255, 0.75),
-    inset -9px -11px 18px rgba(var(--ombra), 0.12);
+    inset 0 -4px 7px -2px rgba(255, 255, 255, 0.95),
+    inset 0 -18px 28px -20px rgba(var(--ombra), 0.16),
+    0 30px 60px -36px rgba(var(--ombra), 0.34),
+    0 10px 24px -16px rgba(var(--ombra), 0.16);
   --ombra-gonfia-piccola:
-    0 10px 18px -8px rgba(var(--ombra), 0.38),
-    0 3px 6px -2px rgba(var(--ombra), 0.12),
-    inset 4px 5px 8px rgba(255, 255, 255, 0.75),
-    inset -5px -6px 10px rgba(var(--ombra), 0.12);
-  /* Incavata: campi e binari scavati dentro la superficie */
+    inset 0 -3px 5px -1px rgba(255, 255, 255, 0.95),
+    inset 0 2px 3px rgba(255, 255, 255, 1),
+    0 12px 20px -12px rgba(var(--ombra), 0.42),
+    0 24px 40px -22px rgba(var(--ombra), 0.24);
+  /* Incavata: campi e binari scavati dentro la superficie, senza linee */
   --ombra-incavata:
-    inset 5px 6px 12px rgba(var(--ombra), 0.16),
-    inset -5px -5px 12px rgba(255, 255, 255, 0.95);
-  /* Pulsante premuto: l'ombra esterna si stringe */
+    inset 0 4px 10px rgba(var(--ombra), 0.13),
+    inset 0 -2px 4px rgba(255, 255, 255, 0.9);
+  /* Pulsante premuto: l'ombra si stringe, il cuscino scende verso il piano */
   --ombra-premuta:
-    2px 3px 6px rgba(var(--ombra), 0.18),
-    inset 4px 5px 10px rgba(var(--ombra), 0.14),
-    inset -3px -3px 8px rgba(255, 255, 255, 0.6);
-  /* Pulsante colorato: luce interna in alto e ombra calda sotto */
+    inset 0 -2px 4px rgba(255, 255, 255, 0.9),
+    inset 0 4px 8px rgba(var(--ombra), 0.1),
+    0 5px 8px -5px rgba(var(--ombra), 0.4);
+  /* Pulsante blu: ombra blu sotto, luce in alto e un chiarore azzurro sul bordo in basso */
   --ombra-accento:
-    0 14px 26px -6px rgba(176, 30, 39, 0.42),
-    -6px -6px 16px rgba(255, 255, 255, 0.85),
-    inset 0 5px 8px rgba(255, 255, 255, 0.3),
-    inset 0 -7px 12px rgba(110, 10, 18, 0.3);
+    inset 0 -3px 5px -1px rgba(150, 200, 255, 0.7),
+    inset 0 2px 3px rgba(255, 255, 255, 0.35),
+    0 12px 20px -12px rgba(24, 76, 140, 0.6),
+    0 24px 40px -22px rgba(24, 76, 140, 0.4);
 
   /* Raggi: tutto arrotondato */
   --raggio-grande: 36px;
