@@ -89,6 +89,31 @@
   font-size: 15px;
 }
 
+/* Sul telefono lo striscione è più basso (Marco, 04/12: la linea del tempo di History deve stare sopra la barra):
+   senza l'icona la frase prende tutta la larghezza e va su meno righe */
+@media (max-width: 599px) {
+  .striscia-demo {
+    gap: var(--spazio-2) var(--spazio-3);
+    margin-bottom: var(--spazio-4);
+    padding: var(--spazio-3);
+  }
+
+  .striscia-demo .bolla-icona {
+    display: none;
+  }
+
+  .striscia-demo p {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .striscia-demo .pulsante {
+    min-height: 48px;
+    padding: 0 var(--spazio-4);
+    font-size: 16px;
+  }
+}
+
 /* ---------- Barra gonfia in basso: 6 voci sul telefono (Medications va in More), 7 da 600 px ---------- */
 .barra-basso {
   position: fixed;

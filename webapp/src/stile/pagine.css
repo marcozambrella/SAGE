@@ -480,6 +480,23 @@
   color: var(--testo);
 }
 
+/* Sul telefono la striscia dei giorni è un poco più bassa: in History la linea del tempo resta sopra la barra */
+@media (max-width: 599px) {
+  .striscia-giorni {
+    padding-top: var(--spazio-1);
+    padding-bottom: 24px;
+  }
+
+  .giorno-pallina {
+    width: 60px;
+    height: 68px;
+  }
+
+  .giorno-pallina strong {
+    font-size: 20px;
+  }
+}
+
 .giorno-pallina[aria-pressed="true"] {
   color: var(--bianco);
   background: linear-gradient(170deg, var(--accento-alto), var(--accento-basso));
@@ -1334,16 +1351,21 @@
   font-weight: 600;
 }
 
-/* Telefono: la linea sta comunque nella larghezza, con le corsie più strette e solo l'icona come nome */
+/* Telefono: la linea sta comunque nella larghezza, con le corsie più strette e solo l'icona come nome. Corsie da 40
+   più 4 di spazio: i bersagli da 44 dei segni si toccano senza sovrapporsi, e tutta la linea sta sopra la barra */
 @media (max-width: 599px) {
   .linea {
     --etichetta: 40px;
-    --corsia: 44px;
-    padding: var(--spazio-3) var(--spazio-3) var(--spazio-4);
+    --corsia: 40px;
+    padding: var(--spazio-2) var(--spazio-3) var(--spazio-3);
   }
 
   .linea-corsie {
     gap: 4px;
+  }
+
+  .linea-ore {
+    height: 22px;
   }
 
   .corsia-parola {
