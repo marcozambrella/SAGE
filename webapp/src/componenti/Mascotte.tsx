@@ -7,6 +7,7 @@
 // Gli occhi restano nitidi: i filtri SVG stanno solo sul corpo, sulle parti e sull'ombra a terra, mai sulla faccia.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import "../stile/mascotte.css";
+import FiltroArgilla from "./FiltroArgilla";
 
 export type StatoMascotte = "bene" | "acqua" | "dose" | "notte" | "avviso";
 
@@ -66,29 +67,6 @@ function scegliAzione(ultima: string): Azione {
 
 function attesaACaso(minimo: number, massimo: number): number {
   return minimo + Math.random() * (massimo - minimo);
-}
-
-// Argilla piatta: colore pieno, solo un filo di luce dentro il bordo in alto e di ombra dentro il bordo in basso.
-function FiltroArgilla({ id, passo }: { id: string; passo: number }) {
-  return (
-    <filter id={id} x="-10%" y="-10%" width="120%" height="120%">
-      <feOffset in="SourceAlpha" dx={-passo} dy={-passo * 1.3} result="su" />
-      <feGaussianBlur in="su" stdDeviation={passo * 0.8} result="su-sfumato" />
-      <feComposite in="SourceAlpha" in2="su-sfumato" operator="out" result="bordo-basso" />
-      <feFlood floodColor="#7a4a00" floodOpacity={0.2} />
-      <feComposite in2="bordo-basso" operator="in" result="ombra" />
-      <feOffset in="SourceAlpha" dx={passo} dy={passo * 1.3} result="giu" />
-      <feGaussianBlur in="giu" stdDeviation={passo * 0.8} result="giu-sfumato" />
-      <feComposite in="SourceAlpha" in2="giu-sfumato" operator="out" result="bordo-alto" />
-      <feFlood floodColor="#ffffff" floodOpacity={0.65} />
-      <feComposite in2="bordo-alto" operator="in" result="luce" />
-      <feMerge>
-        <feMergeNode in="SourceGraphic" />
-        <feMergeNode in="ombra" />
-        <feMergeNode in="luce" />
-      </feMerge>
-    </filter>
-  );
 }
 
 // La faccia: due puntini con tutte le varianti (saggio, chiuso, felice), le sopracciglia e quattro bocche. Il CSS
