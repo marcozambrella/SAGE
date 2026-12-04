@@ -292,6 +292,9 @@ export interface PastoDelGiorno {
 export interface ReportGiornaliero {
   data: string;
   acqua_ml: number;
+  // Correzione dei ml bevuti dalla bottiglia con il livello dalle 21 alle 21 (Marco, 04/12), già compresa in acqua_ml.
+  // null (o assente) se quel giorno la regola non valeva. La web app non la mostra (Marco, 04/12).
+  correzione_bottiglia_ml?: number | null;
   obiettivo_acqua_ml: number;
   bevute: number;
   dosi: DoseFarmaco[];
@@ -317,6 +320,9 @@ export interface ReportGiornaliero {
 export interface RiassuntoGiorno {
   data: string;
   acqua_ml: number;
+  // Correzione dei ml bevuti dalla bottiglia con il livello dalle 21 alle 21 (Marco, 04/12), già compresa in acqua_ml.
+  // null (o assente) se quel giorno la regola non valeva. La web app non la mostra (Marco, 04/12).
+  correzione_bottiglia_ml?: number | null;
   dosi_previste: number;
   dosi_in_orario: number;
   dosi_in_ritardo: number;
