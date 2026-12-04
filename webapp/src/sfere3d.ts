@@ -3,16 +3,15 @@
 //   pallone morbido, nello stesso posto e della stessa misura. Il testo e il pulsante restano HTML sopra: nitidi,
 //   accessibili, cliccabili. La camera è ortografica e misura in px, così la sfera combacia con il pulsante.
 // - Il materiale è vinile opaco con un po' di sheen, del colore della sua area (--sfera in gonfiabile.css: Marco,
-//   04/12, "aggiungiamo colori alle sfere"); la nuvola del logo resta bianca; la luce da studio arriva dall'alto e scende verso un grigio
-//   freddo, e un chiarore dal basso schiarisce il bordo inferiore. Sotto ogni sfera c'è un'ombra di contatto morbida.
+//   04/12, "aggiungiamo colori alle sfere"); la luce da studio arriva dall'alto e scende verso un grigio freddo, e un
+//   chiarore dal basso schiarisce il bordo inferiore. Sotto ogni sfera c'è un'ombra di contatto morbida.
 // - Ogni sfera fluttua piano; al passaggio del mouse si gonfia, premuta si schiaccia (più bassa e più larga) e
-//   rimbalza con una molla. Al centro, al posto del logo piatto, la nuvola del logo fatta di sfere unite, con gli occhi.
+//   rimbalza con una molla. Al centro c'è la mascotte in SVG (Mascotte.tsx), non in 3D.
 // - Si ferma quando Today non si vede, come il bicchiere. Oggi.tsx non la avvia senza WebGL o con "riduci movimento":
 //   restano le sfere in CSS (gonfiabile.css).
 import {
   CanvasTexture,
   DirectionalLight,
-  Group,
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
@@ -22,9 +21,7 @@ import {
   PlaneGeometry,
   Scene,
   SphereGeometry,
-  TorusGeometry,
   WebGLRenderer,
-  type Object3D,
 } from "three";
 
 // Le sfere sono un poco schiacciate: più basse che larghe e piatte davanti, come un pallone morbido.
@@ -45,11 +42,9 @@ type Oggetto = {
   elemento: HTMLElement;
   // Il colore della sfera letto dal CSS (--sfera): se cambia (la sfera diventa "attenzione") cambia il materiale
   colore: string;
-  // La sfera, o la nuvola del logo (un gruppo di sfere con gli occhi)
-  corpo: Object3D;
+  corpo: Mesh;
   ombra: Mesh;
   materialeOmbra: MeshBasicMaterial;
-  nuvola: boolean;
   scalaX: number;
   scalaY: number;
   velocitaX: number;
@@ -63,12 +58,8 @@ type Oggetto = {
 type Pezzi = {
   sfera: SphereGeometry;
   piano: PlaneGeometry;
-  sorriso: TorusGeometry;
   vinile: MeshPhysicalMaterial;
-  occhio: MeshPhysicalMaterial;
-  lucina: MeshBasicMaterial;
   macchia: CanvasTexture;
-  guancia: MeshBasicMaterial;
   // Un vinile per ogni colore di sfera, creato la prima volta che serve
   colorati: Map<string, MeshPhysicalMaterial>;
 };
@@ -103,7 +94,7 @@ function posizioneNelContenitore(elemento: HTMLElement, contenitore: HTMLElement
   return { x: x, y: y };
 }
 
-// Una macchia bianca sfumata: colorata di grigio blu fa l'ombra di contatto, di rosa le guance della nuvola.
+// Una macchia bianca sfumata: colorata di grigio blu fa l'ombra di contatto.
 function creaMacchia(): CanvasTexture {
   const tela = document.createElement("canvas");
   tela.width = 128;
@@ -121,11 +112,9 @@ function creaMacchia(): CanvasTexture {
 }
 
 function creaPezzi(): Pezzi {
-  const macchia = creaMacchia();
   return {
     sfera: new SphereGeometry(0.5, 64, 40),
     piano: new PlaneGeometry(1, 1),
-    sorriso: new TorusGeometry(0.5, 0.11, 8, 24, Math.PI),
     // Vinile bianco opaco: ruvido quanto basta per una luce morbida, lo sheen schiarisce i bordi
     vinile: new MeshPhysicalMaterial({
       color: 0xffffff,
@@ -136,10 +125,7 @@ function creaPezzi(): Pezzi {
       clearcoat: 0.12,
       clearcoatRoughness: 0.5,
     }),
-    occhio: new MeshPhysicalMaterial({ color: 0x1e2b45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.2 }),
-    lucina: new MeshBasicMaterial({ color: 0xffffff }),
-    macchia: macchia,
-    guancia: new MeshBasicMaterial({ map: macchia, color: 0xff9fb5, transparent: true, opacity: 0.6 }),
+    macchia: creaMacchia(),
     colorati: new Map<string, MeshPhysicalMaterial>(),
   };
 }
@@ -169,65 +155,16 @@ function coloreDi(elemento: HTMLElement): string {
 function liberaPezzi(pezzi: Pezzi) {
   pezzi.sfera.dispose();
   pezzi.piano.dispose();
-  pezzi.sorriso.dispose();
   pezzi.vinile.dispose();
-  pezzi.occhio.dispose();
-  pezzi.lucina.dispose();
-  pezzi.guancia.dispose();
   pezzi.macchia.dispose();
   for (const materiale of pezzi.colorati.values()) {
     materiale.dispose();
   }
 }
 
-// Una sfera di diametro 1 messa al suo posto e allungata o schiacciata (larga, alta, profonda).
-function pezzo(
-  pezzi: Pezzi,
-  materiale: MeshPhysicalMaterial | MeshBasicMaterial,
-  posto: [number, number, number],
-  misura: [number, number, number],
-): Mesh {
-  const mesh = new Mesh(pezzi.sfera, materiale);
-  mesh.position.set(posto[0], posto[1], posto[2]);
-  mesh.scale.set(misura[0], misura[1], misura[2]);
-  return mesh;
-}
-
-// La nuvola del logo, larga 1: tre sbuffi e una base, gli occhi con la loro lucina, le guance e il sorriso.
-function creaNuvola(pezzi: Pezzi): Group {
-  const gruppo = new Group();
-  gruppo.add(pezzo(pezzi, pezzi.vinile, [0, -0.14, 0], [0.84, 0.36, 0.42]));
-  gruppo.add(pezzo(pezzi, pezzi.vinile, [-0.23, -0.04, 0], [0.4, 0.4, 0.36]));
-  gruppo.add(pezzo(pezzi, pezzi.vinile, [0, 0.08, 0.02], [0.54, 0.52, 0.44]));
-  gruppo.add(pezzo(pezzi, pezzi.vinile, [0.24, -0.03, 0], [0.42, 0.42, 0.36]));
-  gruppo.add(pezzo(pezzi, pezzi.occhio, [-0.1, -0.06, 0.3], [0.1, 0.125, 0.04]));
-  gruppo.add(pezzo(pezzi, pezzi.occhio, [0.1, -0.06, 0.3], [0.1, 0.125, 0.04]));
-  gruppo.add(pezzo(pezzi, pezzi.lucina, [-0.115, -0.035, 0.34], [0.032, 0.032, 0.01]));
-  gruppo.add(pezzo(pezzi, pezzi.lucina, [0.085, -0.035, 0.34], [0.032, 0.032, 0.01]));
-  const guance = [-0.2, 0.2];
-  for (const x of guance) {
-    const mesh = new Mesh(pezzi.piano, pezzi.guancia);
-    mesh.position.set(x, -0.15, 0.33);
-    mesh.scale.set(0.13, 0.07, 1);
-    gruppo.add(mesh);
-  }
-  const sorriso = new Mesh(pezzi.sorriso, pezzi.occhio);
-  sorriso.position.set(0, -0.135, 0.33);
-  sorriso.scale.set(0.045, 0.045, 0.045);
-  sorriso.rotation.z = Math.PI;
-  gruppo.add(sorriso);
-  return gruppo;
-}
-
-function aggiungi(stato: Stato, elemento: HTMLElement, nuvola: boolean) {
-  let corpo: Object3D;
-  let colore = "";
-  if (nuvola) {
-    corpo = creaNuvola(stato.pezzi);
-  } else {
-    colore = coloreDi(elemento);
-    corpo = new Mesh(stato.pezzi.sfera, vinileDi(stato.pezzi, colore));
-  }
+function aggiungi(stato: Stato, elemento: HTMLElement) {
+  const colore = coloreDi(elemento);
+  const corpo = new Mesh(stato.pezzi.sfera, vinileDi(stato.pezzi, colore));
   const materialeOmbra = new MeshBasicMaterial({
     map: stato.pezzi.macchia,
     color: 0x2c4056,
@@ -245,7 +182,6 @@ function aggiungi(stato: Stato, elemento: HTMLElement, nuvola: boolean) {
     corpo: corpo,
     ombra: ombra,
     materialeOmbra: materialeOmbra,
-    nuvola: nuvola,
     scalaX: 1,
     scalaY: 1,
     velocitaX: 0,
@@ -269,12 +205,12 @@ function togli(stato: Stato, oggetto: Oggetto) {
 // quelle sparite.
 function allinea(stato: Stato) {
   const elementi: HTMLElement[] = [];
-  const bolle = stato.contenitore.querySelectorAll(".bolla-giorno, .logo-grande");
+  const bolle = stato.contenitore.querySelectorAll(".bolla-giorno");
   for (const bolla of bolle) {
     if (bolla instanceof HTMLElement) {
       elementi.push(bolla);
       if (!stato.oggetti.has(bolla)) {
-        aggiungi(stato, bolla, bolla.classList.contains("logo-grande"));
+        aggiungi(stato, bolla);
       }
     }
   }
@@ -321,12 +257,10 @@ function muovi(stato: Stato, oggetto: Oggetto, origine: { x: number; y: number }
   oggetto.corpo.visible = true;
   oggetto.ombra.visible = true;
   // Una sfera può diventare "attenzione" (rosa) o tornare del suo colore quando arrivano dati nuovi
-  if (!oggetto.nuvola && oggetto.corpo instanceof Mesh) {
-    const colore = coloreDi(oggetto.elemento);
-    if (colore !== oggetto.colore) {
-      oggetto.colore = colore;
-      oggetto.corpo.material = vinileDi(stato.pezzi, colore);
-    }
+  const colore = coloreDi(oggetto.elemento);
+  if (colore !== oggetto.colore) {
+    oggetto.colore = colore;
+    oggetto.corpo.material = vinileDi(stato.pezzi, colore);
   }
   const diametro = oggetto.elemento.offsetWidth;
   const centroX = posto.x + diametro / 2 - origine.x;
@@ -355,30 +289,23 @@ function muovi(stato: Stato, oggetto: Oggetto, origine: { x: number; y: number }
   oggetto.elemento.style.translate = "0 " + (-su).toFixed(2) + "px";
 
   oggetto.corpo.position.set(centroX, -centroY + su, 0);
-  if (oggetto.nuvola) {
-    oggetto.corpo.scale.set(diametro * oggetto.scalaX, diametro * oggetto.scalaY, diametro);
-  } else {
-    const larga = diametro * oggetto.scalaX;
-    const alta = diametro * SCHIACCIATA_Y * oggetto.scalaY;
-    oggetto.corpo.scale.set(larga, alta, diametro * SCHIACCIATA_Z);
-  }
+  const larga = diametro * oggetto.scalaX;
+  const alta = diametro * SCHIACCIATA_Y * oggetto.scalaY;
+  oggetto.corpo.scale.set(larga, alta, diametro * SCHIACCIATA_Z);
 
   // L'ombra resta sul piano: più piccola e più chiara quando la sfera sale
-  let sottoY = centroY + diametro * 0.5 * SCHIACCIATA_Y + 9;
-  if (oggetto.nuvola) {
-    sottoY = centroY + diametro * 0.36;
-  }
+  const sottoY = centroY + diametro * 0.5 * SCHIACCIATA_Y + 9;
   oggetto.ombra.position.set(centroX, -sottoY, -400);
   oggetto.ombra.scale.set(diametro * (0.8 - su * 0.012) * oggetto.scalaX, diametro * 0.15, 1);
   oggetto.materialeOmbra.opacity = 0.5 - su * 0.03;
 }
 
-// L'oggetto 3D della bolla (o del logo) su cui è avvenuto un evento del puntatore.
+// La sfera 3D della bolla su cui è avvenuto un evento del puntatore.
 function oggettoDi(stato: Stato, evento: Event): Oggetto | null {
   if (!(evento.target instanceof Element)) {
     return null;
   }
-  const elemento = evento.target.closest(".bolla-giorno, .logo-grande");
+  const elemento = evento.target.closest(".bolla-giorno");
   if (!(elemento instanceof HTMLElement)) {
     return null;
   }
