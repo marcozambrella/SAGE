@@ -3,7 +3,7 @@
 // sotto, in griglia. Gli avvisi urgenti restano sopra, ben visibili.
 // Casa dell'utente: acqua, pasti e dosi segnati a mano, in attesa delle telecamere. Casa demo: il report del giorno,
 // più gli inserimenti a mano (solo nel browser).
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router";
 import type { Avviso, Personalizzazione, ReportGiornaliero } from "../contratti";
 import {
@@ -78,6 +78,32 @@ function postoSullAnello(indice: number, quante: number): CSSProperties {
 // Il logo in mezzo e le bolle intorno (sul telefono il CSS le mette tutte sotto il logo, in griglia).
 function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
   const [aperta, setAperta] = useState("");
+  const contenitore = useRef<HTMLDivElement>(null);
+  const tela = useRef<HTMLCanvasElement>(null);
+
+  // Le sfere 3D (sfere3d.ts, con three.js): caricate a parte, solo qui, e solo se ci si può muovere. Finché non
+  // arrivano, e se WebGL non c'è, restano le sfere in CSS.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    let ferma: (() => void) | null = null;
+    let finito = false;
+    async function avvia() {
+      const modulo = await import("../sfere3d");
+      if (finito || contenitore.current === null || tela.current === null) {
+        return;
+      }
+      ferma = modulo.avviaSfere(contenitore.current, tela.current);
+    }
+    avvia();
+    return () => {
+      finito = true;
+      if (ferma !== null) {
+        ferma();
+      }
+    };
+  }, []);
 
   // Toccare la bolla aperta la richiude; toccarne un'altra chiude la prima.
   function tocca(chiave: string) {
@@ -108,7 +134,8 @@ function Centro({ titolo, sotto, bolle }: ProprietaCentro) {
   }
 
   return (
-    <div className="centro-oggi">
+    <div className="centro-oggi" ref={contenitore}>
+      <canvas className="sfere-tela" ref={tela} aria-hidden="true" />
       <div className="centro-logo">
         <div className="logo-grande" aria-hidden="true">
           <img src={logo} alt="" width={124} height={124} />

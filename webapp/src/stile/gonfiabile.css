@@ -238,6 +238,30 @@
     0 0 22px 4px rgba(35, 101, 181, 0.2);
 }
 
+/* Con le sfere 3D (sfere3d.ts) il pulsante resta, trasparente, sopra la sua sfera: restano solo gli aloni. L'ombra
+   di contatto e la nuvola del logo le disegna il canvas */
+.sfere-3d .bolla-giorno {
+  background: none;
+  box-shadow: none;
+}
+
+.sfere-3d .bolla-giorno::after,
+.sfere-3d .logo-grande img {
+  visibility: hidden;
+}
+
+.sfere-3d .bolla-giorno-attenzione {
+  box-shadow:
+    0 0 0 5px rgba(161, 40, 28, 0.16),
+    0 0 22px 4px rgba(161, 40, 28, 0.22);
+}
+
+.sfere-3d .bolla-giorno[aria-expanded="true"] {
+  box-shadow:
+    0 0 0 5px rgba(35, 101, 181, 0.2),
+    0 0 22px 4px rgba(35, 101, 181, 0.2);
+}
+
 /* ---------- Schiacciare e gonfiare ---------- */
 .scheda,
 .pulsante,
