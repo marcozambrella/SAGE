@@ -5,7 +5,7 @@ type Proprieta = {
   etichetta: string;
   valore: string;
   onCambia: (testo: string) => void;
-  tipo?: "text" | "number" | "time";
+  tipo?: "text" | "number" | "time" | "email" | "password";
   segnaposto?: string;
   aiuto?: string;
   // Unità mostrata a destra del valore, es. "ml".

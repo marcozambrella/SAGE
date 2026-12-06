@@ -3,70 +3,22 @@
 // sono le caselle di un portapillole (03/12 sera).
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { Farmaco, Personalizzazione, ReportPeriodo } from "../contratti";
+import type { Farmaco, ReportPeriodo } from "../contratti";
 import { leggiReportSettimanale } from "../api";
-import { dosiDelGiornoCasa, dosiDelGiornoDemo } from "../dosi";
-import { giornoLungo, oggiNellaCasa, percentuale, spostaGiorno } from "../formato";
-import { giorniDellaStriscia, useCasaDemo, useReportDelGiorno } from "../giorni";
+import { dosiDelGiornoDemo } from "../dosi";
+import { useFotoFarmaco } from "../foto";
+import { giornoLungo, percentuale, spostaGiorno } from "../formato";
+import { giorniDellaStriscia, useCasa, useReportDelGiorno } from "../giorni";
 import { aggiungiAlPeriodo, useInserimenti } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
 import Icona from "../componenti/Icona";
-import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import Portapillole from "../componenti/Portapillole";
 import Scheda from "../componenti/Scheda";
 import SegnaDose from "../componenti/SegnaDose";
 import StrisciaGiorni from "../componenti/StrisciaGiorni";
 import TitoloPagina from "../componenti/TitoloPagina";
-import { leggiFoto } from "../salvataggio";
 
-type Proprieta = {
-  demo: boolean;
-  personalizzazione: Personalizzazione | null;
-};
-
-export default function Farmaci({ demo, personalizzazione }: Proprieta) {
-  if (demo || personalizzazione === null) {
-    return <FarmaciCasaDemo />;
-  }
-  return <FarmaciCasaUtente personalizzazione={personalizzazione} />;
-}
-
-function FarmaciCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {
-  const oggi = oggiNellaCasa(personalizzazione.fuso_orario);
-  const [giorno, setGiorno] = useState(oggi);
-  const { inserimenti, aggiungi, cancella } = useInserimenti(false);
-  const dosi = dosiDelGiornoCasa(personalizzazione.farmaci, inserimenti, giorno);
-
-  return (
-    <div className="pila-larga entrata">
-      <TitoloPagina titolo="Medications" sotto={giornoLungo(giorno)} />
-      <StrisciaGiorni giorni={giorniDellaStriscia(oggi, "")} giorno={giorno} onScegli={setGiorno} />
-      <div className="griglia">
-        <Scheda titolo="Doses" icona="orologio" classe="area-farmaci scheda-doppia">
-          <div className="pila-larga">
-            <Portapillole dosi={dosi} giorno={giorno} onAggiungi={aggiungi} onCancella={cancella} />
-            <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} testo="Log a dose" />
-          </div>
-        </Scheda>
-        <Scheda titolo="Plan" icona="pillola" classe="area-farmaci">
-          <PianoFarmaci farmaci={personalizzazione.farmaci} />
-          <div className="riga" style={{ marginTop: 20 }}>
-            <Link to="/settings" className="pulsante pulsante-secondario">
-              <Icona nome="cursori" /> Edit medications
-            </Link>
-          </div>
-        </Scheda>
-      </div>
-      <InAttesaTelecamere
-        testo="Each dose will be checked here, on time, late or missed, once the cameras are connected."
-        paginaDemo="/demo/medications"
-        piccola
-      />
-    </div>
-  );
-}
-
-function PianoFarmaci({ farmaci }: { farmaci: Farmaco[] }) {
+function PianoFarmaci({ demo, farmaci }: { demo: boolean; farmaci: Farmaco[] }) {
   if (farmaci.length === 0) {
     return <p className="testo-secondario">No medications in the plan.</p>;
   }
@@ -87,39 +39,50 @@ function PianoFarmaci({ farmaci }: { farmaci: Farmaco[] }) {
               </span>
             ))}
           </div>
-          <MiniatureFoto fotoIds={farmaco.foto_ids} nomeFarmaco={farmaco.nome} />
+          <MiniatureFoto demo={demo} fotoIds={farmaco.foto_ids} nomeFarmaco={farmaco.nome} />
         </li>
       ))}
     </ul>
   );
 }
 
-// Le foto di scatola e blister salvate nel browser (la casa demo non ne ha: lì non si vede niente).
-function MiniatureFoto({ fotoIds, nomeFarmaco }: { fotoIds: string[]; nomeFarmaco: string }) {
-  const immagini: string[] = [];
-  for (const id of fotoIds) {
-    const immagine = leggiFoto(id);
-    if (immagine !== null) {
-      immagini.push(immagine);
-    }
-  }
-  if (immagini.length === 0) {
+type ProprietaMiniature = {
+  demo: boolean;
+  fotoIds: string[];
+  nomeFarmaco: string;
+};
+
+// Le foto di scatola e blister (la casa demo non ne ha: lì non si vede niente).
+function MiniatureFoto({ demo, fotoIds, nomeFarmaco }: ProprietaMiniature) {
+  if (fotoIds.length === 0) {
     return null;
   }
   return (
     <div className="riga miniature" style={{ gap: 8, flexBasis: "100%" }}>
-      {immagini.map((immagine, indice) => (
-        <img key={indice} src={immagine} alt={nomeFarmaco + ", photo " + (indice + 1)} />
+      {fotoIds.map((id, indice) => (
+        <Miniatura key={id} demo={demo} id={id} descrizione={nomeFarmaco + ", photo " + (indice + 1)} />
       ))}
     </div>
   );
 }
 
-function FarmaciCasaDemo() {
-  const { periodo, personalizzazione, giorno, setGiorno, errore } = useCasaDemo();
-  const { report, errore: erroreReport } = useReportDelGiorno(giorno);
+function Miniatura({ demo, id, descrizione }: { demo: boolean; id: string; descrizione: string }) {
+  const immagine = useFotoFarmaco(demo, id);
+  if (immagine === null) {
+    return null;
+  }
+  return <img src={immagine} alt={descrizione} />;
+}
+
+type Proprieta = {
+  demo: boolean;
+};
+
+export default function Farmaci({ demo }: Proprieta) {
+  const { periodo, personalizzazione, giorno, setGiorno, errore } = useCasa(demo);
+  const { report, errore: erroreReport } = useReportDelGiorno(demo, giorno);
   const [settimana, setSettimana] = useState<ReportPeriodo | null>(null);
-  const { inserimenti, aggiungi, cancella } = useInserimenti(true);
+  const { inserimenti, aggiungi, cancella } = useInserimenti(demo);
   let ultimo = "";
   if (periodo !== null) {
     ultimo = periodo.al;
@@ -132,14 +95,14 @@ function FarmaciCasaDemo() {
         return;
       }
       try {
-        setSettimana(await leggiReportSettimanale(spostaGiorno(ultimo, -6)));
+        setSettimana(await leggiReportSettimanale(demo, spostaGiorno(ultimo, -6)));
       } catch {
         // Senza la settimana manca solo la scheda "Last 7 days": le dosi del giorno restano.
         setSettimana(null);
       }
     }
     carica();
-  }, [ultimo]);
+  }, [demo, ultimo]);
 
   if (periodo === null || personalizzazione === null) {
     return <Caricamento errore={errore} />;
@@ -168,7 +131,14 @@ function FarmaciCasaDemo() {
           </Scheda>
         )}
         <Scheda titolo="Plan" icona="pillola" classe="area-farmaci">
-          <PianoFarmaci farmaci={farmaci} />
+          <PianoFarmaci demo={demo} farmaci={farmaci} />
+          {!demo && (
+            <div className="riga" style={{ marginTop: 20 }}>
+              <Link to="/settings" className="pulsante pulsante-secondario">
+                <Icona nome="cursori" /> Edit medications
+              </Link>
+            </div>
+          )}
         </Scheda>
       </div>
     );

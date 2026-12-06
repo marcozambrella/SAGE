@@ -1,4 +1,5 @@
-// Personalizzazione guidata (D21, D28): cinque passi, poi si salva nel browser (D29) e si va a "Coming soon".
+// Personalizzazione guidata (D21, D28): cinque passi, poi si salva sul server della casa (Marco, 06/12) e si va a
+// Cameras, dove si collega il programma di casa.
 // Il portone di casa è solo annunciato (Marco, 25/11): il suo passo si salta. Niente passo dei contenitori
 // (Marco, 03/12): bottiglia, bicchiere e tazza li riconoscono i modelli, con le loro capienze di base.
 import { useState } from "react";
@@ -22,7 +23,8 @@ const PASSI = [
 ];
 
 type Proprieta = {
-  onSalva: (personalizzazione: Personalizzazione) => void;
+  // false se il server non l'ha salvata (il messaggio lo mostra App)
+  onSalva: (personalizzazione: Personalizzazione) => Promise<boolean>;
 };
 
 export default function Personalizza({ onSalva }: Proprieta) {
@@ -38,12 +40,9 @@ export default function Personalizza({ onSalva }: Proprieta) {
     nome = bozza.anziano.nome.trim();
   }
 
-  // Il pulsante principale: "Skip for now" sul passo del portone, che per ora non si può impostare.
+  // Il pulsante principale; il portone si disegna poi sul PC di casa, quindi su quel passo è un semplice "Next".
   let testoAvanti = "Next";
   let iconaAvanti: NomeIcona = "freccia";
-  if (passo === passoPortone) {
-    testoAvanti = "Skip for now";
-  }
   if (ultimoPasso) {
     testoAvanti = "Save my home";
     iconaAvanti = "spunta";
@@ -62,10 +61,12 @@ export default function Personalizza({ onSalva }: Proprieta) {
     pallini.push(<span key={indice} className={classe} />);
   }
 
-  function avanti() {
+  async function avanti() {
     if (ultimoPasso) {
-      onSalva(bozza);
-      vai("/coming-soon");
+      const salvata = await onSalva(bozza);
+      if (salvata) {
+        vai("/cameras");
+      }
       return;
     }
     setPasso(passo + 1);

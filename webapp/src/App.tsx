@@ -1,12 +1,24 @@
-// Pagine della web app e flusso (D28): apertura → personalizzazione → "Coming soon" → dashboard.
-// Ogni pagina dati esiste due volte: nella casa dell'utente ("/today", vuota finché non ci sono telecamere)
-// e nella casa demo ("/demo/today", dati del backend, D22).
-import { lazy, useState, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router";
-import type { Personalizzazione } from "./contratti";
+// Pagine della web app e flusso (Marco, 06/12): apertura → accesso (email e password o Google) → crea la casa o entra
+// in quella della famiglia → personalizzazione salvata sul server → Cameras (collegare SAGE Home) → dashboard.
+// Ogni pagina dati esiste due volte: nella casa del cliente ("/today", con i suoi dati, solo dopo il login) e nella
+// casa demo ("/demo/today", pubblica, D22).
+import { lazy, useEffect, useState, type ReactNode } from "react";
+import { Navigate, Route, Routes, useNavigate } from "react-router";
+import type { Casa, Personalizzazione, Sessione, Utente } from "./contratti";
+import {
+  cancellaAccount,
+  cercaPersonalizzazione,
+  esci,
+  leggiUtente,
+  messaggioErrore,
+  salvaPersonalizzazioneSulServer,
+} from "./api";
+import { dimenticaSessione, salvaTokenSessione, tokenSessione } from "./sessione";
+import Caricamento from "./componenti/Caricamento";
 import Struttura from "./componenti/Struttura";
-import { cancellaInserimenti } from "./inserimenti";
+import Accedi from "./pagine/Accedi";
 import Benvenuto from "./pagine/Benvenuto";
+import NuovaCasa from "./pagine/NuovaCasa";
 import Personalizza from "./pagine/Personalizza";
 import ProssimeFunzioni from "./pagine/ProssimeFunzioni";
 import Oggi from "./pagine/Oggi";
@@ -17,87 +29,209 @@ import Cibo from "./pagine/Cibo";
 import Telecamere from "./pagine/Telecamere";
 import Allarmi from "./pagine/Allarmi";
 import Impostazioni from "./pagine/Impostazioni";
-import {
-  cancellaFotoNonUsate,
-  cancellaPersonalizzazione,
-  leggiPersonalizzazione,
-  salvaPersonalizzazione,
-} from "./salvataggio";
 
 // La pagina con i grafici si scarica solo quando serve: la libreria dei grafici pesa più di tutto il resto,
 // e così la prima apertura dal telefono resta veloce. Mentre arriva, Struttura mostra la scheda di caricamento.
 // Niente pagina Reports (Marco, 03/12): il giorno lo racconta Today, i cambi di routine stanno in Trends.
 const Andamenti = lazy(() => import("./pagine/Andamenti"));
 
+// Dove portare l'utente: crea o unisciti a una casa, poi la personalizzazione, poi la dashboard.
+function paginaGiusta(utente: Utente, personalizzazione: Personalizzazione | null): string {
+  if (utente.casa_id === null) {
+    return "/home";
+  }
+  if (personalizzazione === null) {
+    return "/setup";
+  }
+  return "/today";
+}
+
 export default function App() {
-  // La personalizzazione della famiglia, letta dal browser all'avvio (null se non è ancora stata fatta).
-  const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(leggiPersonalizzazione());
+  // null se nessuno ha fatto il login (o la sessione è scaduta).
+  const [utente, setUtente] = useState<Utente | null>(null);
+  // La personalizzazione della casa dell'utente, dal server (null se non è ancora stata fatta).
+  const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
+  // All'apertura si controlla la sessione salvata: fino ad allora non si sa quali pagine esistono.
+  const [controllo, setControllo] = useState(tokenSessione() !== null);
+  const [errore, setErrore] = useState("");
+  const vai = useNavigate();
 
-  function salva(nuova: Personalizzazione) {
-    salvaPersonalizzazione(nuova);
-    cancellaFotoNonUsate(nuova);
-    setPersonalizzazione(nuova);
+  useEffect(() => {
+    async function carica() {
+      if (tokenSessione() === null) {
+        return;
+      }
+      try {
+        const io = await leggiUtente();
+        let trovata: Personalizzazione | null = null;
+        if (io.casa_id !== null) {
+          trovata = await cercaPersonalizzazione();
+        }
+        setUtente(io);
+        setPersonalizzazione(trovata);
+        setControllo(false);
+      } catch (problema) {
+        setErrore(messaggioErrore(problema));
+      }
+    }
+    carica();
+  }, []);
+
+  async function entrato(sessione: Sessione) {
+    salvaTokenSessione(sessione.token);
+    let trovata: Personalizzazione | null = null;
+    try {
+      if (sessione.utente.casa_id !== null) {
+        trovata = await cercaPersonalizzazione();
+      }
+    } catch (problema) {
+      window.alert(messaggioErrore(problema));
+    }
+    setUtente(sessione.utente);
+    setPersonalizzazione(trovata);
+    vai(paginaGiusta(sessione.utente, trovata));
   }
 
-  function cancella() {
-    cancellaPersonalizzazione();
-    // "Delete my setup" toglie anche acqua e pasti segnati a mano nella casa propria.
-    cancellaInserimenti(false);
+  // Casa appena creata o trovata con il codice: se la famiglia l'ha già personalizzata si va dritti alla dashboard.
+  async function casaPronta(casa: Casa) {
+    if (utente === null) {
+      return;
+    }
+    const conCasa: Utente = { ...utente, casa_id: casa.id };
+    let trovata: Personalizzazione | null = null;
+    try {
+      trovata = await cercaPersonalizzazione();
+    } catch (problema) {
+      window.alert(messaggioErrore(problema));
+    }
+    setUtente(conCasa);
+    setPersonalizzazione(trovata);
+    vai(paginaGiusta(conCasa, trovata));
+  }
+
+  // Salva sul server; false (con un messaggio) se non ci riesce.
+  async function salva(nuova: Personalizzazione): Promise<boolean> {
+    try {
+      setPersonalizzazione(await salvaPersonalizzazioneSulServer(nuova));
+      return true;
+    } catch (problema) {
+      window.alert("Couldn't save: " + messaggioErrore(problema));
+      return false;
+    }
+  }
+
+  function esciDallaCasa() {
+    setUtente(null);
     setPersonalizzazione(null);
+    dimenticaSessione();
+    vai("/");
   }
 
-  // Senza personalizzazione le pagine della casa dell'utente non esistono: si torna all'apertura (ultima Route).
-  let casaUtente: ReactNode = null;
-  if (personalizzazione !== null) {
+  async function esciDallAccount() {
+    try {
+      await esci();
+    } catch {
+      // Anche senza rete la sessione si dimentica in questo browser.
+    }
+    esciDallaCasa();
+  }
+
+  async function cancellaIlMioAccount() {
+    try {
+      await cancellaAccount();
+    } catch (problema) {
+      window.alert("Couldn't delete the account: " + messaggioErrore(problema));
+      return;
+    }
+    esciDallaCasa();
+  }
+
+  if (controllo) {
+    return (
+      <div className="pagina-sola">
+        <Caricamento errore={errore} />
+      </div>
+    );
+  }
+
+  // Le pagine della casa del cliente esistono solo con il login, la casa e la personalizzazione; altrimenti si torna
+  // all'apertura (ultima Route), che porta al passo che manca.
+  let casaCliente: ReactNode = null;
+  if (utente !== null && utente.casa_id !== null && personalizzazione !== null) {
     const p = personalizzazione;
-    casaUtente = (
+    casaCliente = (
       <Route element={<Struttura demo={false} nomeAnziano={p.anziano.nome} />}>
-        <Route path="/today" element={<Oggi demo={false} personalizzazione={p} />} />
-        <Route path="/history" element={<Storico demo={false} personalizzazione={p} />} />
-        <Route path="/trends" element={<Andamenti demo={false} personalizzazione={p} />} />
-        <Route path="/water" element={<Acqua demo={false} personalizzazione={p} />} />
-        <Route path="/food" element={<Cibo demo={false} personalizzazione={p} />} />
-        <Route path="/medications" element={<Farmaci demo={false} personalizzazione={p} />} />
-        <Route path="/cameras" element={<Telecamere demo={false} personalizzazione={p} />} />
-        <Route path="/alerts" element={<Allarmi demo={false} personalizzazione={p} onSalva={salva} />} />
+        <Route path="/today" element={<Oggi demo={false} />} />
+        <Route path="/history" element={<Storico demo={false} />} />
+        <Route path="/trends" element={<Andamenti demo={false} />} />
+        <Route path="/water" element={<Acqua demo={false} />} />
+        <Route path="/food" element={<Cibo demo={false} />} />
+        <Route path="/medications" element={<Farmaci demo={false} />} />
+        <Route path="/cameras" element={<Telecamere demo={false} />} />
+        <Route path="/alerts" element={<Allarmi demo={false} onSalva={salva} />} />
         <Route
           path="/settings"
-          element={<Impostazioni demo={false} personalizzazione={p} onSalva={salva} onCancella={cancella} />}
+          element={
+            <Impostazioni
+              demo={false}
+              personalizzazione={p}
+              onSalva={salva}
+              onEsci={esciDallAccount}
+              onCancellaAccount={cancellaIlMioAccount}
+            />
+          }
         />
       </Route>
     );
   }
 
-  // Se la famiglia ha già fatto la personalizzazione, l'apertura porta dritto alla dashboard.
   let apertura = <Benvenuto />;
-  if (personalizzazione !== null) {
-    apertura = <Navigate to="/today" replace />;
+  if (utente !== null) {
+    apertura = <Navigate to={paginaGiusta(utente, personalizzazione)} replace />;
+  }
+  let nuovaCasa = <Navigate to="/sign-in" replace />;
+  if (utente !== null) {
+    nuovaCasa = <NuovaCasa nomeUtente={utente.nome} onCasa={casaPronta} />;
+  }
+  let procedura = <Navigate to="/" replace />;
+  if (utente !== null && utente.casa_id !== null) {
+    procedura = <Personalizza onSalva={salva} />;
   }
 
   return (
     <Routes>
       <Route path="/" element={apertura} />
-      <Route path="/setup" element={<Personalizza onSalva={salva} />} />
+      <Route path="/sign-in" element={<Accedi onEntrato={entrato} />} />
+      <Route path="/home" element={nuovaCasa} />
+      <Route path="/setup" element={procedura} />
       <Route path="/coming-soon" element={<ProssimeFunzioni />} />
 
-      {/* Casa demo: sempre visibile, anche senza personalizzazione */}
+      {/* Casa demo: sempre visibile, anche senza account */}
       <Route path="/demo" element={<Struttura demo={true} nomeAnziano="" />}>
         <Route index element={<Navigate to="/demo/today" replace />} />
-        <Route path="today" element={<Oggi demo={true} personalizzazione={null} />} />
-        <Route path="history" element={<Storico demo={true} personalizzazione={null} />} />
-        <Route path="trends" element={<Andamenti demo={true} personalizzazione={null} />} />
-        <Route path="water" element={<Acqua demo={true} personalizzazione={null} />} />
-        <Route path="food" element={<Cibo demo={true} personalizzazione={null} />} />
-        <Route path="medications" element={<Farmaci demo={true} personalizzazione={null} />} />
-        <Route path="cameras" element={<Telecamere demo={true} personalizzazione={null} />} />
-        <Route path="alerts" element={<Allarmi demo={true} personalizzazione={null} onSalva={salva} />} />
+        <Route path="today" element={<Oggi demo={true} />} />
+        <Route path="history" element={<Storico demo={true} />} />
+        <Route path="trends" element={<Andamenti demo={true} />} />
+        <Route path="water" element={<Acqua demo={true} />} />
+        <Route path="food" element={<Cibo demo={true} />} />
+        <Route path="medications" element={<Farmaci demo={true} />} />
+        <Route path="cameras" element={<Telecamere demo={true} />} />
+        <Route path="alerts" element={<Allarmi demo={true} onSalva={salva} />} />
         <Route
           path="settings"
-          element={<Impostazioni demo={true} personalizzazione={null} onSalva={salva} onCancella={cancella} />}
+          element={
+            <Impostazioni
+              demo={true}
+              personalizzazione={null}
+              onSalva={salva}
+              onEsci={esciDallAccount}
+              onCancellaAccount={cancellaIlMioAccount}
+            />
+          }
         />
       </Route>
 
-      {casaUtente}
+      {casaCliente}
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

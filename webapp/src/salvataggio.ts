@@ -1,9 +1,8 @@
-// Personalizzazione della famiglia salvata solo nel browser (D29): nessun dato dell'utente va al server.
-// Il testo JSON della personalizzazione sta in una chiave; ogni foto di un farmaco in una chiave sua
-// ("sage.foto.<id>"), e nella personalizzazione restano solo gli id delle foto (Farmaco.foto_ids).
+// Quello che resta nel browser: la personalizzazione vuota da cui parte la procedura guidata, la copia delle foto dei
+// farmaci (l'originale è sul server, Marco 06/12) e gli indirizzi delle telecamere (solo qui, D21).
+// Ogni foto sta in una chiave sua ("sage.foto.<id>"); nella personalizzazione restano solo gli id (Farmaco.foto_ids).
 import type { Personalizzazione } from "./contratti";
 
-const CHIAVE = "sage.personalizzazione";
 const PREFISSO_FOTO = "sage.foto.";
 
 export function personalizzazioneVuota(): Personalizzazione {
@@ -27,51 +26,6 @@ export function personalizzazioneVuota(): Personalizzazione {
   };
 }
 
-// null se la famiglia non ha ancora fatto la personalizzazione (o se il testo salvato è rovinato).
-export function leggiPersonalizzazione(): Personalizzazione | null {
-  let testo: string | null = null;
-  try {
-    testo = localStorage.getItem(CHIAVE);
-  } catch {
-    // Spazio locale non disponibile (es. navigazione privata con i dati bloccati).
-    return null;
-  }
-  if (testo === null) {
-    return null;
-  }
-  let letta: Personalizzazione;
-  try {
-    letta = JSON.parse(testo) as Personalizzazione;
-  } catch {
-    return null;
-  }
-  // Una personalizzazione salvata prima che arrivasse una regola nuova non ce l'ha: si completa con i valori
-  // predefiniti (quelli salvati vincono).
-  letta.regole = { ...personalizzazioneVuota().regole, ...letta.regole };
-  // I contenitori non si personalizzano più (Marco, 03/12): anche quelli salvati prima si lasciano vuoti.
-  letta.contenitori = [];
-  return letta;
-}
-
-// false se il browser non ha permesso di salvare.
-export function salvaPersonalizzazione(personalizzazione: Personalizzazione): boolean {
-  try {
-    localStorage.setItem(CHIAVE, JSON.stringify(personalizzazione));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function cancellaPersonalizzazione() {
-  try {
-    localStorage.removeItem(CHIAVE);
-  } catch {
-    // Niente da cancellare se lo spazio locale non è disponibile.
-  }
-  cancellaFotoNonUsate(null);
-}
-
 // false se il browser non ha più spazio (o non permette di salvare).
 export function salvaFoto(id: string, immagine: string): boolean {
   try {
@@ -91,38 +45,41 @@ export function leggiFoto(id: string): string | null {
   }
 }
 
-// Le foto vengono salvate appena scelte, anche se poi la famiglia non salva la personalizzazione: qui si tolgono
-// quelle che nessun farmaco usa più. Con null si tolgono tutte.
-export function cancellaFotoNonUsate(personalizzazione: Personalizzazione | null) {
-  const usate: string[] = [];
-  if (personalizzazione !== null) {
-    for (const farmaco of personalizzazione.farmaci) {
-      for (const id of farmaco.foto_ids) {
-        usate.push(PREFISSO_FOTO + id);
-      }
-    }
-  }
-  try {
-    // Prima si raccolgono le chiavi, poi si cancellano: cancellare mentre si scorre sposterebbe gli indici.
-    const daTogliere: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const chiave = localStorage.key(i);
-      if (chiave !== null && chiave.startsWith(PREFISSO_FOTO) && !usate.includes(chiave)) {
-        daTogliere.push(chiave);
-      }
-    }
-    for (const chiave of daTogliere) {
-      localStorage.removeItem(chiave);
-    }
-  } catch {
-    // Spazio locale non disponibile: non c'è niente da pulire.
-  }
-}
-
 // Identificativo per farmaci, contenitori e telecamere. Non si usa crypto.randomUUID perché sul telefono,
 // aprendo la app dalla rete di casa in http, non è disponibile.
 export function nuovoId(prefisso: string): string {
   const tempo = Date.now().toString(36);
   const caso = Math.random().toString(36).slice(2, 8);
   return prefisso + "-" + tempo + caso;
+}
+
+// ---------- Indirizzi delle telecamere: solo in questo browser (D21, Marco 06/12) ----------
+// RTSP della telecamera IP, indirizzo dell'app del telefono o numero della webcam: servono solo per creare il file di
+// configurazione del programma di casa e non vanno mai al server.
+const CHIAVE_INDIRIZZI = "sage.indirizzi-telecamere";
+
+// Per id della telecamera; vuoto se non ce ne sono.
+export function leggiIndirizziTelecamere(): Record<string, string> {
+  let testo: string | null = null;
+  try {
+    testo = localStorage.getItem(CHIAVE_INDIRIZZI);
+  } catch {
+    return {};
+  }
+  if (testo === null) {
+    return {};
+  }
+  try {
+    return JSON.parse(testo) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export function salvaIndirizziTelecamere(indirizzi: Record<string, string>) {
+  try {
+    localStorage.setItem(CHIAVE_INDIRIZZI, JSON.stringify(indirizzi));
+  } catch {
+    // Senza spazio locale valgono finché la pagina resta aperta.
+  }
 }

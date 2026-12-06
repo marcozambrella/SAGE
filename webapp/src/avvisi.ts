@@ -1,17 +1,17 @@
-// Avvisi della casa demo (D60): si leggono ogni 10 secondi mentre la web app è aperta. Per ogni urgente nuovo
-// parte anche una notifica del browser, se la famiglia l'ha permessa (notifiche.ts).
+// Avvisi della casa (D60), demo o del cliente: si leggono ogni 10 secondi mentre la web app è aperta. Per ogni
+// urgente nuovo parte anche una notifica del browser, se la famiglia l'ha permessa (notifiche.ts).
 import { useEffect, useState } from "react";
 import type { Avviso, Personalizzazione, TipoAvviso } from "./contratti";
-import { leggiAvvisiDemo, leggiPeriodoDemo } from "./api";
+import { leggiAvvisi, leggiPeriodo, leggiPersonalizzazione } from "./api";
 import type { NomeIcona } from "./componenti/Icona";
-import { giornoDellaCasa } from "./formato";
+import { giornoDellaCasa, oggiNellaCasa } from "./formato";
 import { notificaUrgentiNuovi, preparaNotifiche } from "./notifiche";
 
 const OGNI_QUANTI_MILLISECONDI = 10000;
 
 // ---------- Allarme uscita in pausa o spento ----------
-// Pausa e spegnimento si decidono solo nella web app e restano nel browser: nella casa propria dentro la
-// personalizzazione, nella casa demo sotto una chiave sua. Finché l'allarme è in pausa o spento la web app non
+// Pausa e spegnimento si decidono solo nella web app: nella casa del cliente dentro la personalizzazione sul server
+// (che li usa anche per non far nascere gli avvisi), nella casa demo nel browser, sotto una chiave sua. Finché l'allarme è in pausa o spento la web app non
 // mostra e non notifica gli avvisi "uscita"; l'evento resta comunque in History.
 const CHIAVE_USCITA_DEMO = "sage.allarme-uscita.demo";
 
@@ -71,6 +71,18 @@ export function allarmeUscitaDemo(personalizzazione: Personalizzazione): Allarme
   };
 }
 
+// L'allarme uscita di una casa: nella demo quello scelto nel browser, in quella del cliente quello salvato sul server
+// nella personalizzazione (Marco, 06/12).
+export function allarmeUscita(demo: boolean, personalizzazione: Personalizzazione): AllarmeUscita {
+  if (demo) {
+    return allarmeUscitaDemo(personalizzazione);
+  }
+  return {
+    attivo: personalizzazione.regole.allarme_uscita_attivo,
+    pausa_fino_a: personalizzazione.regole.pausa_fino_a,
+  };
+}
+
 export function senzaUsciteMute(avvisi: Avviso[], allarme: AllarmeUscita): Avviso[] {
   if (!allarmeUscitaMuto(allarme)) {
     return avvisi;
@@ -84,29 +96,29 @@ export function senzaUsciteMute(avvisi: Avviso[], allarme: AllarmeUscita): Avvis
   return rimasti;
 }
 
-// null finché non è arrivata la prima risposta (e sempre, fuori dalla casa demo).
-export function useAvvisiDemo(demo: boolean): Avviso[] | null {
+// Gli avvisi della casa (demo o del cliente) letti ogni 10 secondi; null finché non arriva la prima risposta.
+export function useAvvisi(demo: boolean): Avviso[] | null {
   const [avvisi, setAvvisi] = useState<Avviso[] | null>(null);
 
   useEffect(() => {
-    if (!demo) {
-      return;
-    }
     let fermato = false;
+    // letta al primo giro: fuso orario e allarme uscita
+    let personalizzazione: Personalizzazione | null = null;
     async function leggi() {
       try {
-        // Gli avvisi del giorno che la casa demo mostra in Today (l'ultimo con dati).
-        const giorno = (await leggiPeriodoDemo()).al;
-        const nuovi = await leggiAvvisiDemo(giorno);
+        if (personalizzazione === null) {
+          personalizzazione = await leggiPersonalizzazione(demo);
+        }
+        // Gli avvisi del giorno che mostra Today: nella casa demo l'ultimo con dati, in quella del cliente oggi.
+        let giorno = oggiNellaCasa(personalizzazione.fuso_orario);
+        if (demo) {
+          giorno = (await leggiPeriodo(true)).al;
+        }
+        const nuovi = await leggiAvvisi(demo, giorno);
         if (!fermato) {
           setAvvisi(nuovi);
           // Con l'allarme uscita in pausa o spento le uscite non si notificano (e non diventano "già viste").
-          const allarme = leggiAllarmeUscitaDemo();
-          if (allarme === null) {
-            notificaUrgentiNuovi(nuovi);
-          } else {
-            notificaUrgentiNuovi(senzaUsciteMute(nuovi, allarme));
-          }
+          notificaUrgentiNuovi(senzaUsciteMute(nuovi, allarmeUscita(demo, personalizzazione)));
         }
       } catch {
         // Niente rete o server che si sta svegliando: si riprova al giro dopo.
@@ -161,13 +173,17 @@ export function avvisiDelTipo(avvisi: Avviso[], tipo: TipoAvviso): Avviso[] {
   return scelti;
 }
 
-// Dove si apre in History l'evento di un avviso (con la foto di prova). Solo nella casa demo, l'unica con avvisi.
-export function indirizzoInHistory(avviso: Avviso, fusoOrario: string): string {
+// Dove si apre in History l'evento di un avviso (con la foto di prova), nella casa demo o in quella del cliente.
+export function indirizzoInHistory(demo: boolean, avviso: Avviso, fusoOrario: string): string {
   let evento = "";
   if (avviso.evento_id !== null) {
     evento = avviso.evento_id;
   }
-  return "/demo/history?giorno=" + giornoDellaCasa(avviso.ora, fusoOrario) + "&evento=" + encodeURIComponent(evento);
+  let pagina = "/history";
+  if (demo) {
+    pagina = "/demo/history";
+  }
+  return pagina + "?giorno=" + giornoDellaCasa(avviso.ora, fusoOrario) + "&evento=" + encodeURIComponent(evento);
 }
 
 export function iconaAvviso(tipo: TipoAvviso): NomeIcona {

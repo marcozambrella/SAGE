@@ -55,10 +55,10 @@ export const PERSONALIZZAZIONE_DEMO: Personalizzazione = {
     { id: "c-tazza", nome: "Tea cup", tipo: "tazza", capienza_ml: 200 },
   ],
   telecamere: [
-    { id: "t-cucina", nome: "Kitchen camera", stanza: "Kitchen" },
-    { id: "t-soggiorno", nome: "Living room camera", stanza: "Living room" },
-    { id: "t-ingresso", nome: "Hallway camera", stanza: "Hallway" },
-    { id: "t-camera", nome: "Bedroom camera", stanza: "Bedroom" },
+    { id: "t-cucina", nome: "Kitchen camera", stanza: "Kitchen", analizzatori: [] },
+    { id: "t-soggiorno", nome: "Living room camera", stanza: "Living room", analizzatori: [] },
+    { id: "t-ingresso", nome: "Hallway camera", stanza: "Hallway", analizzatori: [] },
+    { id: "t-camera", nome: "Bedroom camera", stanza: "Bedroom", analizzatori: [] },
   ],
   regole: {
     orari_uscita_vietati: [{ dalle: "20:00", alle: "07:00" }],

@@ -1,9 +1,11 @@
 // Foto di scatola e blister di un farmaco: si scelgono dal telefono (o si scattano), si rimpiccioliscono e si
-// salvano subito nel browser; nel farmaco restano solo gli id (foto_ids).
+// salvano subito sul server della casa (Marco, 06/12), con una copia nel browser; nel farmaco restano solo gli id
+// (foto_ids).
 import { useId, useState, type ChangeEvent } from "react";
+import { messaggioErrore, salvaFotoFarmaco } from "../api";
 import Icona from "../componenti/Icona";
-import { rimpicciolisciFoto } from "../foto";
-import { leggiFoto, nuovoId, salvaFoto } from "../salvataggio";
+import { rimpicciolisciFoto, useFotoFarmaco } from "../foto";
+import { nuovoId, salvaFoto } from "../salvataggio";
 
 // Bastano poche foto per farmaco (scatola, fronte e retro del blister), e così lo spazio del browser basta.
 const MASSIMO_FOTO = 3;
@@ -29,16 +31,22 @@ export default function FotoFarmaco({ fotoIds, nomeFarmaco, onCambia }: Propriet
     evento.target.value = "";
     setProblema("");
     setInCorso(true);
+    let immagine = "";
     try {
-      const immagine = await rimpicciolisciFoto(file);
-      const id = nuovoId("foto");
-      if (salvaFoto(id, immagine)) {
-        onCambia(fotoIds.concat([id]));
-      } else {
-        setProblema("This browser has no space left for more photos. Remove some first.");
-      }
+      immagine = await rimpicciolisciFoto(file);
     } catch {
       setProblema("This file doesn't look like a photo. Try another one.");
+      setInCorso(false);
+      return;
+    }
+    const id = nuovoId("foto");
+    try {
+      await salvaFotoFarmaco(id, immagine);
+      // la copia nel browser è solo per non riscaricarla: se non c'è spazio non importa
+      salvaFoto(id, immagine);
+      onCambia(fotoIds.concat([id]));
+    } catch (errore) {
+      setProblema("The photo couldn't be saved: " + messaggioErrore(errore));
     }
     setInCorso(false);
   }
@@ -58,7 +66,7 @@ export default function FotoFarmaco({ fotoIds, nomeFarmaco, onCambia }: Propriet
     <div className="foto-farmaco">
       <div>
         <strong>Box and blister photos</strong>
-        <p className="campo-aiuto">They help SAGE recognise {nome}. Saved only in this browser.</p>
+        <p className="campo-aiuto">They help SAGE recognise {nome} on the cameras.</p>
       </div>
       <div className="foto-elenco">
         {fotoIds.map((id, indice) => (
@@ -96,7 +104,7 @@ type ProprietaFotoPiccola = {
 };
 
 function FotoPiccola({ id, numero, onTogli }: ProprietaFotoPiccola) {
-  const immagine = leggiFoto(id);
+  const immagine = useFotoFarmaco(false, id);
   return (
     <div className="foto-piccola">
       {immagine !== null && <img src={immagine} alt={"Photo " + numero} />}

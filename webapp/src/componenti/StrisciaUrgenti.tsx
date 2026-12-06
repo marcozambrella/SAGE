@@ -9,11 +9,12 @@ import { oraDellaCasa } from "../formato";
 import Icona from "./Icona";
 
 type Proprieta = {
+  demo: boolean;
   avvisi: Avviso[];
   fusoOrario: string;
 };
 
-export default function StrisciaUrgenti({ avvisi, fusoOrario }: Proprieta) {
+export default function StrisciaUrgenti({ demo, avvisi, fusoOrario }: Proprieta) {
   if (avvisi.length === 0) {
     return null;
   }
@@ -26,7 +27,7 @@ export default function StrisciaUrgenti({ avvisi, fusoOrario }: Proprieta) {
         </span>
         <span className="striscia-urgente-testo">{avviso.testo}</span>
         {avviso.evento_id !== null && (
-          <Link to={indirizzoInHistory(avviso, fusoOrario)} className="striscia-urgente-vai">
+          <Link to={indirizzoInHistory(demo, avviso, fusoOrario)} className="striscia-urgente-vai">
             See it in History <Icona nome="freccia" dimensione={18} />
           </Link>
         )}

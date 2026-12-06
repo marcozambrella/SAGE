@@ -1,4 +1,4 @@
-// Apertura (D28): cosa fa SAGE e il pulsante per iniziare la personalizzazione.
+// Apertura (D28): cosa fa SAGE, il pulsante per entrare (Marco, 06/12: login) e quello per la casa demo.
 import { Link } from "react-router";
 import Icona, { type NomeIcona } from "../componenti/Icona";
 import logo from "../logo.svg";
@@ -51,16 +51,16 @@ export default function Benvenuto() {
       </div>
 
       <div className="pila benvenuto-azioni">
-        <Link to="/setup" className="pulsante pulsante-principale pulsante-largo">
-          Set up your home <Icona nome="freccia" />
+        <Link to="/sign-in" className="pulsante pulsante-principale pulsante-largo">
+          Sign in or create an account <Icona nome="freccia" />
         </Link>
-        {/* Scorciatoia per chi vuole prima vedere i dati (per esempio i giudici), senza la personalizzazione */}
+        {/* Scorciatoia per chi vuole prima vedere i dati (per esempio i giudici), senza account */}
         <Link to="/demo/today" className="pulsante pulsante-secondario pulsante-largo">
           <Icona nome="casa" /> Explore the demo home
         </Link>
         <p className="testo-secondario testo-piccolo benvenuto-nota">
-          No account needed: your setup stays in this browser. This is a demo, so cameras can't be connected yet, but
-          you can explore a demo home with real results.
+          SAGE Home runs on a computer in the house and reads your cameras or a phone: the videos never leave home, only
+          the events reach this app, where only your family can see them. The demo home needs no account.
         </p>
       </div>
     </div>

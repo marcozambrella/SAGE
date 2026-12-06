@@ -1,9 +1,28 @@
-// Telecamere previste: solo nome e stanza (D21). Il collegamento vero arriverà in una versione futura.
-import type { TelecameraPrevista } from "../contratti";
+// Telecamere della casa: nome, stanza e cosa deve guardare ognuna (gli analizzatori del programma di casa, Marco
+// 06/12). L'indirizzo non sta qui: si scrive nella pagina Cameras e resta nel browser (D21).
+import type { Analizzatore, TelecameraPrevista } from "../contratti";
 import Campo from "../componenti/Campo";
 import Icona from "../componenti/Icona";
 import Pulsante from "../componenti/Pulsante";
 import { nuovoId } from "../salvataggio";
+
+// Cosa può guardare una telecamera, con il nome per la famiglia. "zona": la zona da disegnare con lo strumento delle
+// zone sul PC di casa, senza la quale quell'analizzatore non vede niente.
+const ANALIZZATORI: { nome: Analizzatore; titolo: string; zona: string }[] = [
+  { nome: "caduta", titolo: "Falls", zona: "" },
+  { nome: "inattivita", titolo: "Inactivity", zona: "" },
+  { nome: "alzata_notturna", titolo: "Night-time rises", zona: "" },
+  { nome: "agitazione", titolo: "Restless pacing", zona: "" },
+  { nome: "bevuta", titolo: "Drinks", zona: "" },
+  { nome: "farmaco", titolo: "Medications", zona: "pill box" },
+  { nome: "pasto", titolo: "Meals", zona: "table" },
+  { nome: "sonno", titolo: "Time in bed", zona: "bed" },
+  { nome: "uscita", titolo: "Leaving home", zona: "front door" },
+  { nome: "bagno", titolo: "Bathroom visits", zona: "bathroom door" },
+];
+
+// Quelli che leggono solo le persone (la posa): costano poco e servono in ogni stanza.
+const ANALIZZATORI_DI_BASE: Analizzatore[] = ["caduta", "inattivita", "alzata_notturna", "agitazione"];
 
 type Proprieta = {
   valore: TelecameraPrevista[];
@@ -24,14 +43,34 @@ export default function ModuloTelecamere({ valore, onCambia }: Proprieta) {
   }
 
   function aggiungiTelecamera() {
-    const nuova: TelecameraPrevista = { id: nuovoId("telecamera"), nome: "", stanza: "" };
+    const nuova: TelecameraPrevista = {
+      id: nuovoId("telecamera"),
+      nome: "",
+      stanza: "",
+      analizzatori: ANALIZZATORI_DI_BASE.slice(),
+    };
     onCambia(valore.concat([nuova]));
+  }
+
+  // Accende o spegne un analizzatore della telecamera.
+  function scambiaAnalizzatore(indice: number, nome: Analizzatore) {
+    const telecamera = valore[indice];
+    const nuovi: Analizzatore[] = [];
+    for (const attivo of telecamera.analizzatori) {
+      if (attivo !== nome) {
+        nuovi.push(attivo);
+      }
+    }
+    if (!telecamera.analizzatori.includes(nome)) {
+      nuovi.push(nome);
+    }
+    cambiaTelecamera(indice, { ...telecamera, analizzatori: nuovi });
   }
 
   return (
     <div className="pila-larga">
       <p className="testo-secondario">
-        Plan where the cameras will go. You only name them here: connecting them is coming in a future release.
+        Name each camera (or phone) and choose what it should watch. You connect them on the Cameras page.
       </p>
 
       {valore.map((telecamera, indice) => (
@@ -66,6 +105,27 @@ export default function ModuloTelecamere({ valore, onCambia }: Proprieta) {
               segnaposto="e.g. Kitchen"
             />
           </div>
+          <div className="pila" style={{ gap: 8 }}>
+            <span className="campo-etichetta">What it watches</span>
+            <div
+              className="segmenti segmenti-a-capo"
+              role="group"
+              aria-label={"What camera " + (indice + 1) + " watches"}
+            >
+              {ANALIZZATORI.map((analizzatore) => (
+                <button
+                  key={analizzatore.nome}
+                  type="button"
+                  className="segmento"
+                  aria-pressed={telecamera.analizzatori.includes(analizzatore.nome)}
+                  onClick={() => scambiaAnalizzatore(indice, analizzatore.nome)}
+                >
+                  {analizzatore.titolo}
+                </button>
+              ))}
+            </div>
+            <ZoneDaDisegnare analizzatori={telecamera.analizzatori} />
+          </div>
         </div>
       ))}
 
@@ -73,5 +133,23 @@ export default function ModuloTelecamere({ valore, onCambia }: Proprieta) {
         <Icona nome="piu" /> Add a camera
       </Pulsante>
     </div>
+  );
+}
+
+// Le zone che servono agli analizzatori scelti: si disegnano sul PC di casa con lo strumento delle zone.
+function ZoneDaDisegnare({ analizzatori }: { analizzatori: Analizzatore[] }) {
+  const zone: string[] = [];
+  for (const analizzatore of ANALIZZATORI) {
+    if (analizzatore.zona !== "" && analizzatori.includes(analizzatore.nome)) {
+      zone.push(analizzatore.zona);
+    }
+  }
+  if (zone.length === 0) {
+    return null;
+  }
+  return (
+    <p className="campo-aiuto">
+      Draw the {zone.join(", ")} zone on the home computer after installing SAGE Home (the guide shows how).
+    </p>
   );
 }

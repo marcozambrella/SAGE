@@ -7,7 +7,7 @@ import Icona, { type NomeIcona } from "./Icona";
 import Caricamento from "./Caricamento";
 import Logo from "./Logo";
 import { USA_DATI_SVILUPPO } from "../api";
-import { useAvvisiDemo } from "../avvisi";
+import { useAvvisi } from "../avvisi";
 
 type Voce = {
   percorso: string;
@@ -47,8 +47,8 @@ type Proprieta = {
 };
 
 export default function Struttura({ demo, nomeAnziano }: Proprieta) {
-  // Nella casa demo gli avvisi si leggono ogni 10 secondi su tutte le pagine; le pagine li prendono dall'Outlet.
-  const avvisi = useAvvisiDemo(demo);
+  // Gli avvisi della casa si leggono ogni 10 secondi su tutte le pagine; le pagine li prendono dall'Outlet.
+  const avvisi = useAvvisi(demo);
   const posizione = useLocation();
   // Il foglio "More" resta aperto solo sulla pagina dove è stato aperto: se si cambia pagina (anche con il tasto
   // "indietro" del telefono) si chiude da solo.

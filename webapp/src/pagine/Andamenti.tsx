@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import type { Evento, Personalizzazione, ReportPeriodo, RiassuntoGiorno } from "../contratti";
 import {
-  leggiEventiDemo,
-  leggiPeriodoDemo,
-  leggiPersonalizzazioneDemo,
+  leggiEventi,
+  leggiPeriodo,
+  leggiPersonalizzazione,
   leggiReportMensile,
   leggiReportSettimanale,
   messaggioErrore,
@@ -32,36 +32,17 @@ import {
   GraficoSonno,
 } from "../componenti/Grafici";
 import GraficoPasti, { type PastiDelGiorno } from "../componenti/GraficoPasti";
-import { aggiungiAlPeriodo, leggiInserimenti, pastiAMano, type QuantoMangiatoAMano } from "../inserimenti";
+import {
+  aggiungiAlPeriodo,
+  pastiAMano,
+  useInserimenti,
+  type InserimentoAMano,
+  type QuantoMangiatoAMano,
+} from "../inserimenti";
 import Icona from "../componenti/Icona";
-import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import Scheda from "../componenti/Scheda";
 import TabellaGiorni from "../componenti/TabellaGiorni";
 import TitoloPagina from "../componenti/TitoloPagina";
-
-type Proprieta = {
-  demo: boolean;
-  personalizzazione: Personalizzazione | null;
-};
-
-export default function Andamenti({ demo, personalizzazione }: Proprieta) {
-  if (demo || personalizzazione === null) {
-    return <AndamentiCasaDemo />;
-  }
-  return (
-    <div className="pila-larga entrata">
-      <TitoloPagina titolo="Trends" sotto="How things change over weeks and months." />
-      <InAttesaTelecamere
-        testo={
-          "Trends for hydration, medication, meals, nights and falls need a few days of data from " +
-          personalizzazione.anziano.nome +
-          "'s cameras."
-        }
-        paginaDemo="/demo/trends"
-      />
-    </div>
-  );
-}
 
 // Quanti pasti in tutto e quanti con meno di metà del piatto mangiato, nel periodo.
 function contaPasti(giorni: RiassuntoGiorno[]): { pasti: number; menoDiMeta: number } {
@@ -92,8 +73,12 @@ function confrontaOra(a: PastoConOra, b: PastoConOra): number {
   return 0;
 }
 
-function pastiPerGiorno(giorni: RiassuntoGiorno[], eventiPasti: Evento[], fusoOrario: string): PastiDelGiorno[] {
-  const inserimenti = leggiInserimenti(true);
+function pastiPerGiorno(
+  giorni: RiassuntoGiorno[],
+  eventiPasti: Evento[],
+  inserimenti: InserimentoAMano[],
+  fusoOrario: string,
+): PastiDelGiorno[] {
   const risultato: PastiDelGiorno[] = [];
   for (const riga of giorni) {
     const conOra: PastoConOra[] = [];
@@ -150,10 +135,17 @@ function quandoAgitazione(minuti: number[]): string {
   return "Mostly between " + dalle + " and " + alle + ".";
 }
 
-function AndamentiCasaDemo() {
+type Proprieta = {
+  demo: boolean;
+};
+
+export default function Andamenti({ demo }: Proprieta) {
   const [mensile, setMensile] = useState(false);
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
+  // Il report come lo dà il backend e l'ultimo giorno da mostrare: gli inserimenti a mano si aggiungono dopo.
   const [report, setReport] = useState<ReportPeriodo | null>(null);
+  const [ultimo, setUltimo] = useState("");
+  const { inserimenti } = useInserimenti(demo);
   const [eventiPasti, setEventiPasti] = useState<Evento[] | null>(null);
   const [eventiAgitazione, setEventiAgitazione] = useState<Evento[] | null>(null);
   const [errore, setErrore] = useState("");
@@ -165,32 +157,33 @@ function AndamentiCasaDemo() {
       setEventiAgitazione(null);
       setErrore("");
       try {
-        const ultimo = (await leggiPeriodoDemo()).al;
-        const personalizzazioneDemo = await leggiPersonalizzazioneDemo();
-        setPersonalizzazione(personalizzazioneDemo);
+        const ultimoGiorno = (await leggiPeriodo(demo)).al;
+        setPersonalizzazione(await leggiPersonalizzazione(demo));
         let nuovoReport: ReportPeriodo;
         if (mensile) {
-          nuovoReport = await leggiReportMensile(ultimo.slice(0, 7));
+          nuovoReport = await leggiReportMensile(demo, ultimoGiorno.slice(0, 7));
         } else {
-          nuovoReport = await leggiReportSettimanale(spostaGiorno(ultimo, -6));
+          nuovoReport = await leggiReportSettimanale(demo, spostaGiorno(ultimoGiorno, -6));
         }
-        setEventiPasti(await leggiEventiDemo(nuovoReport.dal, nuovoReport.al, "pasto"));
-        setEventiAgitazione(await leggiEventiDemo(nuovoReport.dal, nuovoReport.al, "agitazione"));
-        // Il backend non conosce gli inserimenti a mano: si aggiungono ai giorni qui nel browser.
-        setReport(aggiungiAlPeriodo(nuovoReport, leggiInserimenti(true), ultimo, personalizzazioneDemo.farmaci));
+        setEventiPasti(await leggiEventi(demo, nuovoReport.dal, nuovoReport.al, "pasto"));
+        setEventiAgitazione(await leggiEventi(demo, nuovoReport.dal, nuovoReport.al, "agitazione"));
+        setUltimo(ultimoGiorno);
+        setReport(nuovoReport);
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
     }
     carica();
-  }, [mensile]);
+  }, [demo, mensile]);
 
   let corpo = <Caricamento errore={errore} />;
   if (personalizzazione !== null && report !== null && eventiPasti !== null && eventiAgitazione !== null) {
+    // Il backend non conta gli inserimenti a mano: si aggiungono ai giorni qui nel browser.
     corpo = (
       <GraficiDelPeriodo
-        report={report}
+        report={aggiungiAlPeriodo(report, inserimenti, ultimo, personalizzazione.farmaci)}
         eventiPasti={eventiPasti}
+        inserimenti={inserimenti}
         eventiAgitazione={eventiAgitazione}
         personalizzazione={personalizzazione}
       />
@@ -216,11 +209,18 @@ function AndamentiCasaDemo() {
 type ProprietaGrafici = {
   report: ReportPeriodo;
   eventiPasti: Evento[];
+  inserimenti: InserimentoAMano[];
   eventiAgitazione: Evento[];
   personalizzazione: Personalizzazione;
 };
 
-function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizzazione }: ProprietaGrafici) {
+function GraficiDelPeriodo({
+  report,
+  eventiPasti,
+  inserimenti,
+  eventiAgitazione,
+  personalizzazione,
+}: ProprietaGrafici) {
   // Quali giorni vengono dai video registrati: tutti gli altri sono simulati (va sempre detto).
   const giorniVeri: string[] = [];
   let giorniSimulati = 0;
@@ -233,7 +233,7 @@ function GraficiDelPeriodo({ report, eventiPasti, eventiAgitazione, personalizza
   }
 
   const pastiDelPeriodo = contaPasti(report.giorni);
-  const pastiDeiGiorni = pastiPerGiorno(report.giorni, eventiPasti, personalizzazione.fuso_orario);
+  const pastiDeiGiorni = pastiPerGiorno(report.giorni, eventiPasti, inserimenti, personalizzazione.fuso_orario);
   const agitazionePerOra = minutiPerOra(eventiAgitazione, personalizzazione.fuso_orario);
   const bagnoAcceso = personalizzazione.regole.visite_bagno_attive;
   let minutiAgitazione = 0;

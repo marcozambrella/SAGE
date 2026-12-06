@@ -1,17 +1,12 @@
-// "Coming soon" (D28): le prossime funzioni, mostrate dopo la personalizzazione.
+// "Coming soon" (D28): le prossime funzioni. Login, familiari e telecamere vere ci sono già (Marco, 06/12).
 import { Link } from "react-router";
 import Icona, { type NomeIcona } from "../componenti/Icona";
 
 const FUNZIONI: { icona: NomeIcona; titolo: string; testo: string }[] = [
   {
-    icona: "famiglia",
-    titolo: "Family accounts and login",
-    testo: "Invite the whole family with a code. Everyone gets their own login and their own alerts.",
-  },
-  {
     icona: "telecamera",
-    titolo: "Live camera connection",
-    testo: "Connect the cameras you planned straight from the app, and see the day fill in as it happens.",
+    titolo: "Camera setup in the app",
+    testo: "Draw the door, bed and table zones on a camera snapshot right here, instead of on the home computer.",
   },
   {
     icona: "documento",
@@ -33,7 +28,7 @@ export default function ProssimeFunzioni() {
           <Icona nome="scintilla" dimensione={32} />
         </span>
         <h1>Coming soon</h1>
-        <p className="testo-secondario">Your home is set up. Here is what we are building next.</p>
+        <p className="testo-secondario">Here is what we are building next.</p>
       </div>
 
       {FUNZIONI.map((funzione) => (

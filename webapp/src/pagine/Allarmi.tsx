@@ -1,11 +1,12 @@
 // Alerts: allarme uscita (acceso, spento, in pausa per N ore, D16), allarme di inattività e promemoria dell'acqua
-// (Marco, 25/11), e gli allarmi urgenti (cadute, uscite vietate, inattività).
-// Senza login, nella web app acceso/spento/pausa sono solo un'impostazione salvata nel browser (D27).
+// (Marco, 25/11), e gli allarmi urgenti (cadute, uscite vietate, inattività) degli ultimi 30 giorni.
+// Casa del cliente: acceso/spento/pausa e promemoria si salvano sul server (Marco, 06/12), che li usa per gli avvisi.
+// Casa demo: si possono provare, ma restano nel browser.
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router";
-import type { Avviso, Evento, Personalizzazione } from "../contratti";
+import type { Avviso, Evento, Personalizzazione, RegoleAllarmi } from "../contratti";
 import {
-  allarmeUscitaDemo,
+  allarmeUscita,
   leggiAllarmeUscitaDemo,
   salvaAllarmeUscitaDemo,
   senzaUsciteMute,
@@ -15,11 +16,10 @@ import {
 import AttivaNotifiche from "../componenti/AttivaNotifiche";
 import RiquadroUrgenti from "../componenti/RiquadroUrgenti";
 import SchedaAllarmeUscita from "../componenti/SchedaAllarmeUscita";
-import { leggiEventiDemo, leggiPeriodoDemo, leggiPersonalizzazioneDemo, messaggioErrore } from "../api";
+import { leggiEventi, leggiPeriodo, leggiPersonalizzazione, messaggioErrore } from "../api";
 import { giornoDellaCasa, giornoLungo, quanti, spostaGiorno } from "../formato";
 import Caricamento from "../componenti/Caricamento";
 import Icona from "../componenti/Icona";
-import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import Interruttore from "../componenti/Interruttore";
 import RigaEvento from "../componenti/RigaEvento";
 import Scheda from "../componenti/Scheda";
@@ -27,19 +27,12 @@ import TitoloPagina from "../componenti/TitoloPagina";
 
 type Proprieta = {
   demo: boolean;
-  personalizzazione: Personalizzazione | null;
+  // Casa del cliente: salva la personalizzazione sul server.
   onSalva: (personalizzazione: Personalizzazione) => void;
 };
 
-// Quanti giorni indietro si cercano gli allarmi nella casa demo.
+// Quanti giorni indietro si cercano gli allarmi.
 const GIORNI_DI_ALLARMI = 30;
-
-export default function Allarmi({ demo, personalizzazione, onSalva }: Proprieta) {
-  if (demo || personalizzazione === null) {
-    return <AllarmiCasaDemo />;
-  }
-  return <AllarmiCasaUtente personalizzazione={personalizzazione} onSalva={onSalva} />;
-}
 
 // "After 3 hours without seeing anyone, outside night hours 22:00 – 07:00."
 function testoInattivita(personalizzazione: Personalizzazione): string {
@@ -66,110 +59,63 @@ function FasceVietate({ personalizzazione }: { personalizzazione: Personalizzazi
   );
 }
 
-type ProprietaCasaUtente = {
-  personalizzazione: Personalizzazione;
-  onSalva: (personalizzazione: Personalizzazione) => void;
-};
-
-function AllarmiCasaUtente({ personalizzazione, onSalva }: ProprietaCasaUtente) {
-  const regole = personalizzazione.regole;
-  const nome = personalizzazione.anziano.nome;
-  const allarme: AllarmeUscita = { attivo: regole.allarme_uscita_attivo, pausa_fino_a: regole.pausa_fino_a };
-
-  function cambiaAllarme(nuovo: AllarmeUscita) {
-    const nuoveRegole = { ...regole, allarme_uscita_attivo: nuovo.attivo, pausa_fino_a: nuovo.pausa_fino_a };
-    onSalva({ ...personalizzazione, regole: nuoveRegole });
-  }
-
-  function cambiaPromemoria(acceso: boolean) {
-    onSalva({ ...personalizzazione, regole: { ...regole, promemoria_acqua_attivo: acceso } });
-  }
-
-  return (
-    <div className="pila-larga entrata">
-      <TitoloPagina titolo="Alerts" sotto="What raises an urgent alert, and when." />
-      <div className="griglia">
-        <SchedaAllarmeUscita
-          allarme={allarme}
-          fusoOrario={personalizzazione.fuso_orario}
-          nomeAnziano={nome}
-          onCambia={cambiaAllarme}
-        >
-          <h3>No-exit hours</h3>
-          <FasceVietate personalizzazione={personalizzazione} />
-          <Link to="/settings" className="pulsante pulsante-secondario">
-            <Icona nome="cursori" /> Change hours
-          </Link>
-        </SchedaAllarmeUscita>
-        <Scheda titolo="Inactivity alarm" icona="clessidra">
-          <div className="pila">
-            <p className="testo-secondario">{testoInattivita(personalizzazione)}</p>
-            <Link to="/settings" className="pulsante pulsante-secondario">
-              <Icona nome="cursori" /> Change hours
-            </Link>
-          </div>
-        </Scheda>
-        <Scheda titolo="Water reminder" icona="goccia">
-          <Interruttore
-            etichetta={regole.promemoria_acqua_attivo ? "On" : "Off"}
-            descrizione="A reminder in the app between 4 and 5 pm if less than half of the goal has been drunk."
-            acceso={regole.promemoria_acqua_attivo}
-            onCambia={cambiaPromemoria}
-          />
-        </Scheda>
-        <Scheda titolo="Alerts in the app" icona="campanella">
-          <div className="pila">
-            <p className="testo-secondario">
-              Falls, exits during no-exit hours and long inactivity show up at once in red, on Today and on this page.
-              They start when the cameras are connected.
-            </p>
-            <AttivaNotifiche />
-          </div>
-        </Scheda>
-      </div>
-      <InAttesaTelecamere testo="No alerts yet: nothing is being watched." paginaDemo="/demo/alerts" piccola />
-    </div>
-  );
-}
-
-function AllarmiCasaDemo() {
+export default function Allarmi({ demo, onSalva }: Proprieta) {
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [urgenti, setUrgenti] = useState<Evento[] | null>(null);
   const [errore, setErrore] = useState("");
   // Gli avvisi di oggi, letti ogni 10 secondi dalla Struttura (D60).
   const avvisi = useOutletContext<Avviso[] | null>();
-  // La pausa o lo spegnimento decisi in questo browser; null se la famiglia non l'ha mai toccato.
+  // Casa demo: la pausa o lo spegnimento decisi in questo browser; null se la famiglia non l'ha mai toccato.
   const [allarmeSalvato, setAllarmeSalvato] = useState<AllarmeUscita | null>(leggiAllarmeUscitaDemo());
 
   useEffect(() => {
     async function carica() {
       try {
-        const ultimo = (await leggiPeriodoDemo()).al;
+        const ultimo = (await leggiPeriodo(demo)).al;
         const dal = spostaGiorno(ultimo, -(GIORNI_DI_ALLARMI - 1));
-        setPersonalizzazione(await leggiPersonalizzazioneDemo());
-        const cadute = await leggiEventiDemo(dal, ultimo, "caduta");
-        const uscite = await leggiEventiDemo(dal, ultimo, "uscita");
-        const inattivita = await leggiEventiDemo(dal, ultimo, "inattivita");
+        setPersonalizzazione(await leggiPersonalizzazione(demo));
+        const cadute = await leggiEventi(demo, dal, ultimo, "caduta");
+        const uscite = await leggiEventi(demo, dal, ultimo, "uscita");
+        const inattivita = await leggiEventi(demo, dal, ultimo, "inattivita");
         setUrgenti(cadute.concat(uscite, inattivita));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
     }
     carica();
-  }, []);
+  }, [demo]);
 
   if (personalizzazione === null || urgenti === null) {
     return <Caricamento errore={errore} />;
   }
+  const regole = personalizzazione.regole;
 
-  let allarme = allarmeUscitaDemo(personalizzazione);
-  if (allarmeSalvato !== null) {
+  let allarme = allarmeUscita(demo, personalizzazione);
+  if (demo && allarmeSalvato !== null) {
     allarme = allarmeSalvato;
   }
 
+  // Nella casa del cliente le regole cambiate si salvano sul server e si vedono subito.
+  function salvaRegole(nuoveRegole: RegoleAllarmi) {
+    if (personalizzazione === null) {
+      return;
+    }
+    const nuova = { ...personalizzazione, regole: nuoveRegole };
+    onSalva(nuova);
+    setPersonalizzazione(nuova);
+  }
+
   function cambiaAllarme(nuovo: AllarmeUscita) {
-    salvaAllarmeUscitaDemo(nuovo);
-    setAllarmeSalvato(nuovo);
+    if (demo) {
+      salvaAllarmeUscitaDemo(nuovo);
+      setAllarmeSalvato(nuovo);
+      return;
+    }
+    salvaRegole({ ...regole, allarme_uscita_attivo: nuovo.attivo, pausa_fino_a: nuovo.pausa_fino_a });
+  }
+
+  function cambiaPromemoria(acceso: boolean) {
+    salvaRegole({ ...regole, promemoria_acqua_attivo: acceso });
   }
 
   // Allarmi dal più recente, divisi per giorno.
@@ -190,6 +136,7 @@ function AllarmiCasaDemo() {
     <div className="pila-larga entrata">
       <TitoloPagina titolo="Alerts" sotto={"Falls, exits and inactivity in the last " + GIORNI_DI_ALLARMI + " days."} />
       <RiquadroUrgenti
+        demo={demo}
         avvisi={senzaUsciteMute(soloUrgenti(avvisi), allarme)}
         fusoOrario={personalizzazione.fuso_orario}
       />
@@ -204,10 +151,32 @@ function AllarmiCasaDemo() {
       >
         <h3>No-exit hours</h3>
         <FasceVietate personalizzazione={personalizzazione} />
+        {!demo && (
+          <Link to="/settings" className="pulsante pulsante-secondario">
+            <Icona nome="cursori" /> Change hours
+          </Link>
+        )}
       </SchedaAllarmeUscita>
       <Scheda titolo="Inactivity alarm" icona="clessidra">
-        <p className="testo-secondario">{testoInattivita(personalizzazione)}</p>
+        <div className="pila">
+          <p className="testo-secondario">{testoInattivita(personalizzazione)}</p>
+          {!demo && (
+            <Link to="/settings" className="pulsante pulsante-secondario">
+              <Icona nome="cursori" /> Change hours
+            </Link>
+          )}
+        </div>
       </Scheda>
+      {!demo && (
+        <Scheda titolo="Water reminder" icona="goccia">
+          <Interruttore
+            etichetta={regole.promemoria_acqua_attivo ? "On" : "Off"}
+            descrizione="A reminder in the app between 4 and 5 pm if less than half of the goal has been drunk."
+            acceso={regole.promemoria_acqua_attivo}
+            onCambia={cambiaPromemoria}
+          />
+        </Scheda>
+      )}
       {giorni.length === 0 && (
         <Scheda>
           <p className="testo-secondario">No alerts in this period.</p>
@@ -217,7 +186,7 @@ function AllarmiCasaDemo() {
         <Scheda key={voce.giorno} titolo={giornoLungo(voce.giorno)} icona="campanella">
           <ol className="linea-tempo">
             {voce.eventi.map((evento) => (
-              <RigaEvento key={evento.id} evento={evento} personalizzazione={personalizzazione} />
+              <RigaEvento key={evento.id} demo={demo} evento={evento} personalizzazione={personalizzazione} />
             ))}
           </ol>
         </Scheda>

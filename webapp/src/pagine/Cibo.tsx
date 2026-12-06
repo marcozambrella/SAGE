@@ -1,10 +1,9 @@
 // Food (Marco, 03/12): i pasti del giorno scelto, visti dalle telecamere e segnati a mano, con il pulsante per
 // segnarne uno. In alto la pizza che finisce man mano che si mangia, con accanto quanto ha mangiato (03/12 sera).
-import { useState } from "react";
-import type { Personalizzazione, PastoDelGiorno } from "../contratti";
+import type { PastoDelGiorno } from "../contratti";
 import { testoQuantoMangiato } from "../descrizioni";
-import { giornoLungo, oggiNellaCasa, quanti } from "../formato";
-import { giorniDellaStriscia, useCasaDemo, useReportDelGiorno } from "../giorni";
+import { giornoLungo, quanti } from "../formato";
+import { giorniDellaStriscia, useCasa, useReportDelGiorno } from "../giorni";
 import {
   pastiAMano,
   useInserimenti,
@@ -13,25 +12,12 @@ import {
   type QuantoMangiatoAMano,
 } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
-import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import InserisciAMano from "../componenti/InserisciAMano";
 import ListaPasti from "../componenti/ListaPasti";
 import Pizza from "../componenti/Pizza";
 import Scheda from "../componenti/Scheda";
 import StrisciaGiorni from "../componenti/StrisciaGiorni";
 import TitoloPagina from "../componenti/TitoloPagina";
-
-type Proprieta = {
-  demo: boolean;
-  personalizzazione: Personalizzazione | null;
-};
-
-export default function Cibo({ demo, personalizzazione }: Proprieta) {
-  if (demo || personalizzazione === null) {
-    return <CiboCasaDemo />;
-  }
-  return <CiboCasaUtente personalizzazione={personalizzazione} />;
-}
 
 type ProprietaPasti = {
   pasti: PastoDelGiorno[];
@@ -99,37 +85,14 @@ function SchedaPasti({ pasti, aMano, fusoOrario, giorno, onAggiungi, onCancella 
   );
 }
 
-function CiboCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {
-  const fuso = personalizzazione.fuso_orario;
-  const oggi = oggiNellaCasa(fuso);
-  const [giorno, setGiorno] = useState(oggi);
-  const { inserimenti, aggiungi, cancella } = useInserimenti(false);
+type Proprieta = {
+  demo: boolean;
+};
 
-  return (
-    <div className="pila-larga entrata">
-      <TitoloPagina titolo="Food" sotto={giornoLungo(giorno)} />
-      <StrisciaGiorni giorni={giorniDellaStriscia(oggi, "")} giorno={giorno} onScegli={setGiorno} />
-      <SchedaPasti
-        pasti={[]}
-        aMano={pastiAMano(inserimenti, giorno)}
-        fusoOrario={fuso}
-        giorno={giorno}
-        onAggiungi={aggiungi}
-        onCancella={cancella}
-      />
-      <InAttesaTelecamere
-        testo="Meals seen by the cameras, with how much was eaten, will appear here too once the cameras are connected."
-        paginaDemo="/demo/food"
-        piccola
-      />
-    </div>
-  );
-}
-
-function CiboCasaDemo() {
-  const { periodo, personalizzazione, giorno, setGiorno, errore } = useCasaDemo();
-  const { report, errore: erroreReport } = useReportDelGiorno(giorno);
-  const { inserimenti, aggiungi, cancella } = useInserimenti(true);
+export default function Cibo({ demo }: Proprieta) {
+  const { periodo, personalizzazione, giorno, setGiorno, errore } = useCasa(demo);
+  const { report, errore: erroreReport } = useReportDelGiorno(demo, giorno);
+  const { inserimenti, aggiungi, cancella } = useInserimenti(demo);
 
   if (periodo === null || personalizzazione === null) {
     return <Caricamento errore={errore} />;

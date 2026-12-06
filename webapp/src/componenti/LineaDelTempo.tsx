@@ -10,7 +10,6 @@
 // - Ogni segno è un pulsante con un'etichetta che dice ora, tipo e cosa: per i lettori di schermo non serve un elenco.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { Evento, Personalizzazione } from "../contratti";
-import { indirizzoFotoEvento } from "../api";
 import {
   CATEGORIE,
   descriviEvento,
@@ -24,6 +23,7 @@ import { testoBicchieri, type InserimentoAMano } from "../inserimenti";
 import EtichettaAMano from "./EtichettaAMano";
 import EtichettaPasto from "./EtichettaPasto";
 import EtichettaSimulato from "./EtichettaSimulato";
+import FotoEvento from "./FotoEvento";
 import Icona from "./Icona";
 
 const MINUTI_GIORNO = 1440;
@@ -219,15 +219,14 @@ function etichettaSegno(voci: Voce[]): string {
 }
 
 type ProprietaDettagli = {
+  demo: boolean;
   evento: Evento;
   personalizzazione: Personalizzazione;
 };
 
 // I dettagli di un evento delle telecamere: cosa, dove, quanto è sicuro il modello e la foto di prova.
-function DettagliEvento({ evento, personalizzazione }: ProprietaDettagli) {
-  const [fotoMancante, setFotoMancante] = useState(false);
+function DettagliEvento({ demo, evento, personalizzazione }: ProprietaDettagli) {
   const descrizione = descriviEvento(evento, personalizzazione);
-  const indirizzoFoto = indirizzoFotoEvento(evento);
   return (
     <>
       {evento.tipo === "pasto" && <EtichettaPasto quanto={evento.valori.quanto_mangiato} />}
@@ -235,21 +234,7 @@ function DettagliEvento({ evento, personalizzazione }: ProprietaDettagli) {
       <p className="testo-secondario testo-piccolo">
         {evento.stanza} · {Math.round(evento.confidenza * 100)}% confidence {evento.simulato && <EtichettaSimulato />}
       </p>
-      {indirizzoFoto !== null && !fotoMancante && (
-        <img
-          className="evento-foto"
-          src={indirizzoFoto}
-          alt={"Evidence photo: " + descrizione.titolo}
-          loading="lazy"
-          onError={() => setFotoMancante(true)}
-        />
-      )}
-      {evento.ha_foto && indirizzoFoto === null && (
-        <div className="evento-foto evento-foto-segnaposto">
-          <Icona nome="foto" dimensione={28} />
-          <span>Evidence photo</span>
-        </div>
-      )}
+      <FotoEvento demo={demo} evento={evento} descrizione={descrizione.titolo} />
     </>
   );
 }
@@ -308,6 +293,7 @@ function PulsanteLinea(proprieta: ProprietaPulsante) {
 }
 
 type ProprietaLinea = {
+  demo: boolean;
   eventi: Evento[];
   inserimenti: InserimentoAMano[];
   personalizzazione: Personalizzazione;
@@ -572,7 +558,9 @@ export default function LineaDelTempo(proprieta: ProprietaLinea) {
                   <EtichettaTipo voce={voce} />
                 </div>
                 <h3>{voce.titolo}</h3>
-                {voce.evento !== null && <DettagliEvento evento={voce.evento} personalizzazione={personalizzazione} />}
+                {voce.evento !== null && (
+                  <DettagliEvento demo={proprieta.demo} evento={voce.evento} personalizzazione={personalizzazione} />
+                )}
                 {voce.inserimento !== null && (
                   <InserimentoAperto voce={voce} inserimento={voce.inserimento} onCancella={onCancella} />
                 )}

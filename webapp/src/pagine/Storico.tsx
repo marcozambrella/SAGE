@@ -4,88 +4,30 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { Evento, Personalizzazione } from "../contratti";
-import {
-  leggiEventiDemo,
-  leggiPeriodoDemo,
-  leggiPersonalizzazioneDemo,
-  messaggioErrore,
-  type GiorniDemo,
-} from "../api";
+import { leggiEventi, leggiPeriodo, leggiPersonalizzazione, messaggioErrore, type GiorniCasa } from "../api";
 import type { Categoria } from "../descrizioni";
-import { giornoLungo, oggiNellaCasa } from "../formato";
+import { giornoLungo } from "../formato";
 import { giorniDellaStriscia } from "../giorni";
 import { delGiorno, useInserimenti } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
-import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import LineaDelTempo from "../componenti/LineaDelTempo";
 import StrisciaGiorni from "../componenti/StrisciaGiorni";
 import TitoloPagina from "../componenti/TitoloPagina";
 
-// Le corsie: nella casa demo tutte; nella casa dell'utente, senza telecamere, solo quelle che si segnano a mano.
-const CORSIE_DEMO: Categoria[] = ["allarmi", "acqua", "cibo", "farmaci", "notte", "attivita"];
-const CORSIE_A_MANO: Categoria[] = ["acqua", "cibo", "farmaci"];
+// Tutte le corsie, nella casa demo e in quella del cliente (le telecamere vere arrivano dal programma di casa).
+const CORSIE: Categoria[] = ["allarmi", "acqua", "cibo", "farmaci", "notte", "attivita"];
 
 type Proprieta = {
   demo: boolean;
-  personalizzazione: Personalizzazione | null;
 };
 
-export default function Storico({ demo, personalizzazione }: Proprieta) {
-  if (demo || personalizzazione === null) {
-    return <StoricoCasaDemo />;
-  }
-  return <StoricoCasaUtente personalizzazione={personalizzazione} />;
-}
-
-// Casa dell'utente: senza telecamere la linea ha solo quello che ha segnato la famiglia.
-function StoricoCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {
-  const oggi = oggiNellaCasa(personalizzazione.fuso_orario);
-  const [giorno, setGiorno] = useState(oggi);
-  const { inserimenti, cancella } = useInserimenti(false);
-
-  const giorni = giorniDellaStriscia(oggi, "");
-  const delGiornoScelto = delGiorno(inserimenti, giorno);
-
-  return (
-    <div className="pila-larga entrata">
-      <TitoloPagina titolo="History" sotto={giornoLungo(giorno)} />
-      <StrisciaGiorni giorni={giorni} giorno={giorno} onScegli={setGiorno} />
-      {delGiornoScelto.length === 0 && (
-        <p className="scheda testo-secondario">
-          Nothing was logged on this day. You can log drinks, meals and doses on Water, Food and Medications.
-        </p>
-      )}
-      {delGiornoScelto.length > 0 && (
-        <LineaDelTempo
-          key={giorno}
-          eventi={[]}
-          inserimenti={delGiornoScelto}
-          personalizzazione={personalizzazione}
-          giorno={giorno}
-          categorie={CORSIE_A_MANO}
-          onCancella={cancella}
-          eventoScelto=""
-        />
-      )}
-      <InAttesaTelecamere
-        testo={
-          "A timeline of " +
-          personalizzazione.anziano.nome +
-          "'s days, with a photo for each important moment, will appear here once the cameras are connected."
-        }
-        paginaDemo="/demo/history"
-      />
-    </div>
-  );
-}
-
-function StoricoCasaDemo() {
-  const [periodo, setPeriodo] = useState<GiorniDemo | null>(null);
+export default function Storico({ demo }: Proprieta) {
+  const [periodo, setPeriodo] = useState<GiorniCasa | null>(null);
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [giorno, setGiorno] = useState("");
   const [eventi, setEventi] = useState<Evento[] | null>(null);
   const [errore, setErrore] = useState("");
-  const { inserimenti, cancella } = useInserimenti(true);
+  const { inserimenti, cancella } = useInserimenti(demo);
   // Da un avviso si arriva qui con il giorno e l'evento da aprire: "?giorno=AAAA-MM-GG&evento=id".
   const [parametri] = useSearchParams();
   const giornoChiesto = parametri.get("giorno");
@@ -94,17 +36,17 @@ function StoricoCasaDemo() {
     eventoChiesto = "";
   }
 
-  // Prima si chiede quali giorni ha la casa demo: si parte dall'ultimo, o dal giorno chiesto se è tra quelli.
+  // Prima si chiede quali giorni ha la casa: si parte dall'ultimo, o dal giorno chiesto se è tra quelli.
   useEffect(() => {
     async function carica() {
       try {
-        const giorniDemo = await leggiPeriodoDemo();
-        setPersonalizzazione(await leggiPersonalizzazioneDemo());
-        setPeriodo(giorniDemo);
-        if (giornoChiesto !== null && giornoChiesto >= giorniDemo.dal && giornoChiesto <= giorniDemo.al) {
+        const giorni = await leggiPeriodo(demo);
+        setPersonalizzazione(await leggiPersonalizzazione(demo));
+        setPeriodo(giorni);
+        if (giornoChiesto !== null && giornoChiesto >= giorni.dal && giornoChiesto <= giorni.al) {
           setGiorno(giornoChiesto);
         } else {
-          setGiorno(giorniDemo.al);
+          setGiorno(giorni.al);
         }
       } catch (problema) {
         setErrore(messaggioErrore(problema));
@@ -112,7 +54,7 @@ function StoricoCasaDemo() {
     }
     carica();
     // Si rilegge anche quando cambia il giorno chiesto (un altro avviso aperto mentre si è già qui).
-  }, [giornoChiesto]);
+  }, [demo, giornoChiesto]);
 
   // Poi gli eventi del giorno scelto.
   useEffect(() => {
@@ -123,19 +65,19 @@ function StoricoCasaDemo() {
       setEventi(null);
       setErrore("");
       try {
-        setEventi(await leggiEventiDemo(giorno, giorno, null));
+        setEventi(await leggiEventi(demo, giorno, giorno, null));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
     }
     carica();
-  }, [giorno]);
+  }, [demo, giorno]);
 
   if (periodo === null) {
     return <Caricamento errore={errore} />;
   }
 
-  // Gli ultimi giorni della casa demo, dal più recente, senza andare prima del primo giorno.
+  // Gli ultimi giorni della casa, dal più recente, senza andare prima del primo giorno.
   const giorni = giorniDellaStriscia(periodo.al, periodo.dal);
 
   let contenuto = <Caricamento errore={errore} />;
@@ -148,11 +90,12 @@ function StoricoCasaDemo() {
         // key: un altro giorno o un altro avviso ridisegnano la linea da capo, con il dettaglio giusto aperto
         <LineaDelTempo
           key={giorno + eventoChiesto}
+          demo={demo}
           eventi={eventi}
           inserimenti={delGiornoScelto}
           personalizzazione={personalizzazione}
           giorno={giorno}
-          categorie={CORSIE_DEMO}
+          categorie={CORSIE}
           onCancella={cancella}
           eventoScelto={eventoChiesto}
         />

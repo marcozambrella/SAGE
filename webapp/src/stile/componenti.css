@@ -308,6 +308,18 @@
   box-shadow: var(--ombra-gonfia-piccola);
 }
 
+/* Tante scelte accese o spente insieme (cosa guarda una telecamera): vanno a capo, ognuna larga quanto il testo */
+.segmenti-a-capo {
+  flex-wrap: wrap;
+  border-radius: var(--raggio-grande);
+}
+
+.segmenti-a-capo .segmento {
+  flex: 0 1 auto;
+  min-height: 40px;
+  font-size: 15px;
+}
+
 /* ---------- Misuratore: riempimento e binario della tinta dell'area (rosso dove l'area è quella di base) ---------- */
 .misuratore {
   height: 22px;
@@ -655,4 +667,11 @@
   grid-template-columns: auto 1fr;
   align-items: center;
   gap: var(--spazio-3);
+}
+
+/* ---------- Accesso: il pulsante di Google, disegnato da Google, al centro sotto il modulo ---------- */
+.pulsante-google {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
 }

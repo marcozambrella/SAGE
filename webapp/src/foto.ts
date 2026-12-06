@@ -1,5 +1,9 @@
-// Foto di scatola e blister dei farmaci (D15), salvate solo nel browser (localStorage), rimpicciolite per starci:
-// il localStorage tiene circa 5 MB e una foto da 640 px in JPEG pesa circa 50-80 KB.
+// Foto di scatola e blister dei farmaci (D15), rimpicciolite: una foto da 640 px in JPEG pesa circa 50-80 KB.
+// Si salvano sul server della casa del cliente (Marco, 06/12: il programma di casa le scarica da lì) e restano anche
+// nel browser, così non si riscaricano a ogni pagina.
+import { useEffect, useState } from "react";
+import { leggiFotoFarmaco } from "./api";
+import { leggiFoto, salvaFoto } from "./salvataggio";
 
 // Lato più lungo della foto salvata, in pixel, e qualità del JPEG (da 0 a 1).
 const LATO_MASSIMO = 640;
@@ -26,4 +30,34 @@ export async function rimpicciolisciFoto(file: File): Promise<string> {
   pennello.drawImage(immagine, 0, 0, larghezza, altezza);
   immagine.close();
   return tela.toDataURL("image/jpeg", QUALITA_JPEG);
+}
+
+// La foto di un farmaco: dal browser se c'è già, altrimenti dal server (solo casa del cliente; la casa demo non ha
+// foto), che poi resta nel browser. null finché non c'è.
+export function useFotoFarmaco(demo: boolean, id: string): string | null {
+  const [immagine, setImmagine] = useState<string | null>(leggiFoto(id));
+
+  useEffect(() => {
+    if (demo || immagine !== null) {
+      return;
+    }
+    let fermato = false;
+    async function carica() {
+      try {
+        const letta = await leggiFotoFarmaco(id);
+        salvaFoto(id, letta);
+        if (!fermato) {
+          setImmagine(letta);
+        }
+      } catch {
+        // Foto non trovata sul server: non si mostra.
+      }
+    }
+    carica();
+    return () => {
+      fermato = true;
+    };
+  }, [demo, id, immagine]);
+
+  return immagine;
 }

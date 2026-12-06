@@ -1,14 +1,8 @@
 // Il giorno scelto nelle pagine Water, Food e Medications: una striscia degli ultimi giorni, come in History.
-// Nella casa demo si parte dall'ultimo giorno con dati (/demo/periodo), nella casa propria da oggi.
+// Nella casa demo si parte dall'ultimo giorno con dati (/demo/periodo), nella casa del cliente da oggi.
 import { useEffect, useState } from "react";
 import type { Personalizzazione, ReportGiornaliero } from "./contratti";
-import {
-  leggiPeriodoDemo,
-  leggiPersonalizzazioneDemo,
-  leggiReportGiornaliero,
-  messaggioErrore,
-  type GiorniDemo,
-} from "./api";
+import { leggiPeriodo, leggiPersonalizzazione, leggiReportGiornaliero, messaggioErrore, type GiorniCasa } from "./api";
 import { spostaGiorno } from "./formato";
 
 // Quanti giorni si possono scegliere nella striscia in alto.
@@ -26,9 +20,9 @@ export function giorniDellaStriscia(ultimo: string, primo: string): string[] {
   return giorni;
 }
 
-// Casa demo: i giorni con dati, la sua personalizzazione e il giorno scelto (all'inizio l'ultimo).
-export function useCasaDemo() {
-  const [periodo, setPeriodo] = useState<GiorniDemo | null>(null);
+// I giorni da mostrare, la personalizzazione della casa e il giorno scelto (all'inizio l'ultimo).
+export function useCasa(demo: boolean) {
+  const [periodo, setPeriodo] = useState<GiorniCasa | null>(null);
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [giorno, setGiorno] = useState("");
   const [errore, setErrore] = useState("");
@@ -36,16 +30,16 @@ export function useCasaDemo() {
   useEffect(() => {
     async function carica() {
       try {
-        const giorniDemo = await leggiPeriodoDemo();
-        setPersonalizzazione(await leggiPersonalizzazioneDemo());
-        setPeriodo(giorniDemo);
-        setGiorno(giorniDemo.al);
+        const giorni = await leggiPeriodo(demo);
+        setPersonalizzazione(await leggiPersonalizzazione(demo));
+        setPeriodo(giorni);
+        setGiorno(giorni.al);
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
     }
     carica();
-  }, []);
+  }, [demo]);
 
   return {
     periodo: periodo,
@@ -56,8 +50,8 @@ export function useCasaDemo() {
   };
 }
 
-// Casa demo: il report del giorno scelto (null mentre arriva, di nuovo null quando si cambia giorno).
-export function useReportDelGiorno(giorno: string) {
+// Il report del giorno scelto (null mentre arriva, di nuovo null quando si cambia giorno).
+export function useReportDelGiorno(demo: boolean, giorno: string) {
   const [report, setReport] = useState<ReportGiornaliero | null>(null);
   const [errore, setErrore] = useState("");
 
@@ -69,13 +63,13 @@ export function useReportDelGiorno(giorno: string) {
       setReport(null);
       setErrore("");
       try {
-        setReport(await leggiReportGiornaliero(giorno));
+        setReport(await leggiReportGiornaliero(demo, giorno));
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
     }
     carica();
-  }, [giorno]);
+  }, [demo, giorno]);
 
   return { report: report, errore: errore };
 }

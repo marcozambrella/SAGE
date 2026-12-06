@@ -1,4 +1,5 @@
-// Tipi dei dati scambiati con il backend: copia a mano di contratti/contratti/*.py (eventi, configurazione, report).
+// Tipi dei dati scambiati con il backend: copia a mano di contratti/contratti/*.py (eventi, configurazione, report,
+// account).
 // Più avanti questo file si genererà dall'OpenAPI del backend (D31): finché è scritto a mano va tenuto uguale ai .py.
 // Date e ore: stringhe ISO 8601 con fuso orario ("2026-12-14T08:05:00+01:00"); giorni: "AAAA-MM-GG".
 
@@ -211,10 +212,25 @@ export interface Contenitore {
   capienza_ml: number;
 }
 
+// Cosa guarda una telecamera: il programma di casa fa girare solo questi analizzatori su di lei.
+export type Analizzatore =
+  | "caduta"
+  | "uscita"
+  | "bevuta"
+  | "farmaco"
+  | "pasto"
+  | "alzata_notturna"
+  | "sonno"
+  | "agitazione"
+  | "inattivita"
+  | "bagno";
+
+// Nome, stanza e analizzatori: l'indirizzo della telecamera non va mai al server (D21), resta nel browser.
 export interface TelecameraPrevista {
   id: string;
   nome: string;
   stanza: string;
+  analizzatori: Analizzatore[];
 }
 
 export interface RegoleAllarmi {
@@ -358,10 +374,44 @@ export interface ReportPeriodo {
   cambiamenti: CambiamentoRoutine[];
 }
 
-// ---------- API.md: GET /demo/periodo ----------
+// ---------- API.md: GET /demo/periodo e /casa/periodo ----------
 
-// Primo e ultimo giorno (AAAA-MM-GG) con eventi nella casa demo; null se non ce ne sono.
+// Primo e ultimo giorno (AAAA-MM-GG) con eventi nella casa; null se non ce ne sono.
 export interface PeriodoDemo {
   dal: string | null;
   al: string | null;
+}
+
+// ---------- account.py (Marco, 06/12) ----------
+
+export interface Utente {
+  id: number;
+  email: string;
+  nome: string;
+  // null finché non crea una casa o non entra in una con il codice di invito.
+  casa_id: number | null;
+}
+
+export interface Sessione {
+  token: string;
+  utente: Utente;
+}
+
+export interface Membro {
+  nome: string;
+  email: string;
+}
+
+export interface Casa {
+  id: number;
+  codice_invito: string;
+  membri: Membro[];
+  // True se è già stato generato un token per il programma di casa.
+  programma_collegato: boolean;
+  // L'ultima volta che il programma di casa ha mandato eventi (ISO), null se mai.
+  ultimo_contatto: string | null;
+}
+
+export interface TokenProgramma {
+  token: string;
 }

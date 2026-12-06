@@ -1,7 +1,13 @@
 // Inserimenti a mano dei familiari (API.md, Marco 25/11): se e quanto ha mangiato e bevuto, segnati da un parente.
-// Restano nel browser come la personalizzazione (D29) e non vanno al backend. Chiavi separate per la casa propria
-// e per la casa demo, dove si sommano agli eventi delle telecamere senza toccare il backend.
-import { useState } from "react";
+// Nella casa del cliente si salvano sul server e li vedono tutti i familiari (Marco, 06/12); nella casa demo restano
+// nel browser, dove si sommano agli eventi delle telecamere senza toccare il backend.
+import { useEffect, useState } from "react";
+import {
+  cancellaInserimentoSulServer,
+  leggiInserimentiDelServer,
+  messaggioErrore,
+  salvaInserimentoSulServer,
+} from "./api";
 import type { Farmaco, QuantoMangiato, ReportPeriodo, RiassuntoGiorno } from "./contratti";
 import { minutiDallOrario, quanti } from "./formato";
 
@@ -47,18 +53,14 @@ export type InserimentoAMano = BevutaAMano | PastoAMano | DoseAMano;
 // Un bicchiere segnato a mano (API.md): i contenitori non si personalizzano più (Marco, 03/12).
 export const ML_BICCHIERE_NORMALE = 200;
 
-function chiave(demo: boolean): string {
-  if (demo) {
-    return "sage.inserimenti.demo";
-  }
-  return "sage.inserimenti.casa";
-}
+// Gli inserimenti a mano della casa demo, nel browser.
+const CHIAVE_DEMO = "sage.inserimenti.demo";
 
 // Lista vuota se non c'è niente, se il testo salvato è rovinato o se lo spazio locale non è disponibile.
-export function leggiInserimenti(demo: boolean): InserimentoAMano[] {
+function leggiInserimentiDemo(): InserimentoAMano[] {
   let testo: string | null = null;
   try {
-    testo = localStorage.getItem(chiave(demo));
+    testo = localStorage.getItem(CHIAVE_DEMO);
   } catch {
     return [];
   }
@@ -72,21 +74,11 @@ export function leggiInserimenti(demo: boolean): InserimentoAMano[] {
   }
 }
 
-// false se il browser non ha permesso di salvare.
-export function salvaInserimenti(demo: boolean, inserimenti: InserimentoAMano[]): boolean {
+function salvaInserimentiDemo(inserimenti: InserimentoAMano[]) {
   try {
-    localStorage.setItem(chiave(demo), JSON.stringify(inserimenti));
-    return true;
+    localStorage.setItem(CHIAVE_DEMO, JSON.stringify(inserimenti));
   } catch {
-    return false;
-  }
-}
-
-export function cancellaInserimenti(demo: boolean) {
-  try {
-    localStorage.removeItem(chiave(demo));
-  } catch {
-    // Niente da cancellare se lo spazio locale non è disponibile.
+    // Senza spazio locale valgono finché la pagina resta aperta.
   }
 }
 
@@ -263,17 +255,45 @@ export function testoBicchieri(bevuta: BevutaAMano): string {
   return numero + " of " + Math.round(bevuta.ml / bevuta.bicchieri) + " ml";
 }
 
-// Gli inserimenti a mano di una casa, con le due azioni che li cambiano: ogni modifica si salva subito nel browser.
+// Gli inserimenti a mano di una casa, con le due azioni che li cambiano: nella casa demo si salvano nel browser,
+// in quella del cliente sul server (e si leggono da lì all'apertura della pagina).
 export function useInserimenti(demo: boolean) {
-  const [inserimenti, setInserimenti] = useState<InserimentoAMano[]>(leggiInserimenti(demo));
+  let iniziali: InserimentoAMano[] = [];
+  if (demo) {
+    iniziali = leggiInserimentiDemo();
+  }
+  const [inserimenti, setInserimenti] = useState<InserimentoAMano[]>(iniziali);
 
-  function aggiungi(nuovo: InserimentoAMano) {
+  useEffect(() => {
+    if (demo) {
+      return;
+    }
+    async function carica() {
+      try {
+        setInserimenti(await leggiInserimentiDelServer());
+      } catch (problema) {
+        window.alert("Couldn't load the entries logged by family: " + messaggioErrore(problema));
+      }
+    }
+    carica();
+  }, [demo]);
+
+  async function aggiungi(nuovo: InserimentoAMano) {
     const nuovi = inserimenti.concat([nuovo]);
-    salvaInserimenti(demo, nuovi);
-    setInserimenti(nuovi);
+    if (demo) {
+      salvaInserimentiDemo(nuovi);
+      setInserimenti(nuovi);
+      return;
+    }
+    try {
+      await salvaInserimentoSulServer(nuovo);
+      setInserimenti(nuovi);
+    } catch (problema) {
+      window.alert("Couldn't save: " + messaggioErrore(problema));
+    }
   }
 
-  function cancella(id: string) {
+  async function cancella(id: string) {
     if (!window.confirm("Delete this entry logged by family?")) {
       return;
     }
@@ -283,8 +303,17 @@ export function useInserimenti(demo: boolean) {
         rimasti.push(inserimento);
       }
     }
-    salvaInserimenti(demo, rimasti);
-    setInserimenti(rimasti);
+    if (demo) {
+      salvaInserimentiDemo(rimasti);
+      setInserimenti(rimasti);
+      return;
+    }
+    try {
+      await cancellaInserimentoSulServer(id);
+      setInserimenti(rimasti);
+    } catch (problema) {
+      window.alert("Couldn't delete: " + messaggioErrore(problema));
+    }
   }
 
   return { inserimenti: inserimenti, aggiungi: aggiungi, cancella: cancella };

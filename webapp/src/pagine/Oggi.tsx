@@ -1,21 +1,22 @@
 // Today come centro (Marco, 03/12): la mascotte in mezzo (la campanella, Marco 04/12), le sezioni del giorno intorno
 // su un anello, come bolle che mostrano solo il numero chiave e, toccate, si aprono con i dettagli. Sul telefono la
 // mascotte sta in alto e le bolle sotto, in griglia. Gli avvisi urgenti restano sopra, ben visibili.
-// Casa dell'utente: acqua, pasti e dosi segnati a mano, in attesa delle telecamere. Casa demo: il report del giorno,
-// più gli inserimenti a mano (solo nel browser).
+// Casa demo e casa del cliente uguali (Marco, 06/12): il report del giorno più gli inserimenti a mano. Se il
+// programma di casa del cliente non ha ancora mandato niente, sotto c'è come collegare le telecamere.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router";
 import type { Avviso, FasciaOraria, Personalizzazione, ReportGiornaliero } from "../contratti";
 import {
-  leggiEventiDemo,
-  leggiPeriodoDemo,
-  leggiPersonalizzazioneDemo,
+  leggiCasa,
+  leggiEventi,
+  leggiPeriodo,
+  leggiPersonalizzazione,
   leggiReportGiornaliero,
   messaggioErrore,
 } from "../api";
-import { allarmeUscitaDemo, avvisiDelTipo, promemoria, senzaUsciteMute, urgenti } from "../avvisi";
+import { allarmeUscita, avvisiDelTipo, promemoria, senzaUsciteMute, urgenti } from "../avvisi";
 import { bevuteNonMisurate, testoNonMisurate } from "../descrizioni";
-import { dosiDelGiornoCasa, dosiDelGiornoDemo, MINUTI_DOPO, type DoseDelGiorno } from "../dosi";
+import { dosiDelGiornoDemo, MINUTI_DOPO, type DoseDelGiorno } from "../dosi";
 import { durata, giornoLungo, millilitri, minutiDallOrario, oggiNellaCasa, oraDellaCasa } from "../formato";
 import { bevuteAMano, pastiAMano, sommaMl, useInserimenti, type InserimentoAMano } from "../inserimenti";
 import AgitazioneDelGiorno from "../componenti/AgitazioneDelGiorno";
@@ -24,7 +25,6 @@ import BollaGiorno from "../componenti/BollaGiorno";
 import Caricamento from "../componenti/Caricamento";
 import EtichettaSimulato from "../componenti/EtichettaSimulato";
 import Icona, { type NomeIcona } from "../componenti/Icona";
-import InAttesaTelecamere from "../componenti/InAttesaTelecamere";
 import InserisciAMano from "../componenti/InserisciAMano";
 import ListaDosi from "../componenti/ListaDosi";
 import ListaPasti from "../componenti/ListaPasti";
@@ -35,18 +35,6 @@ import SegnaDose from "../componenti/SegnaDose";
 import SonnoDellaNotte from "../componenti/SonnoDellaNotte";
 import StrisciaUrgenti from "../componenti/StrisciaUrgenti";
 import TotaleAcqua from "../componenti/TotaleAcqua";
-
-type Proprieta = {
-  demo: boolean;
-  personalizzazione: Personalizzazione | null;
-};
-
-export default function Oggi({ demo, personalizzazione }: Proprieta) {
-  if (demo || personalizzazione === null) {
-    return <OggiCasaDemo />;
-  }
-  return <OggiCasaUtente personalizzazione={personalizzazione} />;
-}
 
 // Una bolla del centro: il numero chiave e, sotto, i dettagli che si vedono aprendola.
 type Bolla = {
@@ -340,23 +328,6 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
   ];
 }
 
-// Una sfera della casa propria che aspetta le telecamere (Marco, 04/12: le sfere ci sono sempre): colore e icona
-// della sua area, niente numeri finti. Aperta mostra lo stato vuoto delle pagine senza telecamere.
-function bollaInAttesa(chiave: string, area: string, nome: string, icona: NomeIcona, testo: string): Bolla {
-  return {
-    chiave: chiave,
-    area: area,
-    nome: nome,
-    icona: icona,
-    numero: "No data yet",
-    sotto: "waiting for cameras",
-    vuota: true,
-    attenzione: false,
-    richiami: 0,
-    dettagli: <InAttesaTelecamere testo={testo} paginaDemo="/demo/today" piccola />,
-  };
-}
-
 // Bathroom con le visite al bagno spente nelle regole: la sfera c'è lo stesso e dice dove accenderle.
 function bollaBagnoSpenta(prefisso: string): Bolla {
   return {
@@ -380,109 +351,56 @@ function bollaBagnoSpenta(prefisso: string): Bolla {
   };
 }
 
-function OggiCasaUtente({ personalizzazione }: { personalizzazione: Personalizzazione }) {
-  const nome = personalizzazione.anziano.nome;
-  const fuso = personalizzazione.fuso_orario;
-  const { inserimenti, aggiungi, cancella } = useInserimenti(false);
-  // Oggi nel fuso della casa: senza telecamere acqua, pasti e dosi vengono solo da quello che segna la famiglia.
-  const giorno = oggiNellaCasa(fuso);
-  const bevute = bevuteAMano(inserimenti, giorno);
-  const pasti = pastiAMano(inserimenti, giorno);
-  const dosi = dosiDelGiornoCasa(personalizzazione.farmaci, inserimenti, giorno);
-  const bolle = bolleDiBase({
-    prefisso: "",
-    giorno: giorno,
-    fusoOrario: fuso,
-    acquaMl: sommaMl(bevute),
-    obiettivoMl: personalizzazione.anziano.obiettivo_acqua_ml,
-    bevute: bevute.length,
-    dosi: dosi,
-    aggiungi: aggiungi,
-    cancella: cancella,
-    dettagliAcqua: null,
-    dettagliPasti: <ListaPasti pasti={[]} pastiAMano={pasti} fusoOrario={fuso} onCancella={cancella} />,
-    pasti: pasti.length,
-    promemoriaAcqua: [],
-    promemoriaDosi: [],
-  });
-  // Le altre sfere della casa demo, in attesa delle telecamere
-  const fineTesto = " will appear here as soon as the cameras at " + nome + "'s home are connected.";
-  bolle.push(
-    bollaInAttesa("notte", "area-notte", "Last night", "letto", "Time in bed and night-time rises" + fineTesto),
-  );
-  bolle.push(
-    bollaInAttesa(
-      "sicurezza",
-      "area-sicurezza",
-      "Safety",
-      "scudo",
-      "Falls, exits in no-exit hours and inactivity alerts" + fineTesto,
-    ),
-  );
-  bolle.push(bollaInAttesa("agitazione", "area-attivita", "Agitation", "passi", "Restless pacing" + fineTesto));
-  if (personalizzazione.regole.visite_bagno_attive) {
-    bolle.push(bollaInAttesa("bagno", "area-attivita", "Bathroom", "bagno", "Bathroom visits" + fineTesto));
-  } else {
-    bolle.push(bollaBagnoSpenta(""));
-  }
-  const mascotte = statoDellaMascotte({
-    urgenti: 0,
-    dosi: dosi,
-    promemoriaDosi: 0,
-    acquaMl: sommaMl(bevute),
-    obiettivoMl: personalizzazione.anziano.obiettivo_acqua_ml,
-    promemoriaAcqua: 0,
-    giorno: giorno,
-    fusoOrario: fuso,
-    orariNotte: personalizzazione.regole.orari_notte,
-  });
-
+// Casa del cliente finché il programma di casa non ha mai mandato niente: come collegarlo (Marco, 06/12).
+function SchedaCollega({ nome }: { nome: string }) {
   return (
-    <div className="pila-larga entrata">
-      <Centro titolo={nome + "'s day"} sotto={giornoLungo(giorno)} bolle={bolle} mascotte={mascotte} />
-      <InAttesaTelecamere
-        testo={
-          "Time in bed, night-time activity and safety will appear here as soon as the cameras at " +
-          nome +
-          "'s home are connected. Camera connection is coming in a future release. Until then, you can log " +
-          "drinks, meals and doses yourself."
-        }
-        paginaDemo="/demo/today"
-        piccola
-      />
-      <Scheda titolo="Your setup" icona="cursori">
+    <Scheda titolo="Connect the cameras" icona="telecamera">
+      <div className="pila">
+        <p className="testo-secondario">
+          Nothing has arrived from {nome}'s home yet. Install SAGE Home on a computer at home, connect the cameras or a
+          phone, and the day will fill in here on its own. Until then, you can log drinks, meals and doses yourself.
+        </p>
         <div className="riga">
-          <Link to="/settings" className="pulsante pulsante-secondario">
-            <Icona nome="cursori" /> Change setup
+          <Link to="/cameras" className="pulsante pulsante-principale">
+            <Icona nome="telecamera" /> Set up the cameras
           </Link>
         </div>
-      </Scheda>
-    </div>
+      </div>
+    </Scheda>
   );
 }
 
-function OggiCasaDemo() {
+type Proprieta = {
+  demo: boolean;
+};
+
+export default function Oggi({ demo }: Proprieta) {
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [report, setReport] = useState<ReportGiornaliero | null>(null);
   const [nonMisurate, setNonMisurate] = useState(0);
   const [errore, setErrore] = useState("");
-  const { inserimenti, aggiungi, cancella } = useInserimenti(true);
+  // Casa del cliente: null finché il programma di casa non ha mai mandato eventi (mostra come collegarlo).
+  const [ultimoContatto, setUltimoContatto] = useState<string | null>(null);
+  const { inserimenti, aggiungi, cancella } = useInserimenti(demo);
   const avvisi = useOutletContext<Avviso[] | null>();
 
   useEffect(() => {
     async function carica() {
       try {
-        // "Oggi" nella casa demo è l'ultimo giorno con dati (quello dei video registrati).
-        const giorno = (await leggiPeriodoDemo()).al;
-        setPersonalizzazione(await leggiPersonalizzazioneDemo());
-        setReport(await leggiReportGiornaliero(giorno));
-        setNonMisurate(bevuteNonMisurate(await leggiEventiDemo(giorno, giorno, "bevuta")));
+        // "Oggi" nella casa demo è l'ultimo giorno con dati (quello dei video registrati), in quella del cliente oggi.
+        const giorno = (await leggiPeriodo(demo)).al;
+        setPersonalizzazione(await leggiPersonalizzazione(demo));
+        setReport(await leggiReportGiornaliero(demo, giorno));
+        setNonMisurate(bevuteNonMisurate(await leggiEventi(demo, giorno, giorno, "bevuta")));
+        if (!demo) {
+          setUltimoContatto((await leggiCasa()).ultimo_contatto);
+        }
       } catch (problema) {
         setErrore(messaggioErrore(problema));
       }
     }
     carica();
-  }, []);
+  }, [demo]);
 
   if (personalizzazione === null || report === null) {
     return <Caricamento errore={errore} />;
@@ -493,12 +411,16 @@ function OggiCasaDemo() {
   const bevute = bevuteAMano(inserimenti, report.data);
   const pasti = pastiAMano(inserimenti, report.data);
   const dosi = dosiDelGiornoDemo(report.dosi, personalizzazione.farmaci, inserimenti, report.data, fuso);
-  const urgentiDaMostrare = senzaUsciteMute(urgenti(avvisi), allarmeUscitaDemo(personalizzazione));
+  const urgentiDaMostrare = senzaUsciteMute(urgenti(avvisi), allarmeUscita(demo, personalizzazione));
   const promemoriaAcqua = avvisiDelTipo(promemoria(avvisi), "acqua_poca");
   const promemoriaDosi = avvisiDelTipo(promemoria(avvisi), "farmaco_saltato");
   const acquaMl = report.acqua_ml + sommaMl(bevute);
+  let prefisso = "";
+  if (demo) {
+    prefisso = "/demo";
+  }
   const bolle = bolleDiBase({
-    prefisso: "/demo",
+    prefisso: prefisso,
     giorno: report.data,
     fusoOrario: fuso,
     acquaMl: acquaMl,
@@ -611,24 +533,27 @@ function OggiCasaDemo() {
       dettagli: <BagnoDelGiorno visite={report.visite_bagno} notte={report.visite_bagno_notte} />,
     });
   } else {
-    bolle.push(bollaBagnoSpenta("/demo"));
+    bolle.push(bollaBagnoSpenta(prefisso));
   }
 
   return (
     <div className="pila-larga entrata">
       {/* Avvisi letti ogni 10 secondi (D60): gli urgenti in righe rosse sottili sopra l'anello (Marco, 04/12), i
           promemoria dentro la sfera della loro area. */}
-      <StrisciaUrgenti avvisi={urgentiDaMostrare} fusoOrario={fuso} />
+      <StrisciaUrgenti demo={demo} avvisi={urgentiDaMostrare} fusoOrario={fuso} />
       <Centro
         titolo={personalizzazione.anziano.nome + "'s day"}
         sotto={
           <>
-            {giornoLungo(report.data)} · from the recorded videos {report.simulato && <EtichettaSimulato />}
+            {giornoLungo(report.data)}
+            {demo && " · from the recorded videos "}
+            {report.simulato && <EtichettaSimulato />}
           </>
         }
         bolle={bolle}
         mascotte={mascotte}
       />
+      {!demo && ultimoContatto === null && <SchedaCollega nome={personalizzazione.anziano.nome} />}
     </div>
   );
 }

@@ -8,11 +8,12 @@ import { oraDellaCasa } from "../formato";
 import Icona from "./Icona";
 
 type Proprieta = {
+  demo: boolean;
   avvisi: Avviso[];
   fusoOrario: string;
 };
 
-export default function RiquadroUrgenti({ avvisi, fusoOrario }: Proprieta) {
+export default function RiquadroUrgenti({ demo, avvisi, fusoOrario }: Proprieta) {
   if (avvisi.length === 0) {
     return null;
   }
@@ -33,7 +34,7 @@ export default function RiquadroUrgenti({ avvisi, fusoOrario }: Proprieta) {
             <div className="pila" style={{ gap: 8 }}>
               <strong>{avviso.testo}</strong>
               {avviso.evento_id !== null && (
-                <Link to={indirizzoInHistory(avviso, fusoOrario)} className="pulsante pulsante-secondario">
+                <Link to={indirizzoInHistory(demo, avviso, fusoOrario)} className="pulsante pulsante-secondario">
                   <Icona nome="foto" /> See it in History
                 </Link>
               )}

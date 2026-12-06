@@ -113,47 +113,6 @@ export function dosiDelGiornoDemo(
   return risultato;
 }
 
-// Casa propria (senza telecamere): le dosi del piano, prese solo se la famiglia le ha segnate.
-export function dosiDelGiornoCasa(
-  farmaci: Farmaco[],
-  inserimenti: InserimentoAMano[],
-  giorno: string,
-): DoseDelGiorno[] {
-  const prese = dosiAMano(inserimenti, giorno);
-  const risultato: DoseDelGiorno[] = [];
-  for (const farmaco of farmaci) {
-    for (const orario of farmaco.orari) {
-      const presa = presaDi(prese, farmaco.id, orario);
-      if (presa !== null) {
-        risultato.push(presaAMano(presa, farmaco.tolleranza_minuti));
-        continue;
-      }
-      risultato.push({
-        farmaco_id: farmaco.id,
-        nome: farmaco.nome,
-        orario_previsto: orario,
-        stato: "non_segnata",
-        ora_presa: null,
-        minuti_ritardo: null,
-        farmaco_riconosciuto: null,
-        id_a_mano: "",
-      });
-    }
-  }
-  risultato.sort(confrontaOrario);
-  return risultato;
-}
-
-function confrontaOrario(a: DoseDelGiorno, b: DoseDelGiorno): number {
-  if (a.orario_previsto < b.orario_previsto) {
-    return -1;
-  }
-  if (a.orario_previsto > b.orario_previsto) {
-    return 1;
-  }
-  return 0;
-}
-
 // Le dosi che la famiglia può ancora segnare: quelle non prese (saltate, in attesa o non segnate).
 export function dosiDaSegnare(dosi: DoseDelGiorno[]): DoseDelGiorno[] {
   const libere: DoseDelGiorno[] = [];
