@@ -1,53 +1,133 @@
-"""Dove il backend tiene i dati della casa demo: personalizzazione, eventi grezzi, foto di prova e i grezzi che hanno
-fatto nascere un avviso urgente.
+"""Dove il backend tiene i dati: le case (la casa demo e quelle dei clienti), gli utenti con le loro sessioni e, per
+ogni casa, personalizzazione, eventi grezzi, foto di prova, avvisi urgenti già nati, foto dei farmaci e inserimenti a
+mano (Marco, 06/12: una casa per cliente).
 
 Si salvano gli eventi grezzi così come arrivano dal programma di casa (API.md, "Coordinamento degli eventi"): gli
-eventi coordinati li calcola coordinatore.py a ogni lettura.
+eventi coordinati li calcola coordinatore.py a ogni lettura. Ogni riga dei dati ha il casa_id della sua casa: ogni
+lettura e scrittura lo vuole, così una casa non vede mai i dati di un'altra.
 
 SQLite in sviluppo e PostgreSQL online (D12), con sqlite3 e psycopg scritti a mano (D36). L'SQL è scritto una volta
 sola con i segnaposto "?" di sqlite3: per PostgreSQL diventano "%s" (adatta). Le tabelle sono le stesse sui due
-database; cambia solo il tipo dei byte delle foto (BLOB / BYTEA). L'evento è salvato come JSON in una colonna.
+database; cambiano solo il tipo dei byte delle foto (BLOB / BYTEA) e il numero che cresce da solo degli id di case e
+utenti. L'evento è salvato come JSON in una colonna.
 
 Si apre una connessione nuova per ogni operazione: niente connessioni condivise tra le richieste e niente
 connessioni scadute quando Neon si sospende dopo qualche minuto senza query.
 """
 
+from dataclasses import dataclass
 import datetime
 import sqlite3
 
 import psycopg
+from pydantic import TypeAdapter
 
+from contratti.account import InserimentoAMano
 from contratti.configurazione import Personalizzazione
 from contratti.eventi import LETTORE_EVENTO, EventoBase
 
+# La casa demo, pubblica e in sola lettura per la web app (D22): esiste sempre, senza codice di invito né token nel
+# database (il suo token è TOKEN_CASA del server).
+CASA_DEMO = 1
+
+LETTORE_INSERIMENTO = TypeAdapter(InserimentoAMano)
+
 TABELLE = [
-    # una riga sola (id = 1): c'è una sola casa, la casa demo (D27)
-    "CREATE TABLE IF NOT EXISTS personalizzazione (id INTEGER PRIMARY KEY, dati TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS personalizzazioni (casa_id INTEGER PRIMARY KEY, dati TEXT NOT NULL)",
     # inizio_utc: testo a lunghezza fissa in UTC, così l'ordine alfabetico è l'ordine nel tempo
-    "CREATE TABLE IF NOT EXISTS eventi_grezzi (id TEXT PRIMARY KEY, tipo TEXT NOT NULL, inizio_utc TEXT NOT NULL, "
-    "dati TEXT NOT NULL)",
-    "CREATE INDEX IF NOT EXISTS eventi_grezzi_per_inizio ON eventi_grezzi (inizio_utc)",
+    "CREATE TABLE IF NOT EXISTS grezzi (casa_id INTEGER NOT NULL, id TEXT NOT NULL, tipo TEXT NOT NULL, "
+    "inizio_utc TEXT NOT NULL, dati TEXT NOT NULL, PRIMARY KEY (casa_id, id))",
+    "CREATE INDEX IF NOT EXISTS grezzi_per_inizio ON grezzi (casa_id, inizio_utc)",
     # il grezzo che ha fatto nascere un avviso urgente: un avviso per evento coordinato, anche se i doppioni arrivano
     # dopo (API.md, "Avvisi nella web app")
-    "CREATE TABLE IF NOT EXISTS allarmi_mandati (id_grezzo TEXT PRIMARY KEY)",
+    "CREATE TABLE IF NOT EXISTS allarmi (casa_id INTEGER NOT NULL, id_grezzo TEXT NOT NULL, "
+    "PRIMARY KEY (casa_id, id_grezzo))",
+    # impronta: lo sha256 del token della sessione (chi legge il database non può entrare al posto dell'utente)
+    "CREATE TABLE IF NOT EXISTS sessioni (impronta TEXT PRIMARY KEY, utente_id INTEGER NOT NULL, "
+    "scade_utc TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS inserimenti (casa_id INTEGER NOT NULL, id TEXT NOT NULL, giorno TEXT NOT NULL, "
+    "dati TEXT NOT NULL, PRIMARY KEY (casa_id, id))",
 ]
-TABELLA_FOTO_SQLITE = "CREATE TABLE IF NOT EXISTS foto (id_grezzo TEXT PRIMARY KEY, jpeg BLOB NOT NULL)"
-TABELLA_FOTO_POSTGRES = "CREATE TABLE IF NOT EXISTS foto (id_grezzo TEXT PRIMARY KEY, jpeg BYTEA NOT NULL)"
+# Le case ("case" è una parola riservata dell'SQL). id 1 è la casa demo: gli id nuovi partono da 2.
+# codice_invito e impronta_token (sha256 del token del programma di casa) sono NULL per la casa demo.
+TABELLE_SQLITE = [
+    "CREATE TABLE IF NOT EXISTS abitazioni (id INTEGER PRIMARY KEY, codice_invito TEXT UNIQUE, "
+    "impronta_token TEXT UNIQUE, ultimo_contatto_utc TEXT)",
+    # password: "sale$impronta" di scrypt, NULL per chi entra solo con Google
+    "CREATE TABLE IF NOT EXISTS utenti (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, nome TEXT NOT NULL, "
+    "password TEXT, google_sub TEXT UNIQUE, casa_id INTEGER)",
+    "CREATE TABLE IF NOT EXISTS foto_prova (casa_id INTEGER NOT NULL, id_grezzo TEXT NOT NULL, jpeg BLOB NOT NULL, "
+    "PRIMARY KEY (casa_id, id_grezzo))",
+    "CREATE TABLE IF NOT EXISTS foto_farmaci (casa_id INTEGER NOT NULL, id TEXT NOT NULL, jpeg BLOB NOT NULL, "
+    "PRIMARY KEY (casa_id, id))",
+]
+TABELLE_POSTGRES = [
+    "CREATE TABLE IF NOT EXISTS abitazioni (id INTEGER GENERATED BY DEFAULT AS IDENTITY (START WITH 2) PRIMARY KEY, "
+    "codice_invito TEXT UNIQUE, impronta_token TEXT UNIQUE, ultimo_contatto_utc TEXT)",
+    "CREATE TABLE IF NOT EXISTS utenti (id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, "
+    "email TEXT NOT NULL UNIQUE, nome TEXT NOT NULL, password TEXT, google_sub TEXT UNIQUE, casa_id INTEGER)",
+    "CREATE TABLE IF NOT EXISTS foto_prova (casa_id INTEGER NOT NULL, id_grezzo TEXT NOT NULL, jpeg BYTEA NOT NULL, "
+    "PRIMARY KEY (casa_id, id_grezzo))",
+    "CREATE TABLE IF NOT EXISTS foto_farmaci (casa_id INTEGER NOT NULL, id TEXT NOT NULL, jpeg BYTEA NOT NULL, "
+    "PRIMARY KEY (casa_id, id))",
+]
+CREA_CASA_DEMO = "INSERT INTO abitazioni (id) VALUES (1) ON CONFLICT (id) DO NOTHING"
 
-LEGGI_PERSONALIZZAZIONE = "SELECT dati FROM personalizzazione WHERE id = 1"
+# Fino al 06/12 c'era solo la casa demo e le tabelle non avevano casa_id: si copiano nelle nuove come casa demo e si
+# cancellano, tutto in una transazione (migra_tabelle_vecchie).
+MIGRAZIONE = [
+    "INSERT INTO personalizzazioni (casa_id, dati) SELECT 1, dati FROM personalizzazione",
+    "INSERT INTO grezzi (casa_id, id, tipo, inizio_utc, dati) SELECT 1, id, tipo, inizio_utc, dati FROM eventi_grezzi",
+    "INSERT INTO foto_prova (casa_id, id_grezzo, jpeg) SELECT 1, id_grezzo, jpeg FROM foto",
+    "INSERT INTO allarmi (casa_id, id_grezzo) SELECT 1, id_grezzo FROM allarmi_mandati",
+    "DROP TABLE personalizzazione",
+    "DROP TABLE eventi_grezzi",
+    "DROP TABLE foto",
+    "DROP TABLE allarmi_mandati",
+]
+TABELLA_ESISTE_SQLITE = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?"
+TABELLA_ESISTE_POSTGRES = (
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?"
+)
+
+LEGGI_PERSONALIZZAZIONE = "SELECT dati FROM personalizzazioni WHERE casa_id = ?"
 SCRIVI_PERSONALIZZAZIONE = (
-    "INSERT INTO personalizzazione (id, dati) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET dati = excluded.dati"
+    "INSERT INTO personalizzazioni (casa_id, dati) VALUES (?, ?) "
+    "ON CONFLICT (casa_id) DO UPDATE SET dati = excluded.dati"
 )
-# un id già visto viene ignorato (API.md): il numero di righe inserite dice se l'evento è nuovo
+# un id già visto nella stessa casa viene ignorato (API.md): il numero di righe inserite dice se l'evento è nuovo
 NUOVO_GREZZO = (
-    "INSERT INTO eventi_grezzi (id, tipo, inizio_utc, dati) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING"
+    "INSERT INTO grezzi (casa_id, id, tipo, inizio_utc, dati) VALUES (?, ?, ?, ?, ?) "
+    "ON CONFLICT (casa_id, id) DO NOTHING"
 )
-LEGGI_GREZZO = "SELECT dati FROM eventi_grezzi WHERE id = ?"
+LEGGI_GREZZO = "SELECT dati FROM grezzi WHERE casa_id = ? AND id = ?"
 # senza bottiglia_giorno: comincia alle 21 del giorno prima e allargherebbe il periodo di un giorno quasi vuoto
-PRIMO_E_ULTIMO = "SELECT MIN(inizio_utc), MAX(inizio_utc) FROM eventi_grezzi WHERE tipo <> 'bottiglia_giorno'"
-NUOVA_FOTO = "INSERT INTO foto (id_grezzo, jpeg) VALUES (?, ?) ON CONFLICT (id_grezzo) DO NOTHING"
-LEGGI_FOTO = "SELECT jpeg FROM foto WHERE id_grezzo = ?"
-NUOVO_ALLARME = "INSERT INTO allarmi_mandati (id_grezzo) VALUES (?) ON CONFLICT (id_grezzo) DO NOTHING"
+PRIMO_E_ULTIMO = (
+    "SELECT MIN(inizio_utc), MAX(inizio_utc) FROM grezzi WHERE casa_id = ? AND tipo <> 'bottiglia_giorno'"
+)
+NUOVA_FOTO = (
+    "INSERT INTO foto_prova (casa_id, id_grezzo, jpeg) VALUES (?, ?, ?) ON CONFLICT (casa_id, id_grezzo) DO NOTHING"
+)
+LEGGI_FOTO = "SELECT jpeg FROM foto_prova WHERE casa_id = ? AND id_grezzo = ?"
+NUOVO_ALLARME = (
+    "INSERT INTO allarmi (casa_id, id_grezzo) VALUES (?, ?) ON CONFLICT (casa_id, id_grezzo) DO NOTHING"
+)
+
+COLONNE_UTENTE = "SELECT id, email, nome, password, google_sub, casa_id FROM utenti"
+NUOVO_UTENTE = "INSERT INTO utenti (email, nome, password, google_sub) VALUES (?, ?, ?, ?) RETURNING id"
+COLONNE_CASA = "SELECT id, codice_invito, impronta_token, ultimo_contatto_utc FROM abitazioni"
+NUOVA_CASA = "INSERT INTO abitazioni (codice_invito) VALUES (?) RETURNING id"
+
+SALVA_FOTO_FARMACO = (
+    "INSERT INTO foto_farmaci (casa_id, id, jpeg) VALUES (?, ?, ?) ON CONFLICT (casa_id, id) DO UPDATE SET "
+    "jpeg = excluded.jpeg"
+)
+SALVA_INSERIMENTO = (
+    "INSERT INTO inserimenti (casa_id, id, giorno, dati) VALUES (?, ?, ?, ?) ON CONFLICT (casa_id, id) DO UPDATE SET "
+    "giorno = excluded.giorno, dati = excluded.dati"
+)
+# tutte le tabelle con i dati di una casa: si svuotano quando la casa si cancella
+TABELLE_DELLA_CASA = ["personalizzazioni", "grezzi", "foto_prova", "allarmi", "foto_farmaci", "inserimenti"]
 
 
 FORMATO_UTC = "%Y-%m-%dT%H:%M:%S.%f"
@@ -66,12 +146,45 @@ def e_postgres(indirizzo: str) -> bool:
     return indirizzo.startswith("postgresql://") or indirizzo.startswith("postgres://")
 
 
+@dataclass
+class RigaUtente:
+    id: int
+    email: str
+    nome: str
+    # "sale$impronta" di scrypt; None per chi entra solo con Google
+    password: str | None
+    google_sub: str | None
+    casa_id: int | None
+
+
+@dataclass
+class RigaCasa:
+    id: int
+    codice_invito: str | None
+    impronta_token: str | None
+    ultimo_contatto: datetime.datetime | None
+
+
+def riga_utente(riga: tuple) -> RigaUtente:
+    return RigaUtente(id=riga[0], email=riga[1], nome=riga[2], password=riga[3], google_sub=riga[4], casa_id=riga[5])
+
+
+def riga_casa(riga: tuple) -> RigaCasa:
+    ultimo_contatto = None
+    if riga[3] is not None:
+        ultimo_contatto = momento_da_testo_utc(riga[3])
+    return RigaCasa(id=riga[0], codice_invito=riga[1], impronta_token=riga[2], ultimo_contatto=ultimo_contatto)
+
+
 class ArchivioDatabase:
     def __init__(self, indirizzo: str) -> None:
-        """indirizzo: "postgresql://..." (Neon) oppure il percorso di un file SQLite. Crea le tabelle che mancano."""
+        """indirizzo: "postgresql://..." (Neon) oppure il percorso di un file SQLite. Crea le tabelle che mancano,
+        sposta i dati delle tabelle vecchie nella casa demo e la crea se manca."""
         self.indirizzo = indirizzo
         self.postgres = e_postgres(indirizzo)
         self.crea_tabelle()
+        self.migra_tabelle_vecchie()
+        self.esegui(CREA_CASA_DEMO, ())
 
     # --- accesso al database ---
 
@@ -99,6 +212,29 @@ class ArchivioDatabase:
             connessione.close()
         return righe_cambiate
 
+    def esegui_tutte(self, istruzioni: list[tuple[str, tuple]]) -> None:
+        """Più istruzioni che scrivono, in una sola transazione: o tutte o nessuna."""
+        connessione = self.connetti()
+        try:
+            cursore = connessione.cursor()
+            for sql, parametri in istruzioni:
+                cursore.execute(self.adatta(sql), parametri)
+            connessione.commit()
+        finally:
+            connessione.close()
+
+    def inserisci_e_dai_id(self, sql: str, parametri: tuple) -> int:
+        """Un INSERT ... RETURNING id: l'id della riga nuova (SQLite e PostgreSQL lo capiscono tutti e due)."""
+        connessione = self.connetti()
+        try:
+            cursore = connessione.cursor()
+            cursore.execute(self.adatta(sql), parametri)
+            nuovo_id = cursore.fetchone()[0]
+            connessione.commit()
+        finally:
+            connessione.close()
+        return nuovo_id
+
     def leggi(self, sql: str, parametri: tuple) -> list[tuple]:
         connessione = self.connetti()
         try:
@@ -112,30 +248,46 @@ class ArchivioDatabase:
     def crea_tabelle(self) -> None:
         for istruzione in TABELLE:
             self.esegui(istruzione, ())
+        tabelle_del_database = TABELLE_SQLITE
         if self.postgres:
-            self.esegui(TABELLA_FOTO_POSTGRES, ())
-        else:
-            self.esegui(TABELLA_FOTO_SQLITE, ())
+            tabelle_del_database = TABELLE_POSTGRES
+        for istruzione in tabelle_del_database:
+            self.esegui(istruzione, ())
+
+    def esiste_tabella(self, nome: str) -> bool:
+        sql = TABELLA_ESISTE_SQLITE
+        if self.postgres:
+            sql = TABELLA_ESISTE_POSTGRES
+        return len(self.leggi(sql, (nome,))) > 0
+
+    def migra_tabelle_vecchie(self) -> None:
+        # le quattro tabelle vecchie nascevano insieme: basta guardarne una
+        if not self.esiste_tabella("eventi_grezzi"):
+            return
+        istruzioni = []
+        for sql in MIGRAZIONE:
+            istruzioni.append((sql, ()))
+        self.esegui_tutte(istruzioni)
 
     # --- personalizzazione ---
 
-    def leggi_personalizzazione(self) -> Personalizzazione | None:
-        righe = self.leggi(LEGGI_PERSONALIZZAZIONE, ())
+    def leggi_personalizzazione(self, casa_id: int) -> Personalizzazione | None:
+        righe = self.leggi(LEGGI_PERSONALIZZAZIONE, (casa_id,))
         if len(righe) == 0:
             return None
         return Personalizzazione.model_validate_json(righe[0][0])
 
-    def salva_personalizzazione(self, personalizzazione: Personalizzazione) -> Personalizzazione:
+    def salva_personalizzazione(self, casa_id: int, personalizzazione: Personalizzazione) -> Personalizzazione:
         """Salva quella mandata così com'è, pausa e spegnimento dell'allarme uscita compresi (API.md)."""
-        self.esegui(SCRIVI_PERSONALIZZAZIONE, (personalizzazione.model_dump_json(),))
+        self.esegui(SCRIVI_PERSONALIZZAZIONE, (casa_id, personalizzazione.model_dump_json()))
         return personalizzazione
 
     # --- eventi grezzi e foto ---
 
-    def aggiungi_grezzi(self, grezzi: list[EventoBase], foto_dei_grezzi: list[bytes | None]) -> list[bool]:
+    def aggiungi_grezzi(self, casa_id: int, grezzi: list[EventoBase], foto_dei_grezzi: list[bytes | None]) -> list[bool]:
         """Salva i grezzi nuovi così come sono, con le loro foto, tutti in una transazione (lo storico simulato ne
-        manda centinaia). Per ogni grezzo dice se era nuovo: un id già visto viene ignorato, anche nella stessa
-        lista."""
+        manda centinaia). Per ogni grezzo dice se era nuovo: un id già visto nella casa viene ignorato, anche nella
+        stessa lista."""
         nuovi = []
         connessione = self.connetti()
         try:
@@ -144,11 +296,11 @@ class ArchivioDatabase:
                 # la foto sta nella sua tabella; ha_foto lo dice a chi legge il grezzo senza caricarla
                 senza_foto = grezzo.model_copy(update={"foto_prova": None, "ha_foto": foto is not None})
                 dati = LETTORE_EVENTO.dump_json(senza_foto).decode()
-                parametri = (grezzo.id, grezzo.tipo, testo_utc(grezzo.inizio), dati)
+                parametri = (casa_id, grezzo.id, grezzo.tipo, testo_utc(grezzo.inizio), dati)
                 cursore.execute(self.adatta(NUOVO_GREZZO), parametri)
                 nuovo = cursore.rowcount == 1
                 if nuovo and foto is not None:
-                    cursore.execute(self.adatta(NUOVA_FOTO), (grezzo.id, foto))
+                    cursore.execute(self.adatta(NUOVA_FOTO), (casa_id, grezzo.id, foto))
                 nuovi.append(nuovo)
             connessione.commit()
         finally:
@@ -157,13 +309,15 @@ class ArchivioDatabase:
 
     def leggi_grezzi(
         self,
+        casa_id: int,
         dal: datetime.datetime | None,
         al: datetime.datetime | None,
         tipo: str | None,
     ) -> list[EventoBase]:
-        """I grezzi con inizio da `dal` (compreso) ad `al` (escluso), in ordine di inizio. None: nessun limite."""
-        condizioni = []
-        parametri = []
+        """I grezzi della casa con inizio da `dal` (compreso) ad `al` (escluso), in ordine di inizio.
+        None: nessun limite."""
+        condizioni = ["casa_id = ?"]
+        parametri = [casa_id]
         if dal is not None:
             condizioni.append("inizio_utc >= ?")
             parametri.append(testo_utc(dal))
@@ -173,31 +327,28 @@ class ArchivioDatabase:
         if tipo is not None:
             condizioni.append("tipo = ?")
             parametri.append(tipo)
-        sql = "SELECT dati FROM eventi_grezzi"
-        if len(condizioni) > 0:
-            sql = sql + " WHERE " + " AND ".join(condizioni)
-        sql = sql + " ORDER BY inizio_utc, id"
+        sql = "SELECT dati FROM grezzi WHERE " + " AND ".join(condizioni) + " ORDER BY inizio_utc, id"
 
         grezzi = []
         for riga in self.leggi(sql, tuple(parametri)):
             grezzi.append(LETTORE_EVENTO.validate_json(riga[0]))
         return grezzi
 
-    def leggi_grezzo(self, id_grezzo: str) -> EventoBase | None:
-        righe = self.leggi(LEGGI_GREZZO, (id_grezzo,))
+    def leggi_grezzo(self, casa_id: int, id_grezzo: str) -> EventoBase | None:
+        righe = self.leggi(LEGGI_GREZZO, (casa_id, id_grezzo))
         if len(righe) == 0:
             return None
         return LETTORE_EVENTO.validate_json(righe[0][0])
 
-    def inizio_primo_e_ultimo(self) -> tuple[datetime.datetime | None, datetime.datetime | None]:
-        """Inizio del primo e dell'ultimo grezzo (None se non ce ne sono): per GET /demo/periodo."""
-        primo, ultimo = self.leggi(PRIMO_E_ULTIMO, ())[0]
+    def inizio_primo_e_ultimo(self, casa_id: int) -> tuple[datetime.datetime | None, datetime.datetime | None]:
+        """Inizio del primo e dell'ultimo grezzo della casa (None se non ce ne sono): per GET .../periodo."""
+        primo, ultimo = self.leggi(PRIMO_E_ULTIMO, (casa_id,))[0]
         if primo is None:
             return None, None
         return momento_da_testo_utc(primo), momento_da_testo_utc(ultimo)
 
-    def leggi_foto(self, id_grezzo: str) -> bytes | None:
-        righe = self.leggi(LEGGI_FOTO, (id_grezzo,))
+    def leggi_foto(self, casa_id: int, id_grezzo: str) -> bytes | None:
+        righe = self.leggi(LEGGI_FOTO, (casa_id, id_grezzo))
         if len(righe) == 0:
             return None
         # psycopg può dare un memoryview per BYTEA: sempre bytes
@@ -205,16 +356,168 @@ class ArchivioDatabase:
 
     # --- avvisi urgenti ---
 
-    def segna_allarme(self, id_grezzo: str) -> None:
-        self.esegui(NUOVO_ALLARME, (id_grezzo,))
+    def segna_allarme(self, casa_id: int, id_grezzo: str) -> None:
+        self.esegui(NUOVO_ALLARME, (casa_id, id_grezzo))
 
-    def grezzi_con_allarme(self, ids_grezzi: list[str]) -> list[str]:
-        """Quali di questi grezzi hanno fatto nascere un avviso urgente."""
+    def grezzi_con_allarme(self, casa_id: int, ids_grezzi: list[str]) -> list[str]:
+        """Quali di questi grezzi della casa hanno fatto nascere un avviso urgente."""
         if len(ids_grezzi) == 0:
             return []
         segnaposti = ", ".join(["?"] * len(ids_grezzi))
-        sql = "SELECT id_grezzo FROM allarmi_mandati WHERE id_grezzo IN (" + segnaposti + ")"
+        sql = "SELECT id_grezzo FROM allarmi WHERE casa_id = ? AND id_grezzo IN (" + segnaposti + ")"
+        parametri = [casa_id]
+        parametri.extend(ids_grezzi)
         segnati = []
-        for riga in self.leggi(sql, tuple(ids_grezzi)):
+        for riga in self.leggi(sql, tuple(parametri)):
             segnati.append(riga[0])
         return segnati
+
+    # --- utenti e sessioni ---
+
+    def crea_utente(self, email: str, nome: str, password: str | None, google_sub: str | None) -> int:
+        """L'id del nuovo utente. L'email va controllata prima (utente_per_email): è unica."""
+        return self.inserisci_e_dai_id(NUOVO_UTENTE, (email, nome, password, google_sub))
+
+    def utente(self, utente_id: int) -> RigaUtente | None:
+        righe = self.leggi(COLONNE_UTENTE + " WHERE id = ?", (utente_id,))
+        if len(righe) == 0:
+            return None
+        return riga_utente(righe[0])
+
+    def utente_per_email(self, email: str) -> RigaUtente | None:
+        righe = self.leggi(COLONNE_UTENTE + " WHERE email = ?", (email,))
+        if len(righe) == 0:
+            return None
+        return riga_utente(righe[0])
+
+    def utente_per_google(self, google_sub: str) -> RigaUtente | None:
+        righe = self.leggi(COLONNE_UTENTE + " WHERE google_sub = ?", (google_sub,))
+        if len(righe) == 0:
+            return None
+        return riga_utente(righe[0])
+
+    def collega_google(self, utente_id: int, google_sub: str) -> None:
+        self.esegui("UPDATE utenti SET google_sub = ? WHERE id = ?", (google_sub, utente_id))
+
+    def metti_nella_casa(self, utente_id: int, casa_id: int) -> None:
+        self.esegui("UPDATE utenti SET casa_id = ? WHERE id = ?", (casa_id, utente_id))
+
+    def membri(self, casa_id: int) -> list[RigaUtente]:
+        righe = self.leggi(COLONNE_UTENTE + " WHERE casa_id = ? ORDER BY id", (casa_id,))
+        utenti = []
+        for riga in righe:
+            utenti.append(riga_utente(riga))
+        return utenti
+
+    def cancella_utente(self, utente_id: int) -> None:
+        """Toglie l'utente e le sue sessioni (la casa la cancella chi chiama, se era l'ultimo)."""
+        self.esegui_tutte([
+            ("DELETE FROM sessioni WHERE utente_id = ?", (utente_id,)),
+            ("DELETE FROM utenti WHERE id = ?", (utente_id,)),
+        ])
+
+    def crea_sessione(self, impronta: str, utente_id: int, scade: datetime.datetime) -> None:
+        self.esegui("INSERT INTO sessioni (impronta, utente_id, scade_utc) VALUES (?, ?, ?)",
+                    (impronta, utente_id, testo_utc(scade)))
+
+    def utente_della_sessione(self, impronta: str, adesso: datetime.datetime) -> int | None:
+        """L'id dell'utente della sessione, None se non c'è o è scaduta."""
+        righe = self.leggi("SELECT utente_id FROM sessioni WHERE impronta = ? AND scade_utc > ?",
+                           (impronta, testo_utc(adesso)))
+        if len(righe) == 0:
+            return None
+        return righe[0][0]
+
+    def cancella_sessione(self, impronta: str) -> None:
+        self.esegui("DELETE FROM sessioni WHERE impronta = ?", (impronta,))
+
+    # --- case dei clienti ---
+
+    def crea_casa(self, codice_invito: str) -> int:
+        return self.inserisci_e_dai_id(NUOVA_CASA, (codice_invito,))
+
+    def casa(self, casa_id: int) -> RigaCasa | None:
+        righe = self.leggi(COLONNE_CASA + " WHERE id = ?", (casa_id,))
+        if len(righe) == 0:
+            return None
+        return riga_casa(righe[0])
+
+    def casa_del_codice(self, codice_invito: str) -> int | None:
+        righe = self.leggi("SELECT id FROM abitazioni WHERE codice_invito = ?", (codice_invito,))
+        if len(righe) == 0:
+            return None
+        return righe[0][0]
+
+    def casa_del_token(self, impronta_token: str) -> int | None:
+        righe = self.leggi("SELECT id FROM abitazioni WHERE impronta_token = ?", (impronta_token,))
+        if len(righe) == 0:
+            return None
+        return righe[0][0]
+
+    def cambia_codice_invito(self, casa_id: int, codice_invito: str) -> None:
+        self.esegui("UPDATE abitazioni SET codice_invito = ? WHERE id = ?", (codice_invito, casa_id))
+
+    def cambia_impronta_token(self, casa_id: int, impronta_token: str) -> None:
+        self.esegui("UPDATE abitazioni SET impronta_token = ? WHERE id = ?", (impronta_token, casa_id))
+
+    def segna_contatto(self, casa_id: int, momento: datetime.datetime) -> None:
+        """L'ultima volta che il programma di casa ha mandato eventi: la web app dice se è collegato."""
+        self.esegui("UPDATE abitazioni SET ultimo_contatto_utc = ? WHERE id = ?", (testo_utc(momento), casa_id))
+
+    def cancella_casa(self, casa_id: int) -> None:
+        """Cancella la casa con tutti i suoi dati (quando se ne va l'ultimo familiare). Mai la casa demo."""
+        if casa_id == CASA_DEMO:
+            raise ValueError("la casa demo non si cancella")
+        istruzioni = []
+        for tabella in TABELLE_DELLA_CASA:
+            istruzioni.append(("DELETE FROM " + tabella + " WHERE casa_id = ?", (casa_id,)))
+        istruzioni.append(("UPDATE utenti SET casa_id = NULL WHERE casa_id = ?", (casa_id,)))
+        istruzioni.append(("DELETE FROM abitazioni WHERE id = ?", (casa_id,)))
+        self.esegui_tutte(istruzioni)
+
+    # --- foto dei farmaci ---
+
+    def salva_foto_farmaco(self, casa_id: int, foto_id: str, jpeg: bytes) -> None:
+        self.esegui(SALVA_FOTO_FARMACO, (casa_id, foto_id, jpeg))
+
+    def leggi_foto_farmaco(self, casa_id: int, foto_id: str) -> bytes | None:
+        righe = self.leggi("SELECT jpeg FROM foto_farmaci WHERE casa_id = ? AND id = ?", (casa_id, foto_id))
+        if len(righe) == 0:
+            return None
+        return bytes(righe[0][0])
+
+    def tieni_solo_foto_farmaci(self, casa_id: int, foto_ids: list[str]) -> None:
+        """Cancella le foto dei farmaci della casa che non sono in foto_ids (nessun farmaco le usa più)."""
+        sql = "DELETE FROM foto_farmaci WHERE casa_id = ?"
+        parametri = [casa_id]
+        if len(foto_ids) > 0:
+            segnaposti = ", ".join(["?"] * len(foto_ids))
+            sql = sql + " AND id NOT IN (" + segnaposti + ")"
+            parametri.extend(foto_ids)
+        self.esegui(sql, tuple(parametri))
+
+    # --- inserimenti a mano ---
+
+    def salva_inserimento(self, casa_id: int, inserimento: InserimentoAMano) -> None:
+        """Lo crea o lo sostituisce (stesso id)."""
+        dati = inserimento.model_dump_json()
+        self.esegui(SALVA_INSERIMENTO, (casa_id, inserimento.id, inserimento.giorno, dati))
+
+    def leggi_inserimenti(self, casa_id: int, dal: str, al: str) -> list[InserimentoAMano]:
+        """Gli inserimenti dei giorni da `dal` ad `al` compresi ("AAAA-MM-GG": l'ordine alfabetico è quello dei
+        giorni), in ordine di giorno e ora."""
+        righe = self.leggi("SELECT dati FROM inserimenti WHERE casa_id = ? AND giorno >= ? AND giorno <= ? "
+                           "ORDER BY giorno, id", (casa_id, dal, al))
+        inserimenti = []
+        for riga in righe:
+            inserimenti.append(LETTORE_INSERIMENTO.validate_json(riga[0]))
+        # l'ora sta nel JSON: si mettono in ordine qui (stesso giorno, poi ora)
+        inserimenti.sort(key=chiave_giorno_e_ora)
+        return inserimenti
+
+    def cancella_inserimento(self, casa_id: int, id_inserimento: str) -> None:
+        self.esegui("DELETE FROM inserimenti WHERE casa_id = ? AND id = ?", (casa_id, id_inserimento))
+
+
+def chiave_giorno_e_ora(inserimento: InserimentoAMano) -> str:
+    return inserimento.giorno + " " + inserimento.ora
