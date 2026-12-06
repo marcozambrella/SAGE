@@ -173,7 +173,7 @@ class AnalizzatoreSonno:
                         self.confidenza_letto = letto.confidenza
         if self.box_del_letto() is None and not self.avviso_dato:
             self.avviso_dato = True
-            print("telecamera " + self.telecamera_id + ": letto non trovato, disegna la zona letto")
+            print("camera " + self.telecamera_id + ": bed not found, draw the bed zone")
 
     def box_del_letto(self) -> np.ndarray | None:
         if self.box_rilevato is not None:

@@ -285,9 +285,9 @@ def test_flusso_caduto_si_ricollega(monkeypatch, capsys, attese_brevi):
     assert apertura.aperture >= 3
     assert not flusso.finita
     registro = capsys.readouterr().out
-    assert "telecamera ingresso: persa, nuovo tentativo tra 0.01 s" in registro
-    assert "telecamera ingresso: persa, nuovo tentativo tra 0.02 s" in registro
-    assert "telecamera ingresso: di nuovo collegata" in registro
+    assert "camera ingresso: lost, trying again in 0.01 s" in registro
+    assert "camera ingresso: lost, trying again in 0.02 s" in registro
+    assert "camera ingresso: connected again" in registro
     # mai l'indirizzo nel registro
     assert "rtsp://" not in registro
 

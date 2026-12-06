@@ -52,7 +52,7 @@ from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
 from casa.segni import RilevatoreSegni
 from casa.sonno import AnalizzatoreSonno, RilevatoreLetti
-from casa.sorgenti import Fotogramma, FlussoConPiccolo, VideoConCopiaPiccola, apri_sorgente
+from casa.sorgenti import Fotogramma, FlussoConPiccolo, VideoConCopiaPiccola, apri_sorgente, e_dal_vivo
 from casa.standby import ControlloPixel
 from casa.uscita import AnalizzatoreUscita, ModelloPorta
 from casa.zone import zone_del_tipo
@@ -90,6 +90,21 @@ SECONDI_A_RITMO_PIENO = 5.0           # di notte, dopo un cambiamento, a ritmo p
 PESI_PORTA = "pesi/porta_yolo26n.pt"
 PESI_CIBO = "pesi/cibo_yolo26n.pt"
 PESI_FARMACI = "pesi/farmaci_yolo26n.pt"
+
+# Il nome di ogni tipo di evento nella riga stampata a ogni evento (testi per l'utente in inglese, Marco 06/12).
+NOMI_DEGLI_EVENTI = {
+    "caduta": "fall",
+    "uscita": "exit",
+    "bevuta": "drink",
+    "farmaco": "medication",
+    "pasto": "meal",
+    "alzata_notturna": "night-time rise",
+    "sonno": "time in bed",
+    "agitazione": "restless pacing",
+    "inattivita": "inactivity",
+    "visita_bagno": "bathroom visit",
+    "bottiglia_giorno": "bottle level at 9 pm",
+}
 
 
 @dataclass
@@ -141,36 +156,36 @@ def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str) -> Special
         if Path(PESI_FARMACI).exists():
             specialisti.farmaci = ModelloFarmaci(PESI_FARMACI)
         else:
-            print("pesi dei farmaci mancanti (" + PESI_FARMACI + "): ritagli intorno alla mano per il riconoscimento")
+            print("medication weights missing (" + PESI_FARMACI + "): crops around the hand for recognition")
     if "uscita" in nomi:
         if Path(PESI_PORTA).exists():
             specialisti.porta = ModelloPorta(PESI_PORTA)
         else:
-            print("pesi della porta mancanti (" + PESI_PORTA + "): porta aperta dalla regola dell'aspetto")
+            print("door weights missing (" + PESI_PORTA + "): open door from the appearance rule")
     if "pasto" in nomi:
         if Path(PESI_CIBO).exists():
             specialisti.piatto = ModelloPiatto(PESI_CIBO)
         else:
-            print("pesi del cibo mancanti (" + PESI_CIBO + "): quanto ha mangiato non si misura")
+            print("food weights missing (" + PESI_CIBO + "): how much was eaten is not measured")
     if "sonno" in nomi:
         # il letto lo trova il rilevatore pre-allenato (COCO, "bed"), lo stesso degli oggetti
         if Path(RILEVATORE_PREDEFINITO).exists():
             specialisti.letti = RilevatoreLetti(RILEVATORE_PREDEFINITO)
         else:
-            print("pesi del rilevatore mancanti (" + RILEVATORE_PREDEFINITO + "): il letto è la zona letto")
+            print("detector weights missing (" + RILEVATORE_PREDEFINITO + "): the bed is the bed zone")
     if "caduta" in nomi:
         pesi = PESI_CADUTE.get(posa)
         if pesi is None:
-            print("nessun classificatore delle cadute per la posa " + posa + ": solo la regola geometrica")
+            print("no fall classifier for the pose " + posa + ": geometric rule only")
         elif Path(pesi.percorso).exists():
             classificatore = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila, pesi.soglia_sicura,
                                                   pesi.finestre_sicure)
             if classificatore.posa == Path(posa).stem:
                 specialisti.cadute = classificatore
             else:
-                print("classificatore delle cadute allenato su un'altra posa: solo la regola geometrica")
+                print("fall classifier trained on another pose: geometric rule only")
         else:
-            print("classificatore delle cadute mancante (" + pesi.percorso + "): solo la regola geometrica")
+            print("fall classifier missing (" + pesi.percorso + "): geometric rule only")
     return specialisti
 
 
@@ -265,7 +280,7 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
             if len(zone_del_tipo(telecamera, "bagno")) > 0:
                 analizzatori.append(AnalizzatoreBagno(telecamera))
             else:
-                print("telecamera " + telecamera.id + ": le visite al bagno hanno bisogno di una zona bagno")
+                print("camera " + telecamera.id + ": bathroom visits need a bathroom door zone")
         elif nome == "agitazione":
             analizzatori.append(AnalizzatoreAgitazione(telecamera))
         elif nome == "sonno":
@@ -273,9 +288,9 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
             if specialisti.letti is not None or len(zone_del_tipo(telecamera, "letto")) > 0:
                 analizzatori.append(AnalizzatoreSonno(telecamera, specialisti.letti))
             else:
-                print("telecamera " + telecamera.id + ": il sonno ha bisogno del rilevatore o di una zona letto")
+                print("camera " + telecamera.id + ": time in bed needs the detector or a bed zone")
         else:
-            print("telecamera " + telecamera.id + ": analizzatore " + nome + " non ancora disponibile")
+            print("camera " + telecamera.id + ": analyser " + nome + " not available yet")
     return analizzatori
 
 
@@ -323,7 +338,8 @@ def registra(eventi: list, registro: RegistroLocale, backend: Backend | None) ->
     for evento in eventi:
         registro.salva(evento)
         ora = evento.inizio.strftime("%Y-%m-%d %H:%M:%S")
-        print(ora + "  " + evento.tipo + "  " + evento.stanza + "  confidenza " + format(evento.confidenza, ".2f"))
+        print(ora + "  " + NOMI_DEGLI_EVENTI[evento.tipo] + "  " + evento.stanza + "  confidence "
+              + format(evento.confidenza, ".2f"))
         if evento.tipo in TIPI_URGENTI:
             c_e_un_urgente = True
     if c_e_un_urgente and backend is not None:
@@ -333,7 +349,7 @@ def registra(eventi: list, registro: RegistroLocale, backend: Backend | None) ->
 def fine_sorgente(telecamera: Telecamera, registro: RegistroLocale, backend: Backend | None) -> None:
     """La sorgente è finita (fine del video o flusso interrotto): partono gli eventi dell'ultimo secondo e gli
     analizzatori chiudono quello che è in corso."""
-    print("telecamera " + telecamera.id + ": sorgente finita")
+    print("camera " + telecamera.id + ": video ended")
     for passo in telecamera.passi:
         registra(passo.eventi, registro, backend)
     telecamera.passi.clear()
@@ -765,7 +781,7 @@ def leggi_backend(percorso_env: str) -> Backend | None:
     indirizzo = os.environ.get("INDIRIZZO_BACKEND")
     token = os.environ.get("TOKEN_CASA")
     if not indirizzo or not token:
-        print("mancano INDIRIZZO_BACKEND o TOKEN_CASA: gli eventi restano solo nel registro locale")
+        print("INDIRIZZO_BACKEND or TOKEN_CASA missing: the events stay only in the local log")
         return None
     return Backend(indirizzo, token)
 
@@ -801,7 +817,7 @@ def main(argomenti: list | None = None) -> None:
         cambiate = esegui(scelte, backend)
         if not cambiate:
             break
-        print("impostazioni cambiate nella web app: riparto con quelle nuove")
+        print("settings changed in the web app: restarting with the new ones")
 
 
 def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
@@ -813,7 +829,8 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
     if configurazione.personalizzazione is None:
         # casa di un cliente (Marco, 06/12): impostazioni e foto dei farmaci dal server
         if backend is None:
-            raise SystemExit("manca sage.env con INDIRIZZO_BACKEND e TOKEN_CASA: scaricalo dalla web app (Cameras)")
+            raise SystemExit("sage.env with INDIRIZZO_BACKEND and TOKEN_CASA is missing: "
+                         "download it from the web app (Cameras)")
         configurazione.personalizzazione = aspetta_personalizzazione(backend)
         configurazione.cartella_foto_farmaci = CARTELLA_FOTO_SCARICATE
         scarica_foto_farmaci(backend, configurazione.personalizzazione, CARTELLA_FOTO_SCARICATE)
@@ -824,8 +841,13 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
     if configurazione.cartella_foto_farmaci is None:
         configurazione.cartella_foto_farmaci = CARTELLA_FOTO_SCARICATE
     fuso = ZoneInfo(configurazione.personalizzazione.fuso_orario)
-    if scelte.ora_inizio is None:
-        print("senza --ora-inizio i video registrati partono dall'ora attuale")
+    # l'avviso serve solo ai video registrati: con le telecamere dal vivo l'ora è sempre quella vera
+    video_registrati = False
+    for telecamera in configurazione.telecamere:
+        if not e_dal_vivo(telecamera.sorgente):
+            video_registrati = True
+    if scelte.ora_inizio is None and video_registrati:
+        print("no --ora-inizio: recorded videos start at the current time")
     ora_inizio = ora_di_inizio(scelte.ora_inizio, fuso)
     registro = RegistroLocale(scelte.registro)
     if backend is not None:

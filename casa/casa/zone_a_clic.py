@@ -24,6 +24,14 @@ from casa.configurazione import leggi_configurazione, leggi_zone, salva_zone
 from casa.sorgenti import nuova_cattura
 
 TIPI_PER_TASTO = {"1": "porta", "2": "letto", "3": "tavolo", "4": "portapillole", "5": "bagno"}
+# i nomi che vede la famiglia nella finestra (testi per l'utente in inglese)
+NOMI_DEI_TIPI = {
+    "porta": "front door",
+    "letto": "bed",
+    "tavolo": "table",
+    "portapillole": "pill box",
+    "bagno": "bathroom door",
+}
 # colori BGR per tipo, come nella web app
 COLORI = {
     "porta": (60, 60, 220),
@@ -88,20 +96,26 @@ def disegna(immagine: np.ndarray, disegno: Disegno, nome: str) -> np.ndarray:
         cv2.fillPoly(velo, [poligono], COLORI[zona.tipo])
         tela = cv2.addWeighted(velo, 0.3, tela, 0.7, 0)
         cv2.polylines(tela, [poligono], True, COLORI[zona.tipo], 2)
-        cv2.putText(tela, zona.id, tuple(poligono[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+        nome_zona = NOMI_DEI_TIPI[zona.tipo]
+        cv2.putText(tela, nome_zona, tuple(poligono[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     if len(disegno.punti) > 0:
         punti = in_pixel(disegno.punti, larghezza, altezza)
         cv2.polylines(tela, [punti], False, COLORI[disegno.tipo], 2)
         for punto in punti:
             cv2.circle(tela, tuple(punto), 4, COLORI[disegno.tipo], -1)
     righe = [
-        nome + "  -  next zone: " + disegno.tipo,
-        "1 door  2 bed  3 table  4 pill box  5 bathroom | click: point | Enter: close zone",
-        "Backspace: undo | N: next camera | Esc: save and quit",
+        nome + "  -  next zone: " + NOMI_DEI_TIPI[disegno.tipo],
+        # righe corte: devono stare anche sull'immagine di una webcam larga 640 pixel
+        "1 front door  2 bed  3 table  4 pill box  5 bathroom door",
+        "click: corner | Enter: close zone | Backspace: undo",
+        "N: next camera | Esc: save and quit",
     ]
+    # fascia scura dietro le scritte: con OpenCV 5 un contorno nero più spesso non combacia con il testo
+    fascia = tela.copy()
+    cv2.rectangle(fascia, (0, 0), (tela.shape[1], 12 + 24 * len(righe)), (0, 0, 0), -1)
+    tela = cv2.addWeighted(fascia, 0.55, tela, 0.45, 0)
     for numero, riga in enumerate(righe):
         posizione = (10, 25 + 24 * numero)
-        cv2.putText(tela, riga, posizione, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4)
         cv2.putText(tela, riga, posizione, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
     return tela
 
@@ -135,7 +149,7 @@ def disegna_telecamera(telecamera: TelecameraLocale, percorso: str, tutte: dict[
     premuto Esc (fine), True per passare alla prossima."""
     immagine = fotogramma_della_telecamera(telecamera)
     if immagine is None:
-        print("telecamera " + telecamera.nome + ": nessuna immagine da " + telecamera.sorgente + ", la salto")
+        print("camera " + telecamera.nome + ": no picture from its address (check it on the Cameras page), skipping it")
         return True
     esistenti = []
     if telecamera.id in tutte:
@@ -173,7 +187,7 @@ def disegna_telecamera(telecamera: TelecameraLocale, percorso: str, tutte: dict[
             avanti = False
             break
     cv2.destroyWindow(nome)
-    print(telecamera.nome + ": " + str(len(disegno.zone)) + " zone salvate in " + percorso)
+    print(telecamera.nome + ": " + str(len(disegno.zone)) + " zones saved in " + percorso)
     return avanti
 
 

@@ -398,8 +398,8 @@ class AnalizzatoreBevuta:
             # bevuta vista ma livello non visibile: 0 ml, confidenza dimezzata e livello_visibile False, così la web
             # app non lo confonde con "non ha bevuto niente"
             confidenza = confidenza / 2
-            print("telecamera " + self.telecamera_id + ": bevuta vista, livello del liquido non visibile "
-                  "(contenitore non trasparente, troppo lontano o sempre in mano)")
+            print("camera " + self.telecamera_id + ": drink seen, liquid level not visible "
+                  "(container not see-through, too far away or always in the hand)")
         contenitore = contenitore_della_personalizzazione(self.personalizzazione, sorso.classe)
         if contenitore is None:
             tipo = TIPI_DA_CLASSE[sorso.classe][0]

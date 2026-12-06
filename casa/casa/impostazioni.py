@@ -27,12 +27,12 @@ def aspetta_personalizzazione(backend: Backend) -> Personalizzazione:
         if codice == 200:
             return Personalizzazione.model_validate_json(contenuto)
         if codice == 401:
-            print("il server non riconosce il token di sage.env: scaricalo di nuovo dalla web app (Cameras)")
+            print("the server does not recognise the key in sage.env: download it again from the web app (Cameras)")
         elif codice == 404:
-            print("impostazioni non ancora fatte: completa la configurazione della casa nella web app")
+            print("the home is not set up yet: finish the setup in the web app")
         else:
-            print("il server non risponde (si sta svegliando, o manca la rete)")
-        print("riprovo tra " + str(SECONDI_TRA_TENTATIVI) + " s")
+            print("the server is not answering (it may be waking up, or the network is down)")
+        print("trying again in " + str(SECONDI_TRA_TENTATIVI) + " s")
         time.sleep(SECONDI_TRA_TENTATIVI)
 
 
@@ -48,7 +48,8 @@ def scarica_foto_farmaci(backend: Backend, personalizzazione: Personalizzazione,
             if codice == 200:
                 percorso.write_bytes(jpeg)
             else:
-                print("foto " + foto_id + " di " + farmaco.nome + " non scaricata: il farmaco si riconosce dal gesto")
+                print("photo " + foto_id + " of " + farmaco.nome + " not downloaded: "
+                      "the medication is recognised from the gesture")
 
 
 def parte_per_il_programma(personalizzazione: Personalizzazione) -> dict:

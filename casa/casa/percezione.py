@@ -197,5 +197,5 @@ def foto_prova(immagine: np.ndarray) -> str:
         immagine = cv2.resize(immagine, nuova_dimensione, interpolation=cv2.INTER_AREA)
     riuscito, dati_jpeg = cv2.imencode(".jpg", immagine, [cv2.IMWRITE_JPEG_QUALITY, QUALITA_FOTO])
     if not riuscito:
-        raise RuntimeError("foto di prova non codificabile in JPEG")
+        raise RuntimeError("evidence photo could not be encoded as JPEG")
     return base64.b64encode(dati_jpeg.tobytes()).decode("ascii")

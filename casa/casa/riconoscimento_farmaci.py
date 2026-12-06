@@ -63,7 +63,7 @@ class RiconoscitoreFarmaci:
                 percorso = Path(cartella_foto) / (foto_id + ".jpg")
                 immagine = cv2.imread(str(percorso))
                 if immagine is None:
-                    print("foto del farmaco " + farmaco.id + " non trovata: " + str(percorso))
+                    print("photo of medication " + farmaco.id + " not found: " + str(percorso))
                     continue
                 immagini.append(immagine)
                 self.farmaco_della_foto.append(farmaco.id)
@@ -97,6 +97,6 @@ def crea_riconoscitore(personalizzazione: Personalizzazione, cartella_foto: str)
     try:
         incorporatore = IncorporatoreClip()
     except Exception as errore:  # pesi non scaricabili, rete assente: il riconoscimento è facoltativo
-        print("CLIP non disponibile, farmaci non riconosciuti dalle foto: " + str(errore))
+        print("CLIP not available, medications are not recognised from their photos: " + str(errore))
         return None
     return RiconoscitoreFarmaci(incorporatore, personalizzazione, cartella_foto)

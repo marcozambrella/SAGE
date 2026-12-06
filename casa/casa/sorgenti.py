@@ -55,7 +55,7 @@ def apri_cattura(sorgente: str, telecamera_id: str) -> cv2.VideoCapture:
     cattura = nuova_cattura(sorgente)
     if not cattura.isOpened():
         # solo l'id nel messaggio: l'indirizzo può contenere utente e password della telecamera
-        raise RuntimeError("telecamera " + telecamera_id + ": sorgente non apribile")
+        raise RuntimeError("camera " + telecamera_id + ": its video address cannot be opened")
     return cattura
 
 
@@ -178,7 +178,7 @@ class FlussoDalVivo:
             riuscito, immagine = self.cattura.read()
             if riuscito:
                 if self.persa:
-                    print("telecamera " + self.telecamera_id + ": di nuovo collegata")
+                    print("camera " + self.telecamera_id + ": connected again")
                     self.persa = False
                     attesa = ATTESA_MINIMA_SECONDI
                 with self.serratura:
@@ -187,7 +187,7 @@ class FlussoDalVivo:
                 continue
             # caduta (o riapertura non riuscita): si chiude, si aspetta e si riprova
             self.persa = True
-            print("telecamera " + self.telecamera_id + ": persa, nuovo tentativo tra " + format(attesa, "g") + " s")
+            print("camera " + self.telecamera_id + ": lost, trying again in " + format(attesa, "g") + " s")
             self.cattura.release()
             self.fermo.wait(attesa)
             attesa = prossima_attesa(attesa)

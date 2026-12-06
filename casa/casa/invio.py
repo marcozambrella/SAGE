@@ -57,15 +57,15 @@ class Backend:
             testo = errore.read().decode("utf-8", errors="replace")
             messaggio = str(errore.code) + " " + testo
             messaggio = messaggio[:LUNGHEZZA_MASSIMA_ERRORE]
-            print("backend: " + metodo + " " + percorso + " → " + messaggio)
+            print("server: " + metodo + " " + percorso + " → " + messaggio)
             if errore.code in CODICI_EVENTO_SBAGLIATO:
                 return Risposta("rifiutata", None, messaggio)
             if 400 <= errore.code < 500:
-                print("backend: errore " + str(errore.code) + " non dovuto agli eventi (token? indirizzo?): si ritenta")
+                print("server: error " + str(errore.code) + " not caused by the events (token? address?): trying again")
             return Risposta("da_ritentare", None, messaggio)
         except (OSError, ValueError) as errore:
             # OSError: rete assente o tempo scaduto; ValueError: risposta che non è JSON
-            print("backend: " + metodo + " " + percorso + " non riuscito: " + str(errore))
+            print("server: " + metodo + " " + percorso + " failed: " + str(errore))
             return Risposta("da_ritentare", None, str(errore))
 
     def scarica(self, percorso: str) -> tuple[int, bytes]:
@@ -78,7 +78,7 @@ class Backend:
         except urllib.error.HTTPError as errore:
             return errore.code, b""
         except OSError as errore:
-            print("backend: GET " + percorso + " non riuscito: " + str(errore))
+            print("server: GET " + percorso + " failed: " + str(errore))
             return 0, b""
 
     def invia_personalizzazione(self, personalizzazione: Personalizzazione) -> bool:
@@ -119,7 +119,7 @@ def invia_in_sospeso(registro: RegistroLocale, backend: Backend, solo_urgenti: b
                 inviati = inviati + 1
             else:
                 registro.segna_rifiutato(evento, singola.errore)
-                print("evento " + evento.id + " (" + evento.tipo + ") rifiutato dal backend: tolto dalla coda")
+                print("event " + evento.id + " (" + evento.tipo + ") rejected by the server: removed from the queue")
         if not raggiungibile:
             break
     return inviati

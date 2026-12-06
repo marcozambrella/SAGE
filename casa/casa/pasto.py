@@ -263,7 +263,7 @@ class AnalizzatorePasto:
             categoria = quanto_mangiato(percentuale)
         else:
             confidenza = confidenza / 2  # pasto visto, quanto ha mangiato non si misura
-            print("telecamera " + self.telecamera_id + ": pasto visto, quanto ha mangiato non misurato")
+            print("camera " + self.telecamera_id + ": meal seen, how much was eaten not measured")
         fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="pasto", confidenza=confidenza)
         return EventoPasto(
             id=str(uuid.uuid4()),
