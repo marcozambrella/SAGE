@@ -1,0 +1,18 @@
+# SAGE Home: il pyproject dello zip per i clienti (Marco, 06/12). Solo il programma di casa e i contratti: il server
+# non serve sul PC di casa. Lo copia casa/crea_zip.sh alla radice dello zip.
+[project]
+name = "sage-home"
+version = "0.1.0"
+description = "SAGE Home: the program that reads the cameras at home and sends the events to SAGE"
+requires-python = ">=3.12"
+dependencies = ["casa"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["contratti", "casa"]
+
+[tool.uv.sources]
+contratti = { workspace = true }
+casa = { workspace = true }

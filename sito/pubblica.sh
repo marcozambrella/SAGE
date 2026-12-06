@@ -3,11 +3,11 @@
 # Il sito è statico (niente build): gh-pages contiene esattamente ciò che si vede online, senza il codice del repo.
 #
 # Cosa fa:
-#   1. copia index.html, stile.css e favicon.svg di questa cartella;
+#   1. copia le due pagine (index.html e la guida download.html), stile.css e favicon.svg di questa cartella;
 #   2. aggiunge le schermate della web app da runs/sito-immagini/ (fuori da git: nel repo solo codice);
 #   3. mette l'indirizzo della web app su Render al posto di __WEB_APP__; se non c'è ancora, toglie i collegamenti
 #      alla web app (righe con data-web-app) e lascia la frase "in arrivo" (righe con data-senza-web-app);
-#   4. controlla che ogni file citato dalla pagina esista;
+#   4. controlla che ogni file citato dalle pagine esista;
 #   5. sostituisce il contenuto di gh-pages con la copia e fa un commit normale sopra l'ultimo (niente force push).
 #
 # Uso:  sito/pubblica.sh --prova    prepara tutto in runs/sito-anteprima/ e mostra cosa cambierebbe, senza pubblicare
@@ -15,7 +15,8 @@
 #       INDIRIZZO_WEB_APP=https://... sito/pubblica.sh    con i collegamenti alla web app
 set -euo pipefail
 
-FILE_DEL_SITO=(index.html stile.css favicon.svg)
+FILE_DEL_SITO=(index.html download.html stile.css favicon.svg)
+PAGINE=(index.html download.html)
 solo_prova=false
 if [ "${1:-}" = "--prova" ]; then
   solo_prova=true
@@ -49,22 +50,26 @@ for immagine in $(grep -oE 'immagini/[A-Za-z0-9_.-]+\.jpg' "$copia_sito/index.ht
   fi
 done
 
-# 3. la web app su Render
-if [ -n "$indirizzo_web_app" ]; then
-  sed -i "s|__WEB_APP__|$indirizzo_web_app|g" "$copia_sito/index.html"
-  sed -i '/data-senza-web-app>/d' "$copia_sito/index.html"
-else
+# 3. la web app su Render, in tutte e due le pagine
+if [ -z "$indirizzo_web_app" ]; then
   echo "manca INDIRIZZO_WEB_APP: niente collegamenti alla web app, resta la frase \"in arrivo\""
-  sed -i '/data-web-app href=/d' "$copia_sito/index.html"
 fi
-if grep -q '__WEB_APP__' "$copia_sito/index.html"; then
-  echo "ERRORE: resta __WEB_APP__ su una riga senza data-web-app, niente pubblicato" >&2
-  exit 1
-fi
+for pagina in "${PAGINE[@]}"; do
+  if [ -n "$indirizzo_web_app" ]; then
+    sed -i "s|__WEB_APP__|$indirizzo_web_app|g" "$copia_sito/$pagina"
+    sed -i '/data-senza-web-app>/d' "$copia_sito/$pagina"
+  else
+    sed -i '/data-web-app href=/d' "$copia_sito/$pagina"
+  fi
+  if grep -q '__WEB_APP__' "$copia_sito/$pagina"; then
+    echo "ERRORE: in $pagina resta __WEB_APP__ su una riga senza data-web-app, niente pubblicato" >&2
+    exit 1
+  fi
+done
 
 # 4. ogni file locale citato deve esserci
 mancanti=0
-citati=$(grep -ohE '(href|src)="[A-Za-z0-9_./-]+\.(css|svg|jpg)"' "$copia_sito/index.html" | cut -d'"' -f2 | sort -u)
+citati=$(grep -ohE '(href|src)="[A-Za-z0-9_./-]+\.(css|svg|jpg|html)"' "$copia_sito/index.html" "$copia_sito/download.html" | cut -d'"' -f2 | sort -u)
 for percorso in $citati; do
   if [ ! -f "$copia_sito/$percorso" ]; then
     echo "ERRORE: manca $percorso" >&2

@@ -1,0 +1,278 @@
+<!doctype html>
+<!--
+  Guida passo passo per scaricare e avviare SAGE Home (Marco, 06/12): pagina statica come index.html, pubblicata su
+  gh-pages da sito/pubblica.sh. Lo zip non sta sui nostri server: lo scarica dalle Release di GitHub
+  (releases/latest/download/sage-home.zip, sempre l'ultima versione; lo crea casa/crea_zip.sh).
+  La web app la apre dalla pagina Cameras; anche il README del repo punta qui.
+  - Web app: come in index.html, il segnaposto WEB_APP tra doppi trattini bassi lo sostituisce pubblica.sh; le righe
+    con data-web-app spariscono finché l'indirizzo non c'è.
+  - Tasti e file citati devono restare uguali a casa/pacchetto/ (avvia, zone) e a casa/casa/zone_a_clic.py.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f0ea" />
+    <title>Download SAGE Home · SAGE</title>
+    <meta
+      name="description"
+      content="Step-by-step guide to install SAGE Home on a computer in the house and connect the cameras to the SAGE web app."
+    />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="stile.css" />
+  </head>
+  <body>
+    <!-- Icone (le stesse della web app), usate più sotto con <use href="#nome"> -->
+    <svg class="nascosto" aria-hidden="true">
+      <symbol id="cuore" viewBox="0 0 24 24">
+        <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+      </symbol>
+      <symbol id="freccia" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+      <symbol id="scarica" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></symbol>
+      <symbol id="telecamera" viewBox="0 0 24 24">
+        <rect x="2.5" y="7" width="13" height="10" rx="3" />
+        <path d="M15.5 10.5l5-3v9l-5-3" />
+      </symbol>
+      <symbol id="chip" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="3" />
+        <path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3" />
+      </symbol>
+      <symbol id="telefono" viewBox="0 0 24 24">
+        <rect x="6" y="2.5" width="12" height="19" rx="3" />
+        <path d="M10.5 18.5h3" />
+      </symbol>
+      <symbol id="lucchetto" viewBox="0 0 24 24">
+        <rect x="5" y="10.5" width="14" height="10" rx="3" />
+        <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+      </symbol>
+      <symbol id="codice" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></symbol>
+    </svg>
+
+    <header class="testata">
+      <a class="logo" href="index.html" aria-label="SAGE, home page">
+        <span class="logo-pallina"
+          ><svg class="icona"><use href="#cuore" /></svg
+        ></span>
+        <span class="logo-nome">SAGE</span>
+      </a>
+      <nav class="menu" aria-label="Sections">
+        <a href="#serve">What you need</a>
+        <a href="#passi">Steps</a>
+        <a href="#problemi">Problems</a>
+      </nav>
+      <a class="pulsante pulsante-principale pulsante-piccolo" data-web-app href="__WEB_APP__/#/cameras">Open the web app</a>
+    </header>
+
+    <main id="inizio">
+      <section class="sezione" aria-labelledby="titolo-download">
+        <p class="occhiello">SAGE Home</p>
+        <h1 id="titolo-download">Connect the cameras at home</h1>
+        <p class="sezione-sotto">
+          SAGE Home is the program that runs on a computer in the house. It reads the cameras (or a phone used as a
+          camera), recognises falls, exits, drinks, medications, meals and nights, and sends only the events to your
+          family's page in the SAGE web app. The video never leaves the house.
+        </p>
+        <div class="pulsanti">
+          <a class="pulsante pulsante-principale" href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home.zip">
+            <svg class="icona"><use href="#scarica" /></svg> Download sage-home.zip
+          </a>
+          <a class="pulsante pulsante-secondario" href="#passi">Read the steps first</a>
+        </div>
+        <p class="nota-fonte">About 50 MB: the program, the recognition models and the start scripts. Free, for non-commercial use.</p>
+      </section>
+
+      <section class="sezione" id="serve" aria-labelledby="titolo-serve">
+        <p class="occhiello">What you need</p>
+        <h2 id="titolo-serve">Before you start</h2>
+        <div class="griglia-tre">
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#chip" /></svg
+            ></span>
+            <h3>A computer that stays on</h3>
+            <p>
+              Windows 10 or 11, macOS or Linux, with 8 GB of memory and 5 GB of free space. A recent laptop is enough
+              for one or two cameras. It must stay on and must not go to sleep.
+            </p>
+          </article>
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#telecamera" /></svg
+            ></span>
+            <h3>Cameras or a phone</h3>
+            <p>
+              IP cameras with an RTSP address, an old phone with an IP camera app, or the computer's own webcam. On the
+              same home Wi-Fi as the computer.
+            </p>
+          </article>
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#telefono" /></svg
+            ></span>
+            <h3>Your SAGE account</h3>
+            <p>
+              Sign in to the web app, set up the home and add the cameras in Settings, choosing what each one watches.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="sezione" id="passi" aria-labelledby="titolo-passi">
+        <p class="occhiello">Step by step</p>
+        <h2 id="titolo-passi">Six steps, about 20 minutes</h2>
+        <ol class="guida">
+          <li class="scheda guida-passo">
+            <span class="passo-numero">1</span>
+            <h3>Install uv</h3>
+            <p>uv installs Python and everything SAGE Home needs, without touching the rest of the computer.</p>
+            <p><strong>Windows:</strong> open PowerShell and paste:</p>
+            <pre class="comando"><code>powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre>
+            <p><strong>macOS and Linux:</strong> open the Terminal and paste:</p>
+            <pre class="comando"><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
+            <p>Then close the window and open it again.</p>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">2</span>
+            <h3>Download and unzip SAGE Home</h3>
+            <p>
+              <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home.zip">Download sage-home.zip</a>
+              and unzip it in a folder where it can stay, for example <code>Documents\sage-home</code>.
+            </p>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">3</span>
+            <h3>Write the camera addresses</h3>
+            <p>On the <strong>Cameras</strong> page of the web app, write where each camera's video comes from:</p>
+            <ul class="lista-guida">
+              <li>
+                <strong>IP camera:</strong> its RTSP address, from the camera's manual or app, for example
+                <code>rtsp://user:password@192.168.1.20:554/stream1</code>.
+              </li>
+              <li>
+                <strong>Phone:</strong> install an IP camera app (for example IP Webcam on Android) and write the address
+                it shows, for example <code>http://192.168.1.30:8080/video</code>. Keep the phone plugged in.
+              </li>
+              <li><strong>The computer's webcam:</strong> write <code>0</code>.</li>
+            </ul>
+            <p>The addresses stay in your browser: they are never sent to the SAGE server.</p>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">4</span>
+            <h3>Download the two files</h3>
+            <p>
+              On the same page, download <code>configurazione.json</code> (your cameras) and <code>sage.env</code> (your
+              home's private key) and put both in the <code>sage-home</code> folder.
+            </p>
+            <p>
+              Keep <code>sage.env</code> private. If you lose it, download a new one: the old one stops working.
+            </p>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">5</span>
+            <h3>Draw the zones</h3>
+            <p>
+              Some things need a place: the front door for exits, the bed for nights, the table for meals, the pill box
+              for medications, the bathroom door. Start the zone tool:
+            </p>
+            <p><strong>Windows:</strong> double-click <code>zone.bat</code>. <strong>macOS and Linux:</strong> run <code>./zone.sh</code> in the folder.</p>
+            <p>A picture from each camera opens. Choose the kind of zone, then click its corners:</p>
+            <ul class="lista-guida">
+              <li><kbd>1</kbd> front door, <kbd>2</kbd> bed, <kbd>3</kbd> table, <kbd>4</kbd> pill box, <kbd>5</kbd> bathroom door</li>
+              <li>click to add a corner, <kbd>Enter</kbd> to close the zone, <kbd>Backspace</kbd> to undo</li>
+              <li><kbd>N</kbd> next camera, <kbd>Esc</kbd> to finish. Every zone is saved as soon as you close it.</li>
+            </ul>
+            <p>Draw only the front door: every door you draw counts as a way out.</p>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">6</span>
+            <h3>Start SAGE Home</h3>
+            <p><strong>Windows:</strong> double-click <code>avvia.bat</code>. <strong>macOS and Linux:</strong> run <code>./avvia.sh</code> in the folder.</p>
+            <p>
+              The first start downloads the libraries (about 1 GB) and takes a few minutes. When the Cameras page of the
+              web app says <strong>Connected</strong>, you are done: leave the window open and the computer on.
+            </p>
+            <p>
+              To start it by itself when the computer turns on: on Windows put a shortcut to <code>avvia.bat</code> in
+              the Startup folder (press <kbd>Win</kbd>+<kbd>R</kbd> and type <code>shell:startup</code>); on macOS add
+              <code>avvia.sh</code> to the Login Items; on Linux add it to the startup applications.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="sezione" aria-labelledby="titolo-dopo">
+        <p class="occhiello">Later</p>
+        <h2 id="titolo-dopo">Changing things</h2>
+        <div class="griglia-due">
+          <article class="scheda">
+            <h3>Medications, alerts, night hours</h3>
+            <p>Change them in the web app: SAGE Home picks them up by itself within 5 minutes.</p>
+          </article>
+          <article class="scheda">
+            <h3>A new camera</h3>
+            <p>
+              Add it in Settings, write its address on the Cameras page, download <code>configurazione.json</code>
+              again, draw its zones and start SAGE Home again.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="sezione" id="problemi" aria-labelledby="titolo-problemi">
+        <p class="occhiello">If something goes wrong</p>
+        <h2 id="titolo-problemi">Common problems</h2>
+        <div class="griglia-due">
+          <article class="scheda">
+            <h3>"Not connected yet" in the web app</h3>
+            <p>
+              Check that <code>sage.env</code> is in the folder and is the last one you downloaded, and that the
+              computer is online. SAGE Home keeps trying by itself every 30 seconds.
+            </p>
+          </article>
+          <article class="scheda">
+            <h3>A camera doesn't open</h3>
+            <p>
+              Try its address in VLC (Media, Open Network Stream). If VLC can't play it, the address, the user name or
+              the password is wrong, or the camera is on another network.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="sezione" aria-labelledby="titolo-privacy">
+        <div class="scheda privacy">
+          <span class="bolla bolla-grande"
+            ><svg class="icona"><use href="#lucchetto" /></svg
+          ></span>
+          <div>
+            <p class="occhiello">Privacy and licence</p>
+            <h2 id="titolo-privacy">The video stays at home</h2>
+            <p>
+              Video is analysed on your computer and never uploaded. Only short event records reach the web app,
+              sometimes with one small photo as evidence, and only your family's accounts can see them.
+            </p>
+            <p>
+              SAGE is a hackathon prototype for non-commercial use (see the licence in the zip): some models were
+              trained on datasets that allow only non-commercial use, and Ultralytics YOLO is licensed under AGPL-3.0.
+            </p>
+            <div class="pulsanti">
+              <a class="pulsante pulsante-secondario" href="https://github.com/marcozambrella/SAGE">
+                <svg class="icona"><use href="#codice" /></svg> Source code on GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="piede">
+      <p>SAGE is a hackathon prototype, not a medical device. It does not replace care, supervision or a doctor.</p>
+    </footer>
+  </body>
+</html>
