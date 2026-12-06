@@ -1,9 +1,9 @@
 """Configurazione di SAGE.
 
-- Personalizzazione: quello che la famiglia imposta nella web app (D21), salvato solo nel suo browser (D29).
-  Il backend riceve dal programma di casa solo quella della casa demo.
+- Personalizzazione: quello che la famiglia imposta nella web app, salvato sul server per la sua casa (Marco, 06/12);
+  il programma di casa la scarica. Quella della casa demo la manda il programma di casa di Marco dal file locale.
 - ConfigurazioneCasa: il file locale del programma di casa, con le sorgenti e le zone delle telecamere.
-  Gli indirizzi delle telecamere non passano mai dalla web app né dal server (D21).
+  Gli indirizzi delle telecamere non passano mai dal server (D21): la web app crea il file nel browser.
 """
 
 from typing import Annotated, Literal
@@ -53,11 +53,13 @@ class Contenitore(BaseModel):
 
 
 class TelecameraPrevista(BaseModel):
-    """Telecamera come la vede la web app demo: solo nome e stanza, nessun indirizzo (D21)."""
+    """Telecamera come la vede il server: nome, stanza e analizzatori, nessun indirizzo (D21)."""
 
     id: str
     nome: str
     stanza: str
+    # Scelti nella web app, finiscono nel file di configurazione creato dal browser (Marco, 06/12).
+    analizzatori: list[Analizzatore] = []
 
 
 class RegoleAllarmi(BaseModel):
@@ -113,6 +115,9 @@ class TelecameraLocale(BaseModel):
 
 class ConfigurazioneCasa(BaseModel):
     telecamere: list[TelecameraLocale]
-    personalizzazione: Personalizzazione
-    # Cartella con le foto dei farmaci, un file <foto_id>.jpg per foto.
-    cartella_foto_farmaci: str
+    # Nel file solo per la casa demo, che la manda al server. Senza (case dei clienti, Marco 06/12) il programma di
+    # casa la scarica dal server insieme alle foto dei farmaci.
+    personalizzazione: Personalizzazione | None = None
+    # Cartella con le foto dei farmaci, un file <foto_id>.jpg per foto. None: si usa la cartella dove il programma
+    # salva le foto scaricate dal server.
+    cartella_foto_farmaci: str | None = None

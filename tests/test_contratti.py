@@ -4,13 +4,15 @@ import datetime
 import json
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
+from contratti.account import InserimentoAMano, Registrazione
 from contratti.configurazione import ConfigurazioneCasa, Personalizzazione
 from contratti.eventi import LETTORE_EVENTO, TIPI_URGENTI, leggi_evento
 from contratti.report import Avviso, ReportGiornaliero, ReportPeriodo
 
 INIZIO = "2026-12-01T08:05:00+01:00"
+LETTORE_INSERIMENTO = TypeAdapter(InserimentoAMano)
 FONTI = [{"telecamera_id": "cucina", "analizzatore": "bevuta", "confidenza": 0.8}]
 
 
@@ -191,3 +193,40 @@ def test_avviso_si_legge():
     promemoria = Avviso.model_validate({"id": "acqua-2026-12-01", "tipo": "acqua_poca", "urgente": False,
                                         "ora": "2026-12-01T16:00:00+01:00", "testo": "Drank 500 ml of 1500 ml"})
     assert promemoria.evento_id is None
+
+
+# --- clienti veri (Marco, 06/12) ---
+
+def test_configurazione_senza_personalizzazione():
+    # case dei clienti: nel file solo le telecamere, il resto arriva dal server
+    configurazione = ConfigurazioneCasa.model_validate({
+        "telecamere": [{"id": "cucina", "nome": "Kitchen", "stanza": "kitchen", "sorgente": "0",
+                        "analizzatori": ["caduta"]}],
+    })
+    assert configurazione.personalizzazione is None
+    assert configurazione.cartella_foto_farmaci is None
+
+
+def test_inserimenti_a_mano_si_leggono():
+    bevuta = LETTORE_INSERIMENTO.validate_python({"id": "a", "tipo": "bevuta", "giorno": "2026-12-01", "ora": "08:05",
+                                                  "ml": 400, "bicchieri": 2})
+    assert bevuta.ml == 400
+    pasto = LETTORE_INSERIMENTO.validate_python({"id": "b", "tipo": "pasto", "giorno": "2026-12-01", "ora": "12:30",
+                                                 "cibi": "", "quanto": "niente"})
+    assert pasto.quanto == "niente"
+    dose = LETTORE_INSERIMENTO.validate_python({"id": "c", "tipo": "dose", "giorno": "2026-12-01", "ora": "08:10",
+                                                "farmaco_id": "f", "nome": "F", "orario_previsto": "08:00"})
+    assert dose.orario_previsto == "08:00"
+
+
+@pytest.mark.parametrize("sbagliato", [{"giorno": "1/12/2026"}, {"ora": "8:05"}, {"tipo": "altro"}])
+def test_inserimento_scritto_male_rifiutato(sbagliato):
+    dati = {"id": "a", "tipo": "bevuta", "giorno": "2026-12-01", "ora": "08:05", "ml": 400}
+    dati.update(sbagliato)
+    with pytest.raises(ValidationError):
+        LETTORE_INSERIMENTO.validate_python(dati)
+
+
+def test_password_corta_rifiutata():
+    with pytest.raises(ValidationError):
+        Registrazione.model_validate({"email": "a@b.it", "password": "corta", "nome": "Anna"})

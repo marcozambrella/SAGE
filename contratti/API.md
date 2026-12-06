@@ -1,16 +1,21 @@
 # API del backend SAGE
 
 Contratto tra backend, web app e programma di casa. I modelli dei dati sono in `contratti/contratti/`
-(`eventi.py`, `configurazione.py`, `report.py`); FastAPI li usa direttamente e pubblica la documentazione su `/docs`.
+(`eventi.py`, `configurazione.py`, `report.py`, `account.py`); FastAPI li usa direttamente e pubblica la documentazione su `/docs`.
 Tutto in JSON, date e ore con fuso orario (ISO 8601). I giorni dei report si contano nel `fuso_orario` della casa.
 
-## Come è fatta la demo (D21-D23, D27-D29)
-- **Niente login.** La web app salva la personalizzazione dell'utente solo nel suo browser: il backend non la vede.
-  Flusso: apertura → personalizzazione → "Coming soon" (prossime funzioni) → dashboard vuota con
-  "Waiting for camera setup" e il pulsante "Open demo home".
-- **Il backend gestisce una sola casa: la casa demo.** I dati arrivano dal programma di casa, che elabora sul PC di
-  Marco (o su Kaggle) i video registrati; la web app li legge in sola lettura, senza autenticazione.
-- La web app non elabora video e non si collega alle telecamere.
+## Clienti veri e casa demo (Marco, 06/12)
+- Un cliente scarica il programma di casa con i modelli (zip nelle Release di GitHub, pagina statica di guida sul
+  sito), lo tiene acceso sul suo PC e lo collega alla sua telecamera o al telefono. Il programma manda gli eventi al
+  server con il **token della sua casa**; il server li elabora e il cliente li vede solo nella web app, dopo il login.
+- **Login** con email e password o con Google. Più familiari stanno nella stessa casa con un **codice di invito** e
+  sono tutti uguali: vedono tutto, cambiano le impostazioni, invitano.
+- **Impostazioni** (anziano, farmaci con orari e foto, telecamere previste, regole) e **inserimenti a mano** stanno
+  sul server, nella casa del cliente. Il programma di casa scarica le impostazioni; nel suo file locale restano solo
+  le telecamere con indirizzi e zone, che non passano mai dal server (la web app crea il file nel browser).
+- **La casa demo** (casa 1) resta pubblica senza login, in sola lettura: la riempie il programma di casa di Marco con
+  i video registrati e il token `TOKEN_CASA`. Gli inserimenti a mano nella casa demo restano nel browser.
+- Nessuna elaborazione video sul server né nella web app.
 
 ## Casa demo (lettura pubblica, per la web app)
 Risultati veri dei modelli sui video registrati più lo storico simulato (`simulato: true`).
@@ -29,13 +34,47 @@ Risultati veri dei modelli sui video registrati più lo storico simulato (`simul
 I trend si disegnano con `ReportPeriodo.giorni` (una riga per giorno). Le foto di prova della casa demo sono
 pubbliche: vengono dai video che Marco registra apposta per la demo.
 
-## Programma di casa (header `Authorization: Bearer <token casa>`)
-Il token è la variabile `TOKEN_CASA`: sta nel file `.env` del programma di casa e in `backend/.env`, mai nel repo.
+## Account (web app)
+La sessione è un token da mettere nell'header `Authorization: Bearer <sessione>`; scade dopo 30 giorni. Modelli in
+`contratti/account.py`. Le password si salvano solo cifrate (scrypt).
 
 | Metodo | Percorso | Corpo → risposta |
 |---|---|---|
-| PUT | `/programma-casa/personalizzazione` | `Personalizzazione` (dal file locale `ConfigurazioneCasa`, senza sorgenti né zone) → `Personalizzazione`; serve al backend per orari dei farmaci, orari vietati e notte |
-| POST | `/programma-casa/eventi` | `list[Evento]` **grezzi** (una telecamera e un analizzatore ciascuno) → `{ricevuti, nuovi}`; un `id` già visto viene ignorato; gli urgenti creano subito un avviso |
+| POST | `/account/registrati` | `Registrazione` → `Sessione` (409 se l'email c'è già) |
+| POST | `/account/accedi` | `Accesso` → `Sessione` (401 se email o password sono sbagliate) |
+| POST | `/account/google` | `AccessoGoogle` → `Sessione`: il server controlla l'id_token con Google (destinatario = `GOOGLE_CLIENT_ID`, email verificata); crea l'utente se è nuovo, altrimenti entra in quello con la stessa email |
+| GET | `/account/io` | → `Utente` (con sessione) |
+| POST | `/account/esci` | → 204, chiude la sessione |
+| DELETE | `/account` | → 204, cancella l'utente; se era l'ultimo della sua casa cancella anche la casa con tutti i dati |
+
+## Casa del cliente (web app, con sessione)
+| Metodo | Percorso | Corpo → risposta |
+|---|---|---|
+| POST | `/casa` | → `Casa`: crea la casa dell'utente (409 se ne ha già una) |
+| POST | `/casa/unisciti` | `UnisciCasa` → `Casa` (404 se il codice non esiste, 409 se l'utente ha già una casa) |
+| GET | `/casa` | → `Casa` (404 se l'utente non ha ancora una casa, come tutte le chiamate qui sotto) |
+| POST | `/casa/codice-invito` | → `Casa` con un codice nuovo (quello vecchio non vale più) |
+| POST | `/casa/token-programma` | → `TokenProgramma`: token nuovo per il programma di casa; quello vecchio smette di valere |
+| GET / PUT | `/casa/personalizzazione` | → / `Personalizzazione` (GET: 404 se non è ancora stata fatta) |
+| PUT | `/casa/foto-farmaci/{foto_id}` | `{immagine: "data:image/jpeg;base64,..."}` → 204 |
+| GET | `/casa/foto-farmaci/{foto_id}` | → `{immagine}` (404 se non c'è) |
+| GET | `/casa/inserimenti?dal=&al=` | → `list[InserimentoAMano]` dei giorni da `dal` ad `al` compresi |
+| PUT | `/casa/inserimenti/{id}` | `InserimentoAMano` → `InserimentoAMano` (lo crea o lo sostituisce) |
+| DELETE | `/casa/inserimenti/{id}` | → 204 |
+| GET | `/casa/periodo`, `/casa/eventi`, `/casa/eventi/{id}/foto`, `/casa/report/giornaliero`, `/casa/avvisi`, `/casa/report/settimanale`, `/casa/report/mensile` | come le chiamate `/demo/...` qui sopra, ma sulla casa dell'utente |
+
+Quando la web app salva la personalizzazione, il server cancella le foto dei farmaci che nessun farmaco usa più.
+
+## Programma di casa (header `Authorization: Bearer <token casa>`)
+Il token dice di quale casa sono gli eventi. Per la casa demo è la variabile `TOKEN_CASA` del server; per le case dei
+clienti lo genera la web app (`POST /casa/token-programma`) e finisce nel file `sage.env` del programma, mai nel repo.
+
+| Metodo | Percorso | Corpo → risposta |
+|---|---|---|
+| PUT | `/programma-casa/personalizzazione` | `Personalizzazione` (dal file locale `ConfigurazioneCasa`, senza sorgenti né zone) → `Personalizzazione`; la usa il programma di Marco per la casa demo |
+| GET | `/programma-casa/personalizzazione` | → `Personalizzazione` della casa (404 se la famiglia non l'ha ancora fatta): per i clienti, che non l'hanno nel file locale; il programma la riscarica ogni 5 minuti |
+| GET | `/programma-casa/foto-farmaci/{foto_id}` | → JPEG della foto del farmaco (404 se non c'è) |
+| POST | `/programma-casa/eventi` | `list[Evento]` **grezzi** (una telecamera e un analizzatore ciascuno) → `{ricevuti, nuovi}`; un `id` già visto nella stessa casa viene ignorato; gli urgenti creano subito un avviso |
 
 ## Coordinamento degli eventi (Marco, 24/11)
 Lo stesso fatto può arrivare più volte: da telecamere diverse, dalla stessa telecamera in pezzi vicini, o rimandato
@@ -118,8 +157,9 @@ Niente più bot Telegram: il backend scrive allarmi e promemoria come `Avviso` (
 - **Promemoria acqua**: avviso `acqua_poca` nella web app (vedi "Avvisi nella web app").
 
 ## Inserimenti a mano dei familiari (web app, Marco 25/11)
-- Nella web app un familiare può segnare a mano se e quanto ha mangiato e bevuto l'anziano. Come la
-  personalizzazione (D29), questi inserimenti restano nel browser e non vanno al backend.
+- Nella web app un familiare può segnare a mano se e quanto ha mangiato e bevuto l'anziano, e le dosi prese. Nella
+  casa del cliente si salvano sul server (`/casa/inserimenti`, Marco 06/12) e li vedono tutti i familiari; nella casa
+  demo restano nel browser.
 - Bevuta: ora, ml oppure numero di bicchieri (ml = bicchieri × capienza del contenitore scelto, 200 ml se nessuno).
 - Pasto: ora, cibi (testo libero, facoltativo), quanto: `niente` | `meno_di_meta` | `meta` | `tutto`.
 - La web app li mostra con la scritta "logged by family" e li somma ai dati delle telecamere nei totali del giorno.
