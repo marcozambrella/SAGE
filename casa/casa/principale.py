@@ -11,6 +11,11 @@ Indirizzo del backend e token della casa sono variabili d'ambiente, di solito sc
     INDIRIZZO_BACKEND=https://...
     TOKEN_CASA=...        (stesso nome che usa il backend)
 Senza questi due valori il programma lavora senza rete e salva solo nel registro locale.
+
+Case dei clienti (Marco, 06/12): la web app crea configurazione.json (solo le telecamere) e sage.env (indirizzo e
+token della casa); le zone si disegnano con casa.zone_a_clic e stanno in zone.json. Senza personalizzazione nel file il
+programma la scarica dal server (impostazioni.py) e riparte da solo quando la famiglia la cambia:
+    uv run python -m casa --configurazione configurazione.json --env sage.env
 """
 
 import argparse
@@ -35,8 +40,10 @@ from casa.bevuta import AnalizzatoreBevuta
 from casa.bottiglia_giorno import AnalizzatoreBottigliaGiorno
 from casa.caduta import AnalizzatoreCaduta, in_piedi
 from casa.classificatore_cadute import ClassificatoreCadute
-from casa.configurazione import dentro_fascia, leggi_configurazione
+from casa.configurazione import aggiungi_zone, dentro_fascia, leggi_configurazione
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
+from casa.impostazioni import (CARTELLA_FOTO_SCARICATE, ControlloImpostazioni, aspetta_personalizzazione,
+                               scarica_foto_farmaci)
 from casa.inattivita import AnalizzatoreInattivita
 from casa.invio import SECONDI_TRA_LOTTI, Backend, invia_in_sospeso
 from casa.pasto import AnalizzatorePasto, ModelloPiatto
@@ -712,9 +719,10 @@ def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione,
 
 
 def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Backend | None,
-            ora_inizio: datetime.datetime) -> None:
+            ora_inizio: datetime.datetime, controllo: ControlloImpostazioni | None = None) -> bool:
     """Ciclo principale: un fotogramma per telecamera a turno, finché tutte le sorgenti sono finite.
-    Con i file video le telecamere avanzano insieme nel tempo del video."""
+    Con i file video le telecamere avanzano insieme nel tempo del video. True se si è fermato perché le impostazioni
+    sono cambiate nella web app (controllo, solo per le case dei clienti): allora il programma riparte."""
     for telecamera in telecamere:
         telecamera.tracker = percezione.nuovo_tracker()
     ultimo_lotto = time.monotonic()
@@ -737,6 +745,9 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
         if backend is not None and time.monotonic() - ultimo_lotto >= SECONDI_TRA_LOTTI:
             invia_in_sospeso(registro, backend, False)
             ultimo_lotto = time.monotonic()
+        if controllo is not None and controllo.cambiate():
+            invia_in_sospeso(registro, backend, False)
+            return True
         if not elaborato_qualcosa:
             time.sleep(0.01)  # telecamere dal vivo: nessun fotogramma pronto, si aspetta un attimo
     # video finiti: le 24 ore della bottiglia che aspettavano la lettura delle 21 si chiudono con quello che c'è
@@ -744,6 +755,7 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
         registra(telecamere[0].bottiglia.fine(), registro, backend)
     if backend is not None:
         invia_in_sospeso(registro, backend, False)
+    return False
 
 
 def leggi_backend(percorso_env: str) -> Backend | None:
@@ -781,17 +793,42 @@ def main(argomenti: list | None = None) -> None:
                          help="pesi della posa: la media (s) di base, pesi/yolo26n-pose.pt per il tempo reale")
     lettore.add_argument("--senza-risparmio", action="store_true",
                          help="niente standby a scena ferma né un fotogramma ogni 3 s di notte (per confronto)")
+    lettore.add_argument("--zone", default="zone.json", help="zone disegnate con casa.zone_a_clic, se ci sono")
     scelte = lettore.parse_args(argomenti)
 
+    backend = leggi_backend(scelte.env)
+    while True:
+        cambiate = esegui(scelte, backend)
+        if not cambiate:
+            break
+        print("impostazioni cambiate nella web app: riparto con quelle nuove")
+
+
+def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
+    """Un giro del programma con la configurazione di adesso. True se si è fermato perché le impostazioni della casa
+    sono cambiate nella web app."""
     configurazione = leggi_configurazione(scelte.configurazione)
+    aggiungi_zone(configurazione, scelte.zone)
+    controllo = None
+    if configurazione.personalizzazione is None:
+        # casa di un cliente (Marco, 06/12): impostazioni e foto dei farmaci dal server
+        if backend is None:
+            raise SystemExit("manca sage.env con INDIRIZZO_BACKEND e TOKEN_CASA: scaricalo dalla web app (Cameras)")
+        configurazione.personalizzazione = aspetta_personalizzazione(backend)
+        configurazione.cartella_foto_farmaci = CARTELLA_FOTO_SCARICATE
+        scarica_foto_farmaci(backend, configurazione.personalizzazione, CARTELLA_FOTO_SCARICATE)
+        controllo = ControlloImpostazioni(backend, configurazione.personalizzazione)
+    elif backend is not None:
+        # casa demo: le impostazioni sono nel file e si mandano al server
+        backend.invia_personalizzazione(configurazione.personalizzazione)
+    if configurazione.cartella_foto_farmaci is None:
+        configurazione.cartella_foto_farmaci = CARTELLA_FOTO_SCARICATE
     fuso = ZoneInfo(configurazione.personalizzazione.fuso_orario)
     if scelte.ora_inizio is None:
         print("senza --ora-inizio i video registrati partono dall'ora attuale")
     ora_inizio = ora_di_inizio(scelte.ora_inizio, fuso)
     registro = RegistroLocale(scelte.registro)
-    backend = leggi_backend(scelte.env)
     if backend is not None:
-        backend.invia_personalizzazione(configurazione.personalizzazione)
         invia_in_sospeso(registro, backend, False)  # quelli rimasti indietro dall'ultima volta
 
     specialisti = carica_specialisti(configurazione, scelte.posa)
@@ -805,9 +842,10 @@ def main(argomenti: list | None = None) -> None:
         percorso_rilevatore = RILEVATORE_PREDEFINITO
     percezione = Percezione(scelte.posa, percorso_rilevatore)
     try:
-        elabora(telecamere, percezione, registro, backend, ora_inizio)
+        cambiate = elabora(telecamere, percezione, registro, backend, ora_inizio, controllo)
     finally:
         # anche con Ctrl+C o un errore: si fermano i thread di lettura, che chiudono file e telecamere
         for telecamera in telecamere:
             telecamera.sorgente.ferma()
         registro.chiudi()
+    return cambiate

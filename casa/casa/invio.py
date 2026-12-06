@@ -1,5 +1,6 @@
 """Invio al backend secondo contratti/API.md, con l'header `Authorization: Bearer <token casa>`:
 - PUT /programma-casa/personalizzazione: la Personalizzazione del file locale (senza sorgenti né zone, D21);
+- GET (scarica): impostazioni e foto dei farmaci delle case dei clienti (impostazioni.py);
 - POST /programma-casa/eventi: lista di eventi → {ricevuti, nuovi}.
 Gli urgenti partono subito, gli altri a lotti ogni SECONDI_TRA_LOTTI. Se il backend non risponde (rete, tempo
 scaduto, errore 5xx) gli eventi restano nel registro locale e si rimandano al giro dopo. Se li rifiuta perché
@@ -66,6 +67,19 @@ class Backend:
             # OSError: rete assente o tempo scaduto; ValueError: risposta che non è JSON
             print("backend: " + metodo + " " + percorso + " non riuscito: " + str(errore))
             return Risposta("da_ritentare", None, str(errore))
+
+    def scarica(self, percorso: str) -> tuple[int, bytes]:
+        """GET con il token: codice della risposta (0 se il server non risponde) e contenuto."""
+        intestazioni = {"Authorization": "Bearer " + self.token}
+        richiesta = urllib.request.Request(self.indirizzo + percorso, headers=intestazioni)
+        try:
+            with urllib.request.urlopen(richiesta, timeout=SECONDI_ATTESA_RISPOSTA) as risposta:
+                return risposta.status, risposta.read()
+        except urllib.error.HTTPError as errore:
+            return errore.code, b""
+        except OSError as errore:
+            print("backend: GET " + percorso + " non riuscito: " + str(errore))
+            return 0, b""
 
     def invia_personalizzazione(self, personalizzazione: Personalizzazione) -> bool:
         corpo = personalizzazione.model_dump_json().encode("utf-8")
