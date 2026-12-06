@@ -1,11 +1,14 @@
 """API del backend SAGE (contratti/API.md): lettura pubblica della casa demo per la web app (avvisi compresi),
-chiamate del programma di casa con il suo token e chiamata per il cron esterno. Documentazione su /docs.
+account dei familiari e casa del cliente con la sessione, chiamate del programma di casa con il token della sua casa
+e chiamata per il cron esterno. Documentazione su /docs.
 
 Avvio in sviluppo, dalla radice del repo:  uv run uvicorn backend.app:app --reload
 Variabili d'ambiente (in sviluppo nel file backend/.env, mai nel repo; online nelle impostazioni del servizio):
 - TOKEN_CASA: il token "Bearer" del programma di casa, lo stesso che ha nel suo .env.
 - TOKEN_CRON: il token "Bearer" del cron esterno che chiama /cron/controlli (D39).
 - DATABASE_URL: l'indirizzo PostgreSQL (Neon) online; se manca si usa il file SQLite backend/sage.sqlite3.
+- GOOGLE_CLIENT_ID: l'id del client OAuth della web app su Google Cloud, per l'accesso con Google (non è un
+  segreto: sta anche nella web app). Se manca l'accesso con Google è spento.
 """
 
 import base64
@@ -23,12 +26,32 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
+from contratti.account import (
+    Accesso,
+    AccessoGoogle,
+    Casa,
+    Membro,
+    Registrazione,
+    Sessione,
+    TokenProgramma,
+    UnisciCasa,
+    Utente,
+)
 from contratti.configurazione import Personalizzazione
 from contratti.eventi import TIPI_URGENTI, Evento, EventoBase
 from contratti.report import Avviso, ReportGiornaliero, ReportPeriodo
 
+from backend.account import (
+    cifra_password,
+    controlla_token_google,
+    normalizza_codice,
+    normalizza_email,
+    nuovo_codice_invito,
+    nuovo_token,
+    password_giusta,
+)
 from backend.allarmi import avvisi_del_giorno, serve_allarme
-from backend.archivio import CASA_DEMO, ArchivioDatabase, e_postgres
+from backend.archivio import CASA_DEMO, ArchivioDatabase, RigaUtente, e_postgres
 from backend.coordinatore import Coordinato, coordina, fine_o_inizio
 from backend.regole import (
     FUSO_ORARIO_PREDEFINITO,
@@ -49,6 +72,8 @@ CARTELLA_BACKEND = Path(__file__).parent.parent
 # Per coordinare i grezzi ai bordi di un intervallo se ne leggono anche un po' prima e dopo: basta per i doppioni
 # (pochi secondi) e per gli eventi lunghi fino a un'ora.
 MARGINE_COORDINAMENTO = datetime.timedelta(hours=1)
+# dopo tanto la web app chiede di nuovo il login
+DURATA_SESSIONE = datetime.timedelta(days=30)
 # il database di sviluppo, ignorato da git
 SQLITE_PREDEFINITO = CARTELLA_BACKEND / "sage.sqlite3"
 
@@ -61,6 +86,7 @@ async def ciclo_di_vita(app: FastAPI):
     load_dotenv(CARTELLA_BACKEND / ".env")
     app.state.token_casa = os.environ.get("TOKEN_CASA", "")
     app.state.token_cron = os.environ.get("TOKEN_CRON", "")
+    app.state.google_client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
     # Su Render l'indirizzo si incolla a mano: tolgo spazi e virgolette intorno (03/12, primo deploy fallito)
     indirizzo_database = os.environ.get("DATABASE_URL", "").strip().strip("\"'")
     if indirizzo_database == "":
@@ -72,8 +98,9 @@ async def ciclo_di_vita(app: FastAPI):
     yield
 
 
-app = FastAPI(title="SAGE backend", description="Safety Alert Guardian Engine: demo home API", lifespan=ciclo_di_vita)
-# CORS aperto: la web app sta su un altro indirizzo e legge solo i dati pubblici della casa demo (D27)
+app = FastAPI(title="SAGE backend", description="Safety Alert Guardian Engine API", lifespan=ciclo_di_vita)
+# CORS aperto: la web app sta su un altro indirizzo. Le case dei clienti sono protette dal token della sessione
+# nell'header Authorization (niente cookie), quindi un altro sito non può leggerle a nome dell'utente.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 # auto_error=False: senza token la risposta la decidono le funzioni controlla_token_* (401)
@@ -137,6 +164,54 @@ def controlla_token_cron(
     """/cron/controlli vuole il token del cron esterno (D39)."""
     if credenziali is None or not segreto_giusto(credenziali.credentials, request.app.state.token_cron):
         raise HTTPException(status_code=401, detail="Missing or invalid cron token")
+
+
+def utente_della_sessione(
+    request: Request,
+    credenziali: Annotated[HTTPAuthorizationCredentials | None, Depends(lettore_token)],
+) -> RigaUtente:
+    """Le chiamate /account (tranne l'accesso) e /casa vogliono il token della sessione (API.md)."""
+    if credenziali is None:
+        raise HTTPException(status_code=401, detail="Please sign in")
+    archivio = request.app.state.archivio
+    utente_id = archivio.utente_della_sessione(impronta(credenziali.credentials), adesso())
+    if utente_id is None:
+        raise HTTPException(status_code=401, detail="Your session has expired: please sign in again")
+    utente = archivio.utente(utente_id)
+    if utente is None:
+        raise HTTPException(status_code=401, detail="Please sign in")
+    return utente
+
+
+def casa_dell_utente(utente: Annotated[RigaUtente, Depends(utente_della_sessione)]) -> int:
+    """La casa dell'utente: le chiamate sui dati della casa vedono solo questa."""
+    if utente.casa_id is None:
+        raise HTTPException(status_code=404, detail="You are not part of a home yet")
+    return utente.casa_id
+
+
+def utente_pubblico(riga: RigaUtente) -> Utente:
+    return Utente(id=riga.id, email=riga.email, nome=riga.nome, casa_id=riga.casa_id)
+
+
+def apri_sessione(archivio: ArchivioDatabase, utente_id: int) -> Sessione:
+    token = nuovo_token()
+    archivio.crea_sessione(impronta(token), utente_id, adesso() + DURATA_SESSIONE)
+    return Sessione(token=token, utente=utente_pubblico(archivio.utente(utente_id)))
+
+
+def casa_pubblica(archivio: ArchivioDatabase, casa_id: int) -> Casa:
+    riga = archivio.casa(casa_id)
+    membri = []
+    for membro in archivio.membri(casa_id):
+        membri.append(Membro(nome=membro.nome, email=membro.email))
+    return Casa(
+        id=riga.id,
+        codice_invito=riga.codice_invito,
+        membri=membri,
+        programma_collegato=riga.impronta_token is not None,
+        ultimo_contatto=riga.ultimo_contatto,
+    )
 
 
 def personalizzazione_o_404(archivio: ArchivioDatabase, casa_id: int) -> Personalizzazione:
@@ -374,6 +449,121 @@ def report_mensile_demo(
     mese: Annotated[str, Query(pattern=r"^\d{4}-\d{2}$", examples=["2026-12"])],
 ) -> ReportPeriodo:
     return report_mensile_della_casa(request.app.state.archivio, CASA_DEMO, mese)
+
+
+# --- account dei familiari (D74, Marco 06/12) ---
+
+@app.post("/account/registrati", response_model=Sessione)
+def registrati(request: Request, registrazione: Registrazione) -> Sessione:
+    archivio = request.app.state.archivio
+    email = normalizza_email(registrazione.email)
+    if archivio.utente_per_email(email) is not None:
+        raise HTTPException(status_code=409, detail="An account with this email already exists: please sign in")
+    utente_id = archivio.crea_utente(email, registrazione.nome.strip(), cifra_password(registrazione.password), None)
+    return apri_sessione(archivio, utente_id)
+
+
+@app.post("/account/accedi", response_model=Sessione)
+def accedi(request: Request, accesso: Accesso) -> Sessione:
+    archivio = request.app.state.archivio
+    utente = archivio.utente_per_email(normalizza_email(accesso.email))
+    # stesso messaggio in tutti i casi: non dice se l'email esiste
+    if utente is None or utente.password is None or not password_giusta(accesso.password, utente.password):
+        raise HTTPException(status_code=401, detail="Wrong email or password")
+    return apri_sessione(archivio, utente.id)
+
+
+@app.post("/account/google", response_model=Sessione)
+def accedi_con_google(request: Request, accesso: AccessoGoogle) -> Sessione:
+    """Crea l'utente se è nuovo; se c'è già un account con la stessa email (verificata da Google) entra in quello."""
+    archivio = request.app.state.archivio
+    da_google = controlla_token_google(accesso.id_token, request.app.state.google_client_id)
+    if da_google is None:
+        raise HTTPException(status_code=401, detail="Google sign-in failed: please try again")
+    utente = archivio.utente_per_google(da_google.sub)
+    if utente is not None:
+        return apri_sessione(archivio, utente.id)
+    utente = archivio.utente_per_email(da_google.email)
+    if utente is not None:
+        archivio.collega_google(utente.id, da_google.sub)
+        return apri_sessione(archivio, utente.id)
+    utente_id = archivio.crea_utente(da_google.email, da_google.nome, None, da_google.sub)
+    return apri_sessione(archivio, utente_id)
+
+
+@app.get("/account/io", response_model=Utente)
+def io(utente: Annotated[RigaUtente, Depends(utente_della_sessione)]) -> Utente:
+    return utente_pubblico(utente)
+
+
+@app.post("/account/esci", status_code=204, response_class=Response)
+def esci(
+    request: Request,
+    credenziali: Annotated[HTTPAuthorizationCredentials | None, Depends(lettore_token)],
+) -> Response:
+    if credenziali is not None:
+        request.app.state.archivio.cancella_sessione(impronta(credenziali.credentials))
+    return Response(status_code=204)
+
+
+@app.delete("/account", status_code=204, response_class=Response)
+def cancella_account(request: Request, utente: Annotated[RigaUtente, Depends(utente_della_sessione)]) -> Response:
+    """Se era l'ultimo familiare della casa, la casa si cancella con tutti i dati."""
+    archivio = request.app.state.archivio
+    archivio.cancella_utente(utente.id)
+    if utente.casa_id is not None and utente.casa_id != CASA_DEMO:
+        if len(archivio.membri(utente.casa_id)) == 0:
+            archivio.cancella_casa(utente.casa_id)
+    return Response(status_code=204)
+
+
+# --- casa del cliente: creata, unita con il codice di invito, token del programma di casa ---
+
+@app.post("/casa", response_model=Casa)
+def crea_casa(request: Request, utente: Annotated[RigaUtente, Depends(utente_della_sessione)]) -> Casa:
+    archivio = request.app.state.archivio
+    if utente.casa_id is not None:
+        raise HTTPException(status_code=409, detail="You are already part of a home")
+    casa_id = archivio.crea_casa(nuovo_codice_invito())
+    archivio.metti_nella_casa(utente.id, casa_id)
+    return casa_pubblica(archivio, casa_id)
+
+
+@app.post("/casa/unisciti", response_model=Casa)
+def unisciti_alla_casa(
+    request: Request,
+    unisci: UnisciCasa,
+    utente: Annotated[RigaUtente, Depends(utente_della_sessione)],
+) -> Casa:
+    archivio = request.app.state.archivio
+    if utente.casa_id is not None:
+        raise HTTPException(status_code=409, detail="You are already part of a home")
+    casa_id = archivio.casa_del_codice(normalizza_codice(unisci.codice_invito))
+    if casa_id is None:
+        raise HTTPException(status_code=404, detail="No home has this invite code")
+    archivio.metti_nella_casa(utente.id, casa_id)
+    return casa_pubblica(archivio, casa_id)
+
+
+@app.get("/casa", response_model=Casa)
+def leggi_casa(request: Request, casa_id: Annotated[int, Depends(casa_dell_utente)]) -> Casa:
+    return casa_pubblica(request.app.state.archivio, casa_id)
+
+
+@app.post("/casa/codice-invito", response_model=Casa)
+def nuovo_codice(request: Request, casa_id: Annotated[int, Depends(casa_dell_utente)]) -> Casa:
+    """Un codice nuovo: quello vecchio non fa più entrare nessuno."""
+    archivio = request.app.state.archivio
+    archivio.cambia_codice_invito(casa_id, nuovo_codice_invito())
+    return casa_pubblica(archivio, casa_id)
+
+
+@app.post("/casa/token-programma", response_model=TokenProgramma)
+def nuovo_token_programma(request: Request, casa_id: Annotated[int, Depends(casa_dell_utente)]) -> TokenProgramma:
+    """Il token si vede solo adesso (nel database c'è l'impronta); quello vecchio smette di valere."""
+    token = nuovo_token()
+    request.app.state.archivio.cambia_impronta_token(casa_id, impronta(token))
+    return TokenProgramma(token=token)
 
 
 # --- programma di casa: con il token della sua casa ---

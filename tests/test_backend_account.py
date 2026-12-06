@@ -1,0 +1,199 @@
+"""Test di account, sessioni, case dei clienti e token del programma di casa (D74, Marco 06/12), con il client di
+test di FastAPI. L'accesso con Google si prova senza rete: la risposta di Google è finta."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+import backend.app
+from backend.account import UtenteGoogle, cifra_password, normalizza_codice, password_giusta, utente_dai_dati_google
+from backend.app import app
+from backend.archivio import ArchivioDatabase
+
+TOKEN_DEMO = "token-demo"
+CLIENT_ID = "client-di-prova.apps.googleusercontent.com"
+FONTI = [{"telecamera_id": "cucina", "analizzatore": "prova", "confidenza": 0.9}]
+
+
+@pytest.fixture
+def client(tmp_path):
+    app.state.archivio = ArchivioDatabase(str(tmp_path / "prova.sqlite3"))
+    app.state.token_casa = TOKEN_DEMO
+    app.state.token_cron = ""
+    app.state.google_client_id = CLIENT_ID
+    return TestClient(app)
+
+
+def registra(client: TestClient, email: str, nome: str) -> dict:
+    """Registra un utente e dà l'header con la sua sessione."""
+    risposta = client.post("/account/registrati", json={"email": email, "password": "password-lunga", "nome": nome})
+    assert risposta.status_code == 200
+    return {"Authorization": "Bearer " + risposta.json()["token"]}
+
+
+def caduta(id_evento: str) -> dict:
+    return {"id": id_evento, "tipo": "caduta", "inizio": "2025-12-01T10:00:00+01:00", "stanza": "kitchen",
+            "confidenza": 0.9, "fonti": FONTI, "valori": {}}
+
+
+# --- password e codici ---
+
+def test_password_cifrata():
+    salvata = cifra_password("password-lunga")
+    assert "password-lunga" not in salvata
+    assert password_giusta("password-lunga", salvata)
+    assert not password_giusta("password-sbagliata", salvata)
+    # stesso testo, sale diverso
+    assert cifra_password("password-lunga") != salvata
+
+
+def test_codice_scritto_a_mano():
+    assert normalizza_codice(" k7qx m3pa ") == "K7QX-M3PA"
+    assert normalizza_codice("k7qx-m3pa") == "K7QX-M3PA"
+
+
+# --- registrazione, accesso, uscita ---
+
+def test_registrazione_e_accesso(client):
+    sessione = registra(client, "Anna@Esempio.it ", "Anna")
+    io = client.get("/account/io", headers=sessione).json()
+    assert io["email"] == "anna@esempio.it"
+    assert io["casa_id"] is None
+    # stessa email, scritta diversa: c'è già
+    doppia = client.post("/account/registrati", json={"email": "anna@esempio.it", "password": "altra-password",
+                                                      "nome": "Anna"})
+    assert doppia.status_code == 409
+    accesso = client.post("/account/accedi", json={"email": "ANNA@esempio.it", "password": "password-lunga"})
+    assert accesso.status_code == 200
+    sbagliata = client.post("/account/accedi", json={"email": "anna@esempio.it", "password": "sbagliata"})
+    assert sbagliata.status_code == 401
+    nessuno = client.post("/account/accedi", json={"email": "nessuno@esempio.it", "password": "password-lunga"})
+    assert nessuno.status_code == 401
+
+
+def test_senza_sessione_rifiutato(client):
+    assert client.get("/account/io").status_code == 401
+    assert client.get("/account/io", headers={"Authorization": "Bearer inventato"}).status_code == 401
+    assert client.post("/casa").status_code == 401
+    assert client.get("/casa").status_code == 401
+
+
+def test_uscita_chiude_la_sessione(client):
+    sessione = registra(client, "anna@esempio.it", "Anna")
+    assert client.post("/account/esci", headers=sessione).status_code == 204
+    assert client.get("/account/io", headers=sessione).status_code == 401
+
+
+# --- casa, familiari e codice di invito ---
+
+def test_casa_con_familiari(client):
+    anna = registra(client, "anna@esempio.it", "Anna")
+    assert client.get("/casa", headers=anna).status_code == 404
+    casa = client.post("/casa", headers=anna).json()
+    assert casa["programma_collegato"] is False
+    assert client.post("/casa", headers=anna).status_code == 409
+
+    bruno = registra(client, "bruno@esempio.it", "Bruno")
+    assert client.post("/casa/unisciti", json={"codice_invito": "SBAG-LIAT"}, headers=bruno).status_code == 404
+    # scritto in minuscolo e senza trattino entra lo stesso
+    codice = casa["codice_invito"].lower().replace("-", "")
+    unita = client.post("/casa/unisciti", json={"codice_invito": codice}, headers=bruno)
+    assert unita.status_code == 200
+    assert unita.json()["id"] == casa["id"]
+    nomi = []
+    for membro in unita.json()["membri"]:
+        nomi.append(membro["nome"])
+    assert nomi == ["Anna", "Bruno"]
+
+    # un codice nuovo blocca quello vecchio
+    nuovo = client.post("/casa/codice-invito", headers=bruno).json()["codice_invito"]
+    assert nuovo != casa["codice_invito"]
+    carla = registra(client, "carla@esempio.it", "Carla")
+    vecchio = client.post("/casa/unisciti", json={"codice_invito": casa["codice_invito"]}, headers=carla)
+    assert vecchio.status_code == 404
+
+
+def test_token_del_programma(client):
+    anna = registra(client, "anna@esempio.it", "Anna")
+    client.post("/casa", headers=anna)
+    primo = client.post("/casa/token-programma", headers=anna).json()["token"]
+    assert client.get("/casa", headers=anna).json()["programma_collegato"] is True
+    con_primo = {"Authorization": "Bearer " + primo}
+    risposta = client.post("/programma-casa/eventi", json=[caduta("c1")], headers=con_primo)
+    assert risposta.json() == {"ricevuti": 1, "nuovi": 1}
+    assert client.get("/casa", headers=anna).json()["ultimo_contatto"] is not None
+    # la caduta è finita nella casa di Anna, non nella casa demo
+    assert client.get("/demo/eventi").json() == []
+    # un token nuovo blocca quello vecchio
+    secondo = client.post("/casa/token-programma", headers=anna).json()["token"]
+    assert client.post("/programma-casa/eventi", json=[], headers=con_primo).status_code == 401
+    con_secondo = {"Authorization": "Bearer " + secondo}
+    assert client.post("/programma-casa/eventi", json=[], headers=con_secondo).status_code == 200
+    # il token demo resta quello della casa demo
+    con_demo = {"Authorization": "Bearer " + TOKEN_DEMO}
+    client.post("/programma-casa/eventi", json=[caduta("d1")], headers=con_demo)
+    assert len(client.get("/demo/eventi").json()) == 1
+
+
+def test_cancella_account(client):
+    anna = registra(client, "anna@esempio.it", "Anna")
+    casa_id = client.post("/casa", headers=anna).json()["id"]
+    codice = client.get("/casa", headers=anna).json()["codice_invito"]
+    bruno = registra(client, "bruno@esempio.it", "Bruno")
+    client.post("/casa/unisciti", json={"codice_invito": codice}, headers=bruno)
+    token = client.post("/casa/token-programma", headers=anna).json()["token"]
+
+    # se ne va Anna: la casa resta per Bruno
+    assert client.delete("/account", headers=anna).status_code == 204
+    assert client.get("/account/io", headers=anna).status_code == 401
+    assert client.get("/casa", headers=bruno).json()["id"] == casa_id
+    # se ne va anche Bruno: la casa sparisce, e con lei il token del programma
+    assert client.delete("/account", headers=bruno).status_code == 204
+    assert app.state.archivio.casa(casa_id) is None
+    con_token = {"Authorization": "Bearer " + token}
+    assert client.post("/programma-casa/eventi", json=[], headers=con_token).status_code == 401
+
+
+# --- Google ---
+
+def risposta_google(aud: str) -> dict:
+    return {"aud": aud, "iss": "https://accounts.google.com", "sub": "123", "email": "Anna@Gmail.com",
+            "email_verified": "true", "name": "Anna Rossi"}
+
+
+def test_controlli_sulla_risposta_di_google():
+    utente = utente_dai_dati_google(risposta_google(CLIENT_ID), CLIENT_ID)
+    assert utente == UtenteGoogle(sub="123", email="anna@gmail.com", nome="Anna Rossi")
+    # per un'altra app, o con l'email non verificata, no
+    assert utente_dai_dati_google(risposta_google("altra-app"), CLIENT_ID) is None
+    non_verificata = risposta_google(CLIENT_ID)
+    non_verificata["email_verified"] = "false"
+    assert utente_dai_dati_google(non_verificata, CLIENT_ID) is None
+
+
+def test_accesso_con_google(client, monkeypatch):
+    def google_finto(id_token: str, client_id: str) -> UtenteGoogle | None:
+        if id_token != "token-google-valido":
+            return None
+        return UtenteGoogle(sub="123", email="anna@esempio.it", nome="Anna Rossi")
+
+    monkeypatch.setattr(backend.app, "controlla_token_google", google_finto)
+    # c'era già un account con la stessa email: si entra in quello
+    con_password = registra(client, "anna@esempio.it", "Anna")
+    id_utente = client.get("/account/io", headers=con_password).json()["id"]
+    assert client.post("/account/google", json={"id_token": "sbagliato"}).status_code == 401
+    prima = client.post("/account/google", json={"id_token": "token-google-valido"})
+    assert prima.json()["utente"]["id"] == id_utente
+    seconda = client.post("/account/google", json={"id_token": "token-google-valido"})
+    assert seconda.json()["utente"]["id"] == id_utente
+
+
+def test_nuovo_utente_da_google(client, monkeypatch):
+    def google_finto(id_token: str, client_id: str) -> UtenteGoogle | None:
+        return UtenteGoogle(sub="456", email="bruno@gmail.com", nome="Bruno")
+
+    monkeypatch.setattr(backend.app, "controlla_token_google", google_finto)
+    sessione = client.post("/account/google", json={"id_token": "qualsiasi"}).json()
+    assert sessione["utente"]["nome"] == "Bruno"
+    # senza password non si entra con email e password
+    accesso = client.post("/account/accedi", json={"email": "bruno@gmail.com", "password": "password-lunga"})
+    assert accesso.status_code == 401
