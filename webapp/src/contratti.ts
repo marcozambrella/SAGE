@@ -408,7 +408,8 @@ export interface Casa {
   membri: Membro[];
   // True se è già stato generato un token per il programma di casa.
   programma_collegato: boolean;
-  // L'ultima volta che il programma di casa ha mandato eventi (ISO), null se mai.
+  // L'ultima volta che il programma di casa si è fatto sentire (eventi, o impostazioni che chiede ogni 5 minuti),
+  // ISO; null se mai.
   ultimo_contatto: string | null;
 }
 

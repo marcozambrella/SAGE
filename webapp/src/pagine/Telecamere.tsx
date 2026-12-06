@@ -81,19 +81,19 @@ function testoSageEnv(token: string): string {
   );
 }
 
-// "Last data 5 minutes ago" o "Not connected yet".
+// Quanti minuti senza notizie sono ancora normali: SAGE Home chiede le impostazioni ogni 5 minuti (segno di vita).
+const MINUTI_DA_COLLEGATO = 12;
+
+// "Connected" o "Not connected yet", dall'ultima volta che SAGE Home si è fatto sentire.
 function statoCollegamento(casa: Casa): string {
   if (casa.ultimo_contatto === null) {
     return "Not connected yet: nothing has arrived from SAGE Home.";
   }
   const minuti = Math.round((Date.now() - new Date(casa.ultimo_contatto).getTime()) / 60000);
-  if (minuti < 2) {
-    return "Connected: SAGE Home sent data a moment ago.";
+  if (minuti < MINUTI_DA_COLLEGATO) {
+    return "Connected: SAGE Home is running.";
   }
-  if (minuti < 120) {
-    return "SAGE Home last sent data " + minuti + " minutes ago.";
-  }
-  return "SAGE Home last sent data on " + new Date(casa.ultimo_contatto).toLocaleString() + ". Is the computer on?";
+  return "SAGE Home last checked in on " + new Date(casa.ultimo_contatto).toLocaleString() + ". Is the computer on?";
 }
 
 function TelecamereCasaCliente() {

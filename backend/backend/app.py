@@ -747,7 +747,10 @@ def personalizzazione_per_il_programma(
     request: Request,
     casa_id: Annotated[int, Depends(casa_del_programma)],
 ) -> Personalizzazione:
-    """Per i clienti, che non l'hanno nel file locale: la famiglia la fa nella web app (Marco, 06/12)."""
+    """Per i clienti, che non l'hanno nel file locale: la famiglia la fa nella web app (Marco, 06/12).
+    Il programma la chiede ogni 5 minuti: vale come segno di vita, così la pagina Cameras sa che è acceso anche nelle
+    ore senza eventi."""
+    request.app.state.archivio.segna_contatto(casa_id, adesso())
     return personalizzazione_o_404(request.app.state.archivio, casa_id)
 
 

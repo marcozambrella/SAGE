@@ -72,7 +72,7 @@ clienti lo genera la web app (`POST /casa/token-programma`) e finisce nel file `
 | Metodo | Percorso | Corpo → risposta |
 |---|---|---|
 | PUT | `/programma-casa/personalizzazione` | `Personalizzazione` (dal file locale `ConfigurazioneCasa`, senza sorgenti né zone) → `Personalizzazione`; la usa il programma di Marco per la casa demo |
-| GET | `/programma-casa/personalizzazione` | → `Personalizzazione` della casa (404 se la famiglia non l'ha ancora fatta): per i clienti, che non l'hanno nel file locale; il programma la riscarica ogni 5 minuti |
+| GET | `/programma-casa/personalizzazione` | → `Personalizzazione` della casa (404 se la famiglia non l'ha ancora fatta): per i clienti, che non l'hanno nel file locale; il programma la riscarica ogni 5 minuti, e ogni richiesta aggiorna l'ultimo contatto della casa (segno di vita) |
 | GET | `/programma-casa/foto-farmaci/{foto_id}` | → JPEG della foto del farmaco (404 se non c'è) |
 | POST | `/programma-casa/eventi` | `list[Evento]` **grezzi** (una telecamera e un analizzatore ciascuno) → `{ricevuti, nuovi}`; un `id` già visto nella stessa casa viene ignorato; gli urgenti creano subito un avviso |
 

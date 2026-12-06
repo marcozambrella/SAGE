@@ -220,6 +220,8 @@ def test_personalizzazione_dalla_web_app_al_programma(client):
     sessione, programma = casa_con_token(client)
     assert client.get("/casa/personalizzazione", headers=sessione).status_code == 404
     assert client.get("/programma-casa/personalizzazione", headers=programma).status_code == 404
+    # anche senza impostazioni la richiesta dice che il programma è acceso
+    assert client.get("/casa", headers=sessione).json()["ultimo_contatto"] is not None
     assert client.put("/casa/personalizzazione", json=PERSONALIZZAZIONE, headers=sessione).status_code == 200
     assert client.get("/casa/personalizzazione", headers=sessione).json()["anziano"]["nome"] == "Rosa"
     assert client.get("/programma-casa/personalizzazione", headers=programma).json()["anziano"]["nome"] == "Rosa"

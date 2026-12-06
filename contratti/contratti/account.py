@@ -54,7 +54,8 @@ class Casa(BaseModel):
     membri: list[Membro]
     # True se è già stato generato un token per il programma di casa.
     programma_collegato: bool
-    # Quando il programma di casa ha mandato l'ultima volta degli eventi (None: mai).
+    # L'ultima volta che il programma di casa si è fatto sentire: eventi mandati o impostazioni chieste, che chiede
+    # ogni 5 minuti (None: mai).
     ultimo_contatto: AwareDatetime | None = None
 
 
