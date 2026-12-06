@@ -14,6 +14,8 @@ from contratti.eventi import TipoContenitore
 
 # Un'ora locale "HH:MM" (00:00 - 23:59): un orario scritto male viene rifiutato subito.
 Ora = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+# Id di una foto di un farmaco: il programma di casa la salva come <id>.jpg, quindi niente "/" né "..".
+IdFoto = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")]
 TipoZona = Literal["porta", "letto", "tavolo", "portapillole", "bagno"]
 Analizzatore = Literal["caduta", "uscita", "bevuta", "farmaco", "pasto", "alzata_notturna", "sonno", "agitazione",
                        "inattivita", "bagno"]
@@ -42,7 +44,7 @@ class Farmaco(BaseModel):
     # Entro questa finestra la dose è "in orario", dopo "in ritardo"; finita la finestra senza presa è "saltata".
     tolleranza_minuti: int = 30
     # Foto di scatola/blister caricate dall'app: servono a riconoscere il farmaco (D15).
-    foto_ids: list[str] = []
+    foto_ids: list[IdFoto] = []
 
 
 class Contenitore(BaseModel):

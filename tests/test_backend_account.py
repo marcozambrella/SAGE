@@ -197,3 +197,104 @@ def test_nuovo_utente_da_google(client, monkeypatch):
     # senza password non si entra con email e password
     accesso = client.post("/account/accedi", json={"email": "bruno@gmail.com", "password": "password-lunga"})
     assert accesso.status_code == 401
+
+
+# --- dati della casa del cliente (passo 4) ---
+
+PERSONALIZZAZIONE = {
+    "anziano": {"nome": "Rosa", "obiettivo_acqua_ml": 1500},
+    "farmaci": [{"id": "f1", "nome": "Donepezil", "dose": "1 tablet", "orari": ["08:00"], "foto_ids": ["foto-1"]}],
+}
+FOTO_JPEG = "data:image/jpeg;base64,/9j/4GZpbnRvIGpwZWc="
+
+
+def casa_con_token(client: TestClient) -> tuple[dict, dict]:
+    """Un utente con la sua casa: l'header della sessione e quello del programma di casa."""
+    sessione = registra(client, "anna@esempio.it", "Anna")
+    client.post("/casa", headers=sessione)
+    token = client.post("/casa/token-programma", headers=sessione).json()["token"]
+    return sessione, {"Authorization": "Bearer " + token}
+
+
+def test_personalizzazione_dalla_web_app_al_programma(client):
+    sessione, programma = casa_con_token(client)
+    assert client.get("/casa/personalizzazione", headers=sessione).status_code == 404
+    assert client.get("/programma-casa/personalizzazione", headers=programma).status_code == 404
+    assert client.put("/casa/personalizzazione", json=PERSONALIZZAZIONE, headers=sessione).status_code == 200
+    assert client.get("/casa/personalizzazione", headers=sessione).json()["anziano"]["nome"] == "Rosa"
+    assert client.get("/programma-casa/personalizzazione", headers=programma).json()["anziano"]["nome"] == "Rosa"
+    # la casa demo non cambia
+    assert client.get("/demo/personalizzazione").status_code == 404
+
+
+def test_senza_casa_niente_dati(client):
+    sessione = registra(client, "anna@esempio.it", "Anna")
+    assert client.get("/casa/personalizzazione", headers=sessione).status_code == 404
+    assert client.get("/casa/eventi", headers=sessione).status_code == 404
+
+
+def test_foto_dei_farmaci(client):
+    sessione, programma = casa_con_token(client)
+    assert client.put("/casa/foto-farmaci/foto-1", json={"immagine": FOTO_JPEG}, headers=sessione).status_code == 204
+    assert client.get("/casa/foto-farmaci/foto-1", headers=sessione).json()["immagine"] == FOTO_JPEG
+    jpeg = client.get("/programma-casa/foto-farmaci/foto-1", headers=programma)
+    assert jpeg.headers["content-type"] == "image/jpeg"
+    assert jpeg.content.startswith(b"\xff\xd8\xff")
+    # non JPEG, o con un id che uscirebbe dalla cartella del programma: rifiutate
+    png = {"immagine": "data:image/png;base64,iVBORw0K"}
+    assert client.put("/casa/foto-farmaci/foto-2", json=png, headers=sessione).status_code == 422
+    assert client.put("/casa/foto-farmaci/..%2Fx", json={"immagine": FOTO_JPEG}, headers=sessione).status_code in (
+        404, 422)
+    # una foto che nessun farmaco usa più si cancella quando si salva la personalizzazione
+    client.put("/casa/foto-farmaci/foto-vecchia", json={"immagine": FOTO_JPEG}, headers=sessione)
+    client.put("/casa/personalizzazione", json=PERSONALIZZAZIONE, headers=sessione)
+    assert client.get("/casa/foto-farmaci/foto-vecchia", headers=sessione).status_code == 404
+    assert client.get("/casa/foto-farmaci/foto-1", headers=sessione).status_code == 200
+
+
+def test_inserimenti_a_mano(client):
+    sessione, _ = casa_con_token(client)
+    bevuta = {"id": "bevuta-1", "tipo": "bevuta", "giorno": "2025-12-01", "ora": "10:00", "ml": 200,
+              "bicchieri": 1}
+    assert client.put("/casa/inserimenti/bevuta-1", json=bevuta, headers=sessione).status_code == 200
+    assert client.put("/casa/inserimenti/altro-id", json=bevuta, headers=sessione).status_code == 422
+    letti = client.get("/casa/inserimenti", params={"dal": "2025-12-01", "al": "2025-12-01"}, headers=sessione)
+    assert letti.json()[0]["ml"] == 200
+    # un altro familiare della stessa casa li vede
+    codice = client.get("/casa", headers=sessione).json()["codice_invito"]
+    bruno = registra(client, "bruno@esempio.it", "Bruno")
+    client.post("/casa/unisciti", json={"codice_invito": codice}, headers=bruno)
+    assert len(client.get("/casa/inserimenti", params={"dal": "2025-12-01", "al": "2025-12-01"},
+                          headers=bruno).json()) == 1
+    assert client.delete("/casa/inserimenti/bevuta-1", headers=bruno).status_code == 204
+    assert client.get("/casa/inserimenti", params={"dal": "2025-12-01", "al": "2025-12-01"},
+                      headers=sessione).json() == []
+
+
+def test_letture_della_casa_separate(client):
+    sessione, programma = casa_con_token(client)
+    client.put("/casa/personalizzazione", json=PERSONALIZZAZIONE, headers=sessione)
+    con_foto = caduta("c1")
+    con_foto["foto_prova"] = "/9j/4AAQ"
+    client.post("/programma-casa/eventi", json=[con_foto], headers=programma)
+    assert client.get("/casa/periodo", headers=sessione).json() == {"dal": "2025-12-01", "al": "2025-12-01"}
+    eventi = client.get("/casa/eventi", params={"dal": "2025-12-01", "al": "2025-12-01"}, headers=sessione).json()
+    assert len(eventi) == 1
+    assert eventi[0]["ha_foto"] is True
+    foto = client.get("/casa/eventi/c1/foto", headers=sessione)
+    assert foto.status_code == 200
+    avvisi = client.get("/casa/avvisi", params={"data": "2025-12-01"}, headers=sessione).json()
+    assert avvisi[0]["tipo"] == "caduta"
+    report = client.get("/casa/report/giornaliero", params={"data": "2025-12-01"}, headers=sessione)
+    assert report.json()["cadute"] == 1
+    assert client.get("/casa/report/settimanale", params={"dal": "2025-12-01"}, headers=sessione).status_code == 200
+    assert client.get("/casa/report/mensile", params={"mese": "2025-12"}, headers=sessione).status_code == 200
+
+    # un'altra famiglia non vede niente di Anna, nemmeno la foto chiedendola per id
+    carla = registra(client, "carla@esempio.it", "Carla")
+    client.post("/casa", headers=carla)
+    assert client.get("/casa/periodo", headers=carla).json() == {"dal": None, "al": None}
+    assert client.get("/casa/eventi/c1/foto", headers=carla).status_code == 404
+    # e nemmeno la casa demo
+    assert client.get("/demo/eventi").json() == []
+    assert client.get("/demo/eventi/c1/foto").status_code == 404

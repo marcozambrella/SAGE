@@ -30,6 +30,7 @@ from contratti.account import (
     Accesso,
     AccessoGoogle,
     Casa,
+    InserimentoAMano,
     Membro,
     Registrazione,
     Sessione,
@@ -37,7 +38,7 @@ from contratti.account import (
     UnisciCasa,
     Utente,
 )
-from contratti.configurazione import Personalizzazione
+from contratti.configurazione import IdFoto, Personalizzazione
 from contratti.eventi import TIPI_URGENTI, Evento, EventoBase
 from contratti.report import Avviso, ReportGiornaliero, ReportPeriodo
 
@@ -72,6 +73,9 @@ CARTELLA_BACKEND = Path(__file__).parent.parent
 # Per coordinare i grezzi ai bordi di un intervallo se ne leggono anche un po' prima e dopo: basta per i doppioni
 # (pochi secondi) e per gli eventi lunghi fino a un'ora.
 MARGINE_COORDINAMENTO = datetime.timedelta(hours=1)
+# la web app manda le foto dei farmaci rimpicciolite (circa 50-80 KB): oltre questo è un errore
+BYTE_MASSIMI_FOTO_FARMACO = 1_000_000
+INIZIO_FOTO_JPEG = "data:image/jpeg;base64,"
 # dopo tanto la web app chiede di nuovo il login
 DURATA_SESSIONE = datetime.timedelta(days=30)
 # il database di sviluppo, ignorato da git
@@ -117,6 +121,11 @@ class PeriodoDemo(BaseModel):
     # primo e ultimo giorno con eventi nella casa demo, None se non ce ne sono (API.md)
     dal: datetime.date | None
     al: datetime.date | None
+
+
+class FotoFarmaco(BaseModel):
+    # come la prepara la web app: JPEG rimpicciolito, "data:image/jpeg;base64,..."
+    immagine: str
 
 
 class RispostaControlli(BaseModel):
@@ -566,6 +575,159 @@ def nuovo_token_programma(request: Request, casa_id: Annotated[int, Depends(casa
     return TokenProgramma(token=token)
 
 
+# --- dati della casa del cliente (con sessione): impostazioni, foto dei farmaci, inserimenti, letture ---
+
+@app.get("/casa/personalizzazione", response_model=Personalizzazione)
+def personalizzazione_casa(request: Request, casa_id: Annotated[int, Depends(casa_dell_utente)]) -> Personalizzazione:
+    return personalizzazione_o_404(request.app.state.archivio, casa_id)
+
+
+@app.put("/casa/personalizzazione", response_model=Personalizzazione)
+def salva_personalizzazione_casa(
+    request: Request,
+    personalizzazione: Personalizzazione,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> Personalizzazione:
+    """Le impostazioni della famiglia (Marco, 06/12): il programma di casa le scarica. Le foto dei farmaci che nessun
+    farmaco usa più si cancellano."""
+    errore = errore_nella_personalizzazione(personalizzazione)
+    if errore is not None:
+        raise HTTPException(status_code=422, detail=errore)
+    archivio = request.app.state.archivio
+    archivio.salva_personalizzazione(casa_id, personalizzazione)
+    usate = []
+    for farmaco in personalizzazione.farmaci:
+        usate.extend(farmaco.foto_ids)
+    archivio.tieni_solo_foto_farmaci(casa_id, usate)
+    return personalizzazione
+
+
+@app.put("/casa/foto-farmaci/{foto_id}", status_code=204, response_class=Response)
+def salva_foto_farmaco(
+    request: Request,
+    foto_id: IdFoto,
+    foto: FotoFarmaco,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> Response:
+    if not foto.immagine.startswith(INIZIO_FOTO_JPEG):
+        raise HTTPException(status_code=422, detail="The photo must be a JPEG image")
+    try:
+        jpeg = base64.b64decode(foto.immagine[len(INIZIO_FOTO_JPEG):], validate=True)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="The photo is not valid base64")
+    if len(jpeg) > BYTE_MASSIMI_FOTO_FARMACO:
+        raise HTTPException(status_code=413, detail="The photo is too large")
+    request.app.state.archivio.salva_foto_farmaco(casa_id, foto_id, jpeg)
+    return Response(status_code=204)
+
+
+@app.get("/casa/foto-farmaci/{foto_id}", response_model=FotoFarmaco)
+def leggi_foto_farmaco(
+    request: Request,
+    foto_id: IdFoto,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> FotoFarmaco:
+    jpeg = request.app.state.archivio.leggi_foto_farmaco(casa_id, foto_id)
+    if jpeg is None:
+        raise HTTPException(status_code=404, detail="No photo with this id")
+    return FotoFarmaco(immagine=INIZIO_FOTO_JPEG + base64.b64encode(jpeg).decode())
+
+
+@app.get("/casa/inserimenti", response_model=list[InserimentoAMano])
+def leggi_inserimenti(
+    request: Request,
+    dal: datetime.date,
+    al: datetime.date,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> list[InserimentoAMano]:
+    return request.app.state.archivio.leggi_inserimenti(casa_id, dal.isoformat(), al.isoformat())
+
+
+@app.put("/casa/inserimenti/{id_inserimento}", response_model=InserimentoAMano)
+def salva_inserimento(
+    request: Request,
+    id_inserimento: str,
+    inserimento: InserimentoAMano,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> InserimentoAMano:
+    if inserimento.id != id_inserimento:
+        raise HTTPException(status_code=422, detail="The id in the address and in the body must be the same")
+    request.app.state.archivio.salva_inserimento(casa_id, inserimento)
+    return inserimento
+
+
+@app.delete("/casa/inserimenti/{id_inserimento}", status_code=204, response_class=Response)
+def cancella_inserimento(
+    request: Request,
+    id_inserimento: str,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> Response:
+    request.app.state.archivio.cancella_inserimento(casa_id, id_inserimento)
+    return Response(status_code=204)
+
+
+@app.get("/casa/periodo", response_model=PeriodoDemo)
+def periodo_casa(request: Request, casa_id: Annotated[int, Depends(casa_dell_utente)]) -> PeriodoDemo:
+    return periodo_della_casa(request.app.state.archivio, casa_id)
+
+
+@app.get("/casa/eventi", response_model=list[Evento])
+def eventi_casa(
+    request: Request,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+    dal: datetime.date | None = None,
+    al: datetime.date | None = None,
+    tipo: str | None = None,
+) -> list[EventoBase]:
+    return eventi_della_casa(request.app.state.archivio, casa_id, dal, al, tipo)
+
+
+@app.get(
+    "/casa/eventi/{id_evento}/foto",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "No photo for this event"}},
+)
+def foto_evento_casa(request: Request, id_evento: str, casa_id: Annotated[int, Depends(casa_dell_utente)]) -> Response:
+    return foto_della_casa(request.app.state.archivio, casa_id, id_evento)
+
+
+@app.get("/casa/avvisi", response_model=list[Avviso])
+def avvisi_casa(
+    request: Request,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+    data: datetime.date | None = None,
+) -> list[Avviso]:
+    return avvisi_della_casa(request.app.state.archivio, casa_id, data)
+
+
+@app.get("/casa/report/giornaliero", response_model=ReportGiornaliero)
+def report_giornaliero_casa(
+    request: Request,
+    data: datetime.date,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> ReportGiornaliero:
+    return report_giornaliero_della_casa(request.app.state.archivio, casa_id, data)
+
+
+@app.get("/casa/report/settimanale", response_model=ReportPeriodo)
+def report_settimanale_casa(
+    request: Request,
+    dal: datetime.date,
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> ReportPeriodo:
+    primo, ultimo = giorni_della_settimana(dal)
+    return report_di_periodo(request.app.state.archivio, casa_id, "settimanale", primo, ultimo)
+
+
+@app.get("/casa/report/mensile", response_model=ReportPeriodo)
+def report_mensile_casa(
+    request: Request,
+    mese: Annotated[str, Query(pattern=r"^\d{4}-\d{2}$", examples=["2026-12"])],
+    casa_id: Annotated[int, Depends(casa_dell_utente)],
+) -> ReportPeriodo:
+    return report_mensile_della_casa(request.app.state.archivio, casa_id, mese)
+
+
 # --- programma di casa: con il token della sua casa ---
 
 @app.put("/programma-casa/personalizzazione", response_model=Personalizzazione)
@@ -578,6 +740,31 @@ def ricevi_personalizzazione(
     if errore is not None:
         raise HTTPException(status_code=422, detail=errore)
     return request.app.state.archivio.salva_personalizzazione(casa_id, personalizzazione)
+
+
+@app.get("/programma-casa/personalizzazione", response_model=Personalizzazione)
+def personalizzazione_per_il_programma(
+    request: Request,
+    casa_id: Annotated[int, Depends(casa_del_programma)],
+) -> Personalizzazione:
+    """Per i clienti, che non l'hanno nel file locale: la famiglia la fa nella web app (Marco, 06/12)."""
+    return personalizzazione_o_404(request.app.state.archivio, casa_id)
+
+
+@app.get(
+    "/programma-casa/foto-farmaci/{foto_id}",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "No photo with this id"}},
+)
+def foto_farmaco_per_il_programma(
+    request: Request,
+    foto_id: IdFoto,
+    casa_id: Annotated[int, Depends(casa_del_programma)],
+) -> Response:
+    jpeg = request.app.state.archivio.leggi_foto_farmaco(casa_id, foto_id)
+    if jpeg is None:
+        raise HTTPException(status_code=404, detail="No photo with this id")
+    return Response(content=jpeg, media_type="image/jpeg")
 
 
 @app.post("/programma-casa/eventi", response_model=RispostaEventi)
