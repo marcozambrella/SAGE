@@ -12,5 +12,5 @@ if not exist sage.env (
   pause
   exit /b 1
 )
-uv run python -m casa.principale --configurazione configurazione.json --env sage.env
+uv run python -m casa --configurazione configurazione.json --env sage.env
 pause

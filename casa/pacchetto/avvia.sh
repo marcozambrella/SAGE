@@ -9,4 +9,4 @@ for file in configurazione.json sage.env; do
     exit 1
   fi
 done
-uv run python -m casa.principale --configurazione configurazione.json --env sage.env
+uv run python -m casa --configurazione configurazione.json --env sage.env
