@@ -1,5 +1,5 @@
-// Quello che resta nel browser: la personalizzazione vuota da cui parte la procedura guidata, la copia delle foto dei
-// farmaci (l'originale è sul server, Marco 06/12) e gli indirizzi delle telecamere (solo qui, D21).
+// Quello che resta nel browser: la personalizzazione vuota da cui parte la procedura guidata e la copia delle foto dei
+// farmaci (l'originale è sul server, Marco 06/12). Gli indirizzi delle telecamere stanno solo sul PC di casa (D21).
 // Ogni foto sta in una chiave sua ("sage.foto.<id>"); nella personalizzazione restano solo gli id (Farmaco.foto_ids).
 import type { Personalizzazione } from "./contratti";
 
@@ -51,35 +51,4 @@ export function nuovoId(prefisso: string): string {
   const tempo = Date.now().toString(36);
   const caso = Math.random().toString(36).slice(2, 8);
   return prefisso + "-" + tempo + caso;
-}
-
-// ---------- Indirizzi delle telecamere: solo in questo browser (D21, Marco 06/12) ----------
-// RTSP della telecamera IP, indirizzo dell'app del telefono o numero della webcam: servono solo per creare il file di
-// configurazione del programma di casa e non vanno mai al server.
-const CHIAVE_INDIRIZZI = "sage.indirizzi-telecamere";
-
-// Per id della telecamera; vuoto se non ce ne sono.
-export function leggiIndirizziTelecamere(): Record<string, string> {
-  let testo: string | null = null;
-  try {
-    testo = localStorage.getItem(CHIAVE_INDIRIZZI);
-  } catch {
-    return {};
-  }
-  if (testo === null) {
-    return {};
-  }
-  try {
-    return JSON.parse(testo) as Record<string, string>;
-  } catch {
-    return {};
-  }
-}
-
-export function salvaIndirizziTelecamere(indirizzi: Record<string, string>) {
-  try {
-    localStorage.setItem(CHIAVE_INDIRIZZI, JSON.stringify(indirizzi));
-  } catch {
-    // Senza spazio locale valgono finché la pagina resta aperta.
-  }
 }

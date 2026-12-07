@@ -225,7 +225,7 @@ export type Analizzatore =
   | "inattivita"
   | "bagno";
 
-// Nome, stanza e analizzatori: l'indirizzo della telecamera non va mai al server (D21), resta nel browser.
+// Nome, stanza e analizzatori: l'indirizzo della telecamera non va mai al server (D21), resta sul PC di casa.
 export interface TelecameraPrevista {
   id: string;
   nome: string;

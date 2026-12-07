@@ -1,13 +1,14 @@
 // Telecamere della casa: nome, stanza e cosa deve guardare ognuna (gli analizzatori del programma di casa, Marco
-// 06/12). L'indirizzo non sta qui: si scrive nella pagina Cameras e resta nel browser (D21).
+// 06/12). L'indirizzo non sta qui: si sceglie sul PC di casa, nella pagina che apre SAGE Home (D21, Marco 07/12).
 import type { Analizzatore, TelecameraPrevista } from "../contratti";
 import Campo from "../componenti/Campo";
 import Icona from "../componenti/Icona";
 import Pulsante from "../componenti/Pulsante";
 import { nuovoId } from "../salvataggio";
 
-// Cosa può guardare una telecamera, con il nome per la famiglia. "zona": la zona da disegnare con lo strumento delle
-// zone sul PC di casa, senza la quale quell'analizzatore non vede niente.
+// Cosa può guardare una telecamera, con il nome per la famiglia. "zona": la zona da disegnare sul PC di casa (pagina
+// per collegare le telecamere, casa/collega.py, che ha la stessa tabella), senza la quale quell'analizzatore non vede
+// niente.
 const ANALIZZATORI: { nome: Analizzatore; titolo: string; zona: string }[] = [
   { nome: "caduta", titolo: "Falls", zona: "" },
   { nome: "inattivita", titolo: "Inactivity", zona: "" },
@@ -70,7 +71,8 @@ export default function ModuloTelecamere({ valore, onCambia }: Proprieta) {
   return (
     <div className="pila-larga">
       <p className="testo-secondario">
-        Name each camera (or phone) and choose what it should watch. You connect them on the Cameras page.
+        Name each camera (or phone) and choose what it should watch. You connect them on the home computer with SAGE
+        Home (the Cameras page shows how).
       </p>
 
       {valore.map((telecamera, indice) => (
@@ -136,7 +138,7 @@ export default function ModuloTelecamere({ valore, onCambia }: Proprieta) {
   );
 }
 
-// Le zone che servono agli analizzatori scelti: si disegnano sul PC di casa con lo strumento delle zone.
+// Le zone che servono agli analizzatori scelti: si disegnano sul PC di casa quando si collegano le telecamere.
 function ZoneDaDisegnare({ analizzatori }: { analizzatori: Analizzatore[] }) {
   const zone: string[] = [];
   for (const analizzatore of ANALIZZATORI) {
@@ -149,7 +151,7 @@ function ZoneDaDisegnare({ analizzatori }: { analizzatori: Analizzatore[] }) {
   }
   return (
     <p className="campo-aiuto">
-      Draw the {zone.join(", ")} zone on the home computer after installing SAGE Home (the guide shows how).
+      Draw the {zone.join(", ")} zone on the home computer when you connect the cameras with SAGE Home.
     </p>
   );
 }

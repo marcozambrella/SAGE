@@ -1,6 +1,6 @@
-// Portone di casa (Marco, 25/11): SAGE conta le uscite solo dalla porta di casa. Dal 06/12 la porta si disegna con lo
-// strumento delle zone sul PC di casa: il programma conta le zone "porta" disegnate (regole.portone_zona_id resta
-// null, cioè valgono tutte quelle disegnate), quindi basta disegnare solo il portone.
+// Portone di casa (Marco, 25/11): SAGE conta le uscite solo dalla porta di casa. Dal 06/12 la porta si disegna sul PC
+// di casa (dal 07/12 nella pagina per collegare le telecamere): il programma conta le zone "porta" disegnate
+// (regole.portone_zona_id resta null, cioè valgono tutte quelle disegnate), quindi basta disegnare solo il portone.
 import Icona from "../componenti/Icona";
 
 export default function ModuloPortone({ nomeAnziano }: { nomeAnziano: string }) {
@@ -16,8 +16,8 @@ export default function ModuloPortone({ nomeAnziano }: { nomeAnziano: string }) 
         the exit alert.
       </p>
       <p className="testo-secondario">
-        After installing SAGE Home, draw the front door on the camera picture with its zone tool (the download guide
-        shows how). Draw only the front door: every door you draw counts as a way out.
+        When you connect the cameras with SAGE Home, draw the front door on the camera picture (the download guide shows
+        how). Draw only the front door: every door you draw counts as a way out.
       </p>
     </div>
   );

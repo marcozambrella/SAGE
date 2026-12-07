@@ -12,7 +12,8 @@ Tutto in JSON, date e ore con fuso orario (ISO 8601). I giorni dei report si con
   sono tutti uguali: vedono tutto, cambiano le impostazioni, invitano.
 - **Impostazioni** (anziano, farmaci con orari e foto, telecamere previste, regole) e **inserimenti a mano** stanno
   sul server, nella casa del cliente. Il programma di casa scarica le impostazioni; nel suo file locale restano solo
-  le telecamere con indirizzi e zone, che non passano mai dal server (la web app crea il file nel browser).
+  le telecamere con indirizzi e zone, che non passano mai dal server (li salva la pagina per collegare le
+  telecamere, sul PC di casa).
 - **La casa demo** (casa 1) resta pubblica senza login, in sola lettura: la riempie il programma di casa di Marco con
   i video registrati e il token `TOKEN_CASA`. Gli inserimenti a mano nella casa demo restano nel browser.
 - Nessuna elaborazione video sul server né nella web app.

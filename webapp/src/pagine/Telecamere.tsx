@@ -1,9 +1,9 @@
-// Cameras. Casa del cliente (Marco, 06/12): come collegare SAGE Home sul PC di casa. Si scrive l'indirizzo di ogni
-// telecamera (resta solo in questo browser, D21), si scaricano il file delle telecamere e sage.env con il token della
-// casa, e la guida spiega il resto. Casa demo: le telecamere che hanno registrato i video.
+// Cameras. Casa del cliente (Marco, 06/12): come collegare SAGE Home sul PC di casa. Si scarica sage.env con il token
+// della casa; gli indirizzi delle telecamere e le zone si scelgono sul PC, nella pagina che apre SAGE Home (Marco,
+// 07/12: così non passano mai dal browser né dal server, D21). Casa demo: le telecamere che hanno registrato i video.
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { Casa, Evento, Personalizzazione, TelecameraPrevista } from "../contratti";
+import type { Casa, Evento, Personalizzazione } from "../contratti";
 import {
   INDIRIZZO_API,
   INDIRIZZO_GUIDA,
@@ -15,13 +15,11 @@ import {
   nuovoTokenProgramma,
 } from "../api";
 import { giornoLungo } from "../formato";
-import Campo from "../componenti/Campo";
 import Caricamento from "../componenti/Caricamento";
 import Icona from "../componenti/Icona";
 import Pulsante from "../componenti/Pulsante";
 import Scheda from "../componenti/Scheda";
 import TitoloPagina from "../componenti/TitoloPagina";
-import { leggiIndirizziTelecamere, salvaIndirizziTelecamere } from "../salvataggio";
 
 type Proprieta = {
   demo: boolean;
@@ -43,30 +41,6 @@ function scaricaFile(nome: string, testo: string) {
   collegamento.download = nome;
   collegamento.click();
   URL.revokeObjectURL(indirizzo);
-}
-
-// L'indirizzo scritto per una telecamera, "" se non c'è ancora.
-function indirizzoDi(indirizzi: Record<string, string>, id: string): string {
-  if (indirizzi[id] === undefined) {
-    return "";
-  }
-  return indirizzi[id];
-}
-
-// configurazione.json per il programma di casa: solo le telecamere, il resto lo scarica dal server.
-function testoConfigurazione(telecamere: TelecameraPrevista[], indirizzi: Record<string, string>): string {
-  const perIlProgramma = [];
-  for (const telecamera of telecamere) {
-    perIlProgramma.push({
-      id: telecamera.id,
-      nome: telecamera.nome,
-      stanza: telecamera.stanza,
-      sorgente: indirizzoDi(indirizzi, telecamera.id).trim(),
-      analizzatori: telecamera.analizzatori,
-      zone: [],
-    });
-  }
-  return JSON.stringify({ telecamere: perIlProgramma }, null, 2) + "\n";
 }
 
 function testoSageEnv(token: string): string {
@@ -100,7 +74,6 @@ function TelecamereCasaCliente() {
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [casa, setCasa] = useState<Casa | null>(null);
   const [errore, setErrore] = useState("");
-  const [indirizzi, setIndirizzi] = useState<Record<string, string>>(leggiIndirizziTelecamere());
   const [problemaToken, setProblemaToken] = useState("");
 
   useEffect(() => {
@@ -119,20 +92,9 @@ function TelecamereCasaCliente() {
     return <Caricamento errore={errore} />;
   }
   const telecamere = personalizzazione.telecamere;
-
-  function cambiaIndirizzo(id: string, testo: string) {
-    const nuovi = { ...indirizzi };
-    nuovi[id] = testo;
-    salvaIndirizziTelecamere(nuovi);
-    setIndirizzi(nuovi);
-  }
-
-  // Il file si può scaricare quando ogni telecamera ha il suo indirizzo.
-  let senzaIndirizzo = 0;
+  const nomiTelecamere: string[] = [];
   for (const telecamera of telecamere) {
-    if (indirizzoDi(indirizzi, telecamera.id).trim() === "") {
-      senzaIndirizzo = senzaIndirizzo + 1;
-    }
+    nomiTelecamere.push(telecamera.nome + " (" + telecamera.stanza + ")");
   }
 
   async function scaricaSageEnv() {
@@ -175,43 +137,13 @@ function TelecamereCasaCliente() {
         </div>
       </Scheda>
 
-      <Scheda titolo="2. Camera addresses" icona="telecamera">
-        <div className="pila-larga">
-          <p className="testo-secondario">
-            The address of each camera: an IP camera's RTSP address, the address shown by a phone camera app, or 0 for
-            the computer's webcam. Saved only in this browser, never sent to the server.
-          </p>
-          {telecamere.length === 0 && <p className="testo-secondario">No cameras yet: add them in Settings.</p>}
-          {telecamere.map((telecamera) => (
-            <Campo
-              key={telecamera.id}
-              etichetta={telecamera.nome + " · " + telecamera.stanza}
-              valore={indirizzoDi(indirizzi, telecamera.id)}
-              onCambia={(testo) => cambiaIndirizzo(telecamera.id, testo)}
-              segnaposto="rtsp://192.168.1.20:554/stream1"
-            />
-          ))}
-          <Link to="/settings" className="pulsante pulsante-secondario">
-            <Icona nome="cursori" /> Add or edit cameras
-          </Link>
-        </div>
-      </Scheda>
-
-      <Scheda titolo="3. Files for SAGE Home" icona="documento">
+      <Scheda titolo="2. Your home's key" icona="documento">
         <div className="pila">
           <p className="testo-secondario">
-            Put both files in the SAGE Home folder. sage.env holds your home's private key: keep it safe.
+            Put sage.env in the SAGE Home folder: it lets SAGE Home send events to this app. It holds your home's
+            private key: keep it safe.
           </p>
-          <Pulsante
-            disattivato={telecamere.length === 0 || senzaIndirizzo > 0}
-            onClick={() => scaricaFile("configurazione.json", testoConfigurazione(telecamere, indirizzi))}
-          >
-            <Icona nome="telecamera" /> Download configurazione.json
-          </Pulsante>
-          {senzaIndirizzo > 0 && (
-            <p className="campo-aiuto">Write the address of every camera first ({senzaIndirizzo} missing).</p>
-          )}
-          <Pulsante variante="secondario" onClick={scaricaSageEnv}>
+          <Pulsante onClick={scaricaSageEnv}>
             <Icona nome="documento" /> Download sage.env
           </Pulsante>
           {problemaToken !== "" && (
@@ -219,6 +151,21 @@ function TelecamereCasaCliente() {
               {problemaToken}
             </p>
           )}
+        </div>
+      </Scheda>
+
+      <Scheda titolo="3. Connect the cameras" icona="telecamera">
+        <div className="pila-larga">
+          <p className="testo-secondario">
+            In the SAGE Home folder, double-click collega.bat (Windows) or run ./collega.sh (macOS, Linux). A page opens
+            on the computer: it finds the cameras on the home network, shows each one live and lets you draw its zones.
+            Camera addresses and passwords stay on that computer.
+          </p>
+          {telecamere.length === 0 && <p className="testo-secondario">No cameras yet: add them in Settings.</p>}
+          {telecamere.length > 0 && <p>Cameras to connect: {nomiTelecamere.join(", ")}.</p>}
+          <Link to="/settings" className="pulsante pulsante-secondario">
+            <Icona nome="cursori" /> Add or edit cameras
+          </Link>
         </div>
       </Scheda>
     </div>

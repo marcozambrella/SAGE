@@ -1,0 +1,917 @@
+<!doctype html>
+<!--
+  Pagina per collegare le telecamere (Marco, 07/12), servita da casa/collega.py solo su 127.0.0.1. Per ogni telecamera
+  della web app: da dove arriva il video (trovato nella rete o scritto a mano), l'immagine dal vivo e le zone da
+  disegnare a clic. Salva configurazione.json e zone.json sul PC: gli indirizzi non vanno mai al server (D21).
+  Stesso stile del sito (variabili copiate da sito/stile.css); nessuna libreria, parla solo con collega.py.
+  Testi per la famiglia in inglese.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Connect the cameras · SAGE Home</title>
+    <!-- nessuna icona: così il browser non la chiede a collega.py -->
+    <link rel="icon" href="data:," />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --latte: #f4f0ea;
+        --latte-chiaro: #fcfaf7;
+        --latte-scuro: #e9e3db;
+        --testo: #2f2a27;
+        --testo-secondario: #675e57;
+        --accento: #c0512f;
+        --accento-tenue: #fbe3d8;
+        --accento-testo: #a8462a;
+        --critico-fondo: #f8d8d2;
+        --critico-testo: #a1281c;
+        --buono-testo: #2f6b3a;
+        --ombra: 118, 90, 68;
+        --carattere-titoli: "Fredoka", "Nunito", system-ui, sans-serif;
+        --carattere-testo: "Nunito", system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      /* schede e righe sono flex: senza questa regola l'attributo hidden non le nasconderebbe */
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        font-family: var(--carattere-testo);
+        font-size: 17px;
+        font-weight: 500;
+        line-height: 1.5;
+        color: var(--testo);
+        background: var(--latte);
+      }
+      .pagina {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 28px 16px 64px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--carattere-titoli);
+        font-weight: 600;
+        margin: 0;
+        line-height: 1.2;
+      }
+      h1 {
+        font-size: 34px;
+      }
+      h2 {
+        font-size: 24px;
+      }
+      h3 {
+        font-size: 18px;
+        margin-top: 8px;
+      }
+      p {
+        margin: 0;
+      }
+      .testata {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .logo {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: var(--accento);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .logo svg {
+        width: 28px;
+        height: 28px;
+        fill: none;
+        stroke: #fff;
+        stroke-width: 2;
+        stroke-linejoin: round;
+      }
+      .occhiello {
+        color: var(--accento-testo);
+        font-weight: 800;
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .secondario {
+        color: var(--testo-secondario);
+      }
+      .piccolo {
+        font-size: 15px;
+      }
+      .scheda {
+        background: var(--latte-chiaro);
+        border-radius: 26px;
+        padding: 20px;
+        box-shadow: 6px 8px 22px rgba(var(--ombra), 0.14);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .errore {
+        background: var(--critico-fondo);
+        color: var(--critico-testo);
+        font-weight: 700;
+      }
+      .riga {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: flex-end;
+      }
+      .pulsante {
+        font: inherit;
+        font-weight: 800;
+        border: none;
+        border-radius: 999px;
+        padding: 10px 18px;
+        cursor: pointer;
+        background: var(--latte-scuro);
+        color: var(--testo);
+      }
+      .pulsante:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .pulsante-principale {
+        background: var(--accento);
+        color: #fff;
+      }
+      .suggerimento {
+        font: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        border: 2px solid var(--accento-tenue);
+        border-radius: 999px;
+        padding: 6px 14px;
+        background: #fff;
+        color: var(--accento-testo);
+        cursor: pointer;
+      }
+      .campo {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-weight: 700;
+        font-size: 15px;
+        flex: 1 1 220px;
+        min-width: 0;
+      }
+      .campo input,
+      select {
+        font: inherit;
+        font-weight: 600;
+        padding: 9px 14px;
+        border-radius: 14px;
+        border: 2px solid var(--latte-scuro);
+        background: #fff;
+        color: var(--testo);
+        min-width: 0;
+      }
+      .riquadro {
+        border: 2px dashed var(--latte-scuro);
+        border-radius: 20px;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      details summary {
+        cursor: pointer;
+        font-weight: 700;
+        color: var(--accento-testo);
+      }
+      details ul {
+        margin: 8px 0 0;
+        padding-left: 20px;
+      }
+      code {
+        overflow-wrap: anywhere;
+      }
+      .stato-buono {
+        color: var(--buono-testo);
+        font-weight: 700;
+      }
+      .stato-male {
+        color: var(--critico-testo);
+        font-weight: 700;
+      }
+      canvas {
+        width: 100%;
+        border-radius: 18px;
+        background: #000;
+      }
+      canvas.disegnando {
+        cursor: crosshair;
+        outline: 4px solid var(--accento);
+      }
+      .lista {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .lista li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .pallino {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="pagina">
+      <header class="testata">
+        <span class="logo">
+          <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>
+        </span>
+        <div>
+          <p class="occhiello">SAGE Home</p>
+          <h1 id="titolo">Connect the cameras</h1>
+        </div>
+      </header>
+      <p class="secondario">
+        For each camera, choose where its video comes from, check the picture and draw its zones. Everything stays on
+        this computer: camera addresses and passwords are never sent to the SAGE server.
+      </p>
+
+      <section class="scheda" id="carica-errore" hidden>
+        <p class="stato-male" id="testo-errore"></p>
+        <div class="riga">
+          <button type="button" class="pulsante pulsante-principale" id="riprova">Try again</button>
+        </div>
+      </section>
+
+      <section class="scheda" id="ricerca" hidden>
+        <p id="testo-ricerca">Looking for cameras on the home network… (about 10 seconds)</p>
+        <div class="riga">
+          <button type="button" class="pulsante" id="cerca-ancora" hidden>Search again</button>
+        </div>
+      </section>
+
+      <div id="telecamere" class="pagina" style="padding: 0"></div>
+
+      <section class="scheda" id="fine" hidden>
+        <h2>Save</h2>
+        <p class="secondario">SAGE Home reads the cameras and zones saved here when it starts.</p>
+        <div class="riga">
+          <button type="button" class="pulsante pulsante-principale" id="salva">Save</button>
+        </div>
+        <p id="esito" role="status"></p>
+      </section>
+    </main>
+
+    <!-- Una scheda per telecamera: i testi che vengono dalla web app si mettono sempre come testo, mai come HTML -->
+    <template id="modello-telecamera">
+      <article class="scheda">
+        <div>
+          <h2 class="nome"></h2>
+          <p class="secondario cosa-guarda"></p>
+        </div>
+
+        <h3>Video</h3>
+        <div class="riga suggerimenti"></div>
+        <div class="riquadro accesso" hidden>
+          <p class="piccolo testo-accesso"></p>
+          <p class="piccolo secondario">
+            Use the camera's own account. Tapo: create it in the Tapo app (camera settings, Advanced settings, Camera
+            account). Ezviz: user admin and the verification code on the camera's sticker. Reolink, Hikvision, Dahua:
+            the admin user. If the camera's app has an RTSP switch, turn it on.
+          </p>
+          <div class="riga">
+            <label class="campo">User name <input class="utente" autocomplete="off" /></label>
+            <label class="campo">Password <input class="password" type="password" autocomplete="off" /></label>
+            <button type="button" class="pulsante pulsante-principale trova">Find the address</button>
+          </div>
+        </div>
+        <div class="riga">
+          <label class="campo"
+            >Video address <input class="indirizzo" placeholder="rtsp://…, http://…/video or 0" autocomplete="off"
+          /></label>
+          <button type="button" class="pulsante pulsante-principale collega">Connect</button>
+        </div>
+        <details class="piccolo">
+          <summary>Where do I find the address?</summary>
+          <ul>
+            <li>IP camera: its RTSP address, from the manual, e.g. <code>rtsp://user:password@192.168.1.20:554/stream1</code>.</li>
+            <li>
+              Phone: install an IP camera app (for example IP Webcam on Android), start it and write the address it
+              shows, e.g. <code>http://192.168.1.30:8080/video</code>. Keep the phone plugged in.
+            </li>
+            <li>This computer's webcam: <code>0</code>.</li>
+          </ul>
+        </details>
+        <p class="stato secondario">Not connected yet.</p>
+        <canvas class="tela" hidden></canvas>
+
+        <h3>Zones</h3>
+        <ul class="lista richieste"></ul>
+        <p class="piccolo secondario solo-portone" hidden>
+          Draw only the front door: every door you draw counts as a way out.
+        </p>
+        <ul class="lista zone"></ul>
+        <div class="riga comandi-disegno">
+          <select class="tipo" aria-label="Kind of zone">
+            <option value="porta">Front door</option>
+            <option value="letto">Bed</option>
+            <option value="tavolo">Table</option>
+            <option value="portapillole">Pill box</option>
+            <option value="bagno">Bathroom door</option>
+          </select>
+          <button type="button" class="pulsante inizia" disabled>Draw a zone</button>
+        </div>
+        <div class="riquadro disegno" hidden>
+          <p class="testo-disegno"></p>
+          <div class="riga">
+            <button type="button" class="pulsante pulsante-principale chiudi" disabled>Close the zone</button>
+            <button type="button" class="pulsante togli-punto">Undo</button>
+            <button type="button" class="pulsante annulla">Cancel</button>
+          </div>
+        </div>
+      </article>
+    </template>
+
+    <script>
+      // I nomi che vede la famiglia, come nella web app (ModuloTelecamere.tsx) e nello strumento delle zone.
+      const NOMI_ZONE = {
+        porta: "front door",
+        letto: "bed",
+        tavolo: "table",
+        portapillole: "pill box",
+        bagno: "bathroom door",
+      };
+      const COLORI_ZONE = {
+        porta: "#dc3c3c",
+        letto: "#5a8cc8",
+        tavolo: "#50aa50",
+        portapillole: "#b45ab4",
+        bagno: "#3caabe",
+      };
+      const NOMI_ANALIZZATORI = {
+        caduta: "Falls",
+        inattivita: "Inactivity",
+        alzata_notturna: "Night-time rises",
+        agitazione: "Restless pacing",
+        bevuta: "Drinks",
+        farmaco: "Medications",
+        pasto: "Meals",
+        sonno: "Time in bed",
+        uscita: "Leaving home",
+        bagno: "Bathroom visits",
+      };
+      // Ogni quanto si chiede la nuova immagine di ogni telecamera collegata.
+      const MILLISECONDI_TRA_IMMAGINI = 700;
+      // collega.py non risponde: la finestra del terminale è stata chiusa.
+      const NON_RISPONDE = "SAGE Home is not running: start the camera setup again (collega).";
+
+      // Le telecamere della web app, con quello che c'è già sul PC. A ognuna la pagina aggiunge: scheda (l'elemento),
+      // collegata, immagine (l'ultima arrivata), disegno (la zona in corso, o null), inArrivo, ipScelto.
+      let telecamere = [];
+      // Quello che ha trovato la ricerca: telecamere IP, telefoni, webcam. null finché non è finita.
+      let trovate = null;
+      // C'è qualcosa di cambiato e non ancora salvato.
+      let daSalvare = false;
+
+      // GET (senza corpo) o POST con un corpo JSON a collega.py; restituisce la risposta JSON.
+      async function chiedi(percorso, corpo) {
+        const opzioni = { cache: "no-store" };
+        if (corpo !== undefined) {
+          opzioni.method = "POST";
+          opzioni.headers = { "Content-Type": "application/json" };
+          opzioni.body = JSON.stringify(corpo);
+        }
+        const risposta = await fetch(percorso, opzioni);
+        return await risposta.json();
+      }
+
+      // Un pezzo della scheda della telecamera, dalla sua classe.
+      function parte(telecamera, classe) {
+        return telecamera.scheda.querySelector("." + classe);
+      }
+
+      function scriviStato(telecamera, testo, classe) {
+        const stato = parte(telecamera, "stato");
+        stato.textContent = testo;
+        stato.className = "stato " + classe;
+      }
+
+      function cambiato() {
+        daSalvare = true;
+        document.getElementById("esito").textContent = "Not saved yet.";
+      }
+
+      // ---------- Caricamento ----------
+
+      async function carica() {
+        document.getElementById("carica-errore").hidden = true;
+        let risposta;
+        try {
+          risposta = await chiedi("/api/telecamere");
+        } catch {
+          risposta = { errore: NON_RISPONDE };
+        }
+        if (risposta.errore !== "") {
+          document.getElementById("testo-errore").textContent = risposta.errore;
+          document.getElementById("carica-errore").hidden = false;
+          return;
+        }
+        if (risposta.nome !== "") {
+          document.getElementById("titolo").textContent = "Connect the cameras of " + risposta.nome + "'s home";
+        }
+        telecamere = risposta.telecamere;
+        const contenitore = document.getElementById("telecamere");
+        contenitore.textContent = "";
+        if (telecamere.length === 0) {
+          document.getElementById("testo-errore").textContent =
+            "No cameras yet: add them in the web app (Settings, Cameras), then try again.";
+          document.getElementById("carica-errore").hidden = false;
+          return;
+        }
+        for (const telecamera of telecamere) {
+          contenitore.appendChild(creaScheda(telecamera));
+          mostraZone(telecamera);
+        }
+        document.getElementById("fine").hidden = false;
+        // prima si ricollegano gli indirizzi già salvati, poi si cerca: una webcam aperta due volte non risponde
+        const collegamenti = [];
+        for (const telecamera of telecamere) {
+          if (telecamera.sorgente !== "") {
+            collegamenti.push(collega(telecamera));
+          }
+        }
+        await Promise.all(collegamenti);
+        cerca();
+      }
+
+      function creaScheda(telecamera) {
+        const modello = document.getElementById("modello-telecamera");
+        telecamera.scheda = modello.content.firstElementChild.cloneNode(true);
+        telecamera.collegata = false;
+        telecamera.immagine = null;
+        telecamera.disegno = null;
+        telecamera.inArrivo = false;
+        telecamera.ipScelto = "";
+
+        parte(telecamera, "nome").textContent = telecamera.nome + " · " + telecamera.stanza;
+        const guarda = [];
+        for (const analizzatore of telecamera.analizzatori) {
+          guarda.push(NOMI_ANALIZZATORI[analizzatore]);
+        }
+        parte(telecamera, "cosa-guarda").textContent = "Watches: " + guarda.join(", ");
+        parte(telecamera, "indirizzo").value = telecamera.sorgente;
+        parte(telecamera, "solo-portone").hidden = !telecamera.zone_richieste.includes("porta");
+
+        // un indirizzo scritto a mano non ha un flusso piccolo conosciuto
+        parte(telecamera, "indirizzo").addEventListener("input", () => {
+          telecamera.sorgente_piccola = null;
+        });
+        parte(telecamera, "collega").addEventListener("click", () => collega(telecamera));
+        parte(telecamera, "trova").addEventListener("click", () => trovaIndirizzo(telecamera));
+        parte(telecamera, "inizia").addEventListener("click", () => iniziaDisegno(telecamera));
+        parte(telecamera, "chiudi").addEventListener("click", () => chiudiZona(telecamera));
+        parte(telecamera, "togli-punto").addEventListener("click", () => togliPunto(telecamera));
+        parte(telecamera, "annulla").addEventListener("click", () => annullaDisegno(telecamera));
+        parte(telecamera, "tela").addEventListener("click", (evento) => aggiungiPunto(telecamera, evento));
+        return telecamera.scheda;
+      }
+
+      // ---------- Ricerca nella rete ----------
+
+      async function cerca() {
+        const pulsante = document.getElementById("cerca-ancora");
+        const testo = document.getElementById("testo-ricerca");
+        document.getElementById("ricerca").hidden = false;
+        pulsante.hidden = true;
+        testo.textContent = "Looking for cameras on the home network… (about 10 seconds)";
+        try {
+          trovate = await chiedi("/api/cerca");
+        } catch {
+          testo.textContent = "The search did not work. You can still write the addresses below.";
+          pulsante.hidden = false;
+          return;
+        }
+        const pezzi = [];
+        if (trovate.telecamere.length > 0) {
+          pezzi.push(trovate.telecamere.length + " IP camera(s)");
+        }
+        if (trovate.telefoni.length > 0) {
+          pezzi.push(trovate.telefoni.length + " phone(s)");
+        }
+        if (trovate.webcam.length > 0) {
+          pezzi.push(trovate.webcam.length + " webcam(s) on this computer");
+        }
+        if (pezzi.length === 0) {
+          testo.textContent =
+            "Nothing found on the home network. Check that the cameras are on and on the same Wi-Fi, or write the addresses below.";
+        } else {
+          testo.textContent = "Found " + pezzi.join(", ") + ". Click one under a camera to use it.";
+        }
+        pulsante.hidden = false;
+        for (const telecamera of telecamere) {
+          mostraSuggerimenti(telecamera);
+        }
+      }
+
+      function nuovoSuggerimento(testo, alClic) {
+        const pulsante = document.createElement("button");
+        pulsante.type = "button";
+        pulsante.className = "suggerimento";
+        pulsante.textContent = testo;
+        pulsante.addEventListener("click", alClic);
+        return pulsante;
+      }
+
+      function mostraSuggerimenti(telecamera) {
+        const contenitore = parte(telecamera, "suggerimenti");
+        contenitore.textContent = "";
+        for (const trovata of trovate.telecamere) {
+          const testo = "IP camera · " + trovata.ip;
+          contenitore.appendChild(nuovoSuggerimento(testo, () => scegliTelecameraIp(telecamera, trovata.ip)));
+        }
+        for (const telefono of trovate.telefoni) {
+          const testo = "Phone · " + telefono.ip + " (" + telefono.app + ")";
+          contenitore.appendChild(nuovoSuggerimento(testo, () => usaIndirizzo(telecamera, telefono.sorgente)));
+        }
+        for (const numero of trovate.webcam) {
+          let testo = "This computer's webcam";
+          if (trovate.webcam.length > 1) {
+            testo = "Webcam " + numero;
+          }
+          contenitore.appendChild(nuovoSuggerimento(testo, () => usaIndirizzo(telecamera, numero)));
+        }
+      }
+
+      function usaIndirizzo(telecamera, indirizzo) {
+        parte(telecamera, "accesso").hidden = true;
+        parte(telecamera, "indirizzo").value = indirizzo;
+        telecamera.sorgente_piccola = null;
+        collega(telecamera);
+      }
+
+      // Una telecamera IP trovata nella rete: servono utente e password per trovare il suo indirizzo.
+      function scegliTelecameraIp(telecamera, ip) {
+        telecamera.ipScelto = ip;
+        parte(telecamera, "testo-accesso").textContent = "IP camera at " + ip + ": write its user name and password.";
+        parte(telecamera, "accesso").hidden = false;
+        parte(telecamera, "utente").focus();
+      }
+
+      async function trovaIndirizzo(telecamera) {
+        const pulsante = parte(telecamera, "trova");
+        pulsante.disabled = true;
+        scriviStato(telecamera, "Trying the addresses of the most common brands… (up to a minute)", "secondario");
+        let risposta;
+        try {
+          risposta = await chiedi("/api/trova", {
+            ip: telecamera.ipScelto,
+            utente: parte(telecamera, "utente").value,
+            password: parte(telecamera, "password").value,
+          });
+        } catch {
+          risposta = { errore: NON_RISPONDE };
+        }
+        pulsante.disabled = false;
+        if (risposta.errore !== undefined) {
+          scriviStato(telecamera, risposta.errore, "stato-male");
+          return;
+        }
+        parte(telecamera, "accesso").hidden = true;
+        parte(telecamera, "indirizzo").value = risposta.sorgente;
+        telecamera.sorgente_piccola = risposta.sorgente_piccola;
+        collega(telecamera);
+      }
+
+      // ---------- Video dal vivo ----------
+
+      async function collega(telecamera) {
+        const indirizzo = parte(telecamera, "indirizzo").value.trim();
+        if (indirizzo === "") {
+          scriviStato(telecamera, "Write the video address first, or click one of the cameras found.", "stato-male");
+          return;
+        }
+        const pulsante = parte(telecamera, "collega");
+        pulsante.disabled = true;
+        telecamera.collegata = false;
+        scriviStato(telecamera, "Connecting…", "secondario");
+        let risposta;
+        try {
+          risposta = await chiedi("/api/prova", { id: telecamera.id, sorgente: indirizzo });
+        } catch {
+          risposta = { ok: false, errore: NON_RISPONDE };
+        }
+        pulsante.disabled = false;
+        if (!risposta.ok) {
+          scriviStato(telecamera, risposta.errore, "stato-male");
+          return;
+        }
+        let testo = "Connected.";
+        if (telecamera.sorgente_piccola !== null) {
+          testo = testo + " When the room is still, SAGE Home reads the camera's smaller stream to save power.";
+        }
+        scriviStato(telecamera, testo, "stato-buono");
+        if (indirizzo !== telecamera.sorgente) {
+          telecamera.sorgente = indirizzo;
+          cambiato();
+        }
+        telecamera.collegata = true;
+        aggiornaImmagine(telecamera);
+      }
+
+      async function aggiornaImmagine(telecamera) {
+        // mentre si disegna l'immagine resta ferma
+        if (!telecamera.collegata || telecamera.disegno !== null || telecamera.inArrivo) {
+          return;
+        }
+        telecamera.inArrivo = true;
+        try {
+          const risposta = await fetch("/api/immagine/" + encodeURIComponent(telecamera.id), { cache: "no-store" });
+          if (risposta.ok) {
+            const immagine = await createImageBitmap(await risposta.blob());
+            telecamera.immagine = immagine;
+            parte(telecamera, "tela").hidden = false;
+            parte(telecamera, "inizia").disabled = false;
+            disegnaTela(telecamera);
+            if (risposta.headers.get("X-Sage-Persa") === "1") {
+              telecamera.collegata = false;
+              scriviStato(telecamera, "The video stopped. Check the camera and press Connect again.", "stato-male");
+            }
+          }
+        } catch {
+          // la prossima volta si riprova
+        }
+        telecamera.inArrivo = false;
+      }
+
+      function aggiornaImmagini() {
+        for (const telecamera of telecamere) {
+          aggiornaImmagine(telecamera);
+        }
+      }
+
+      // L'immagine con le zone sopra, e la zona in corso con i suoi punti.
+      function disegnaTela(telecamera) {
+        if (telecamera.immagine === null) {
+          return;
+        }
+        const tela = parte(telecamera, "tela");
+        tela.width = telecamera.immagine.width;
+        tela.height = telecamera.immagine.height;
+        const penna = tela.getContext("2d");
+        penna.drawImage(telecamera.immagine, 0, 0);
+        const spessore = Math.max(2, Math.round(tela.width / 300));
+        penna.lineWidth = spessore;
+        penna.font = "bold " + Math.max(14, Math.round(tela.width / 40)) + "px sans-serif";
+        for (const zona of telecamera.zone) {
+          penna.beginPath();
+          for (const punto of zona.punti) {
+            penna.lineTo(punto[0] * tela.width, punto[1] * tela.height);
+          }
+          penna.closePath();
+          penna.fillStyle = COLORI_ZONE[zona.tipo];
+          penna.globalAlpha = 0.3;
+          penna.fill();
+          penna.globalAlpha = 1;
+          penna.strokeStyle = COLORI_ZONE[zona.tipo];
+          penna.stroke();
+          const x = zona.punti[0][0] * tela.width;
+          const y = zona.punti[0][1] * tela.height;
+          penna.fillStyle = "#000";
+          penna.fillText(NOMI_ZONE[zona.tipo], x + 2, y + 2);
+          penna.fillStyle = "#fff";
+          penna.fillText(NOMI_ZONE[zona.tipo], x, y);
+        }
+        if (telecamera.disegno !== null) {
+          const colore = COLORI_ZONE[telecamera.disegno.tipo];
+          penna.strokeStyle = colore;
+          penna.fillStyle = colore;
+          penna.beginPath();
+          for (const punto of telecamera.disegno.punti) {
+            penna.lineTo(punto[0] * tela.width, punto[1] * tela.height);
+          }
+          penna.stroke();
+          for (const punto of telecamera.disegno.punti) {
+            penna.beginPath();
+            penna.arc(punto[0] * tela.width, punto[1] * tela.height, spessore * 2.5, 0, 2 * Math.PI);
+            penna.fill();
+          }
+        }
+      }
+
+      // ---------- Zone ----------
+
+      // Le zone che servono a quello che guarda la telecamera, con una spunta se ci sono; poi quelle disegnate.
+      function mostraZone(telecamera) {
+        const richieste = parte(telecamera, "richieste");
+        richieste.textContent = "";
+        if (telecamera.zone_richieste.length === 0) {
+          const riga = document.createElement("li");
+          riga.className = "secondario";
+          riga.textContent = "No zones needed for what this camera watches.";
+          richieste.appendChild(riga);
+        }
+        for (const tipo of telecamera.zone_richieste) {
+          let disegnata = false;
+          for (const zona of telecamera.zone) {
+            if (zona.tipo === tipo) {
+              disegnata = true;
+            }
+          }
+          const riga = document.createElement("li");
+          if (disegnata) {
+            riga.className = "stato-buono";
+            riga.textContent = "✓ " + NOMI_ZONE[tipo] + " drawn";
+          } else {
+            riga.className = "stato-male";
+            riga.textContent = "Draw the " + NOMI_ZONE[tipo] + ": without it, part of what this camera watches can't work.";
+          }
+          richieste.appendChild(riga);
+        }
+
+        const lista = parte(telecamera, "zone");
+        lista.textContent = "";
+        for (let indice = 0; indice < telecamera.zone.length; indice++) {
+          const zona = telecamera.zone[indice];
+          const riga = document.createElement("li");
+          const pallino = document.createElement("span");
+          pallino.className = "pallino";
+          pallino.style.background = COLORI_ZONE[zona.tipo];
+          const nome = document.createElement("span");
+          nome.textContent = NOMI_ZONE[zona.tipo] + " (" + zona.id + ")";
+          const togli = document.createElement("button");
+          togli.type = "button";
+          togli.className = "pulsante";
+          togli.textContent = "Remove";
+          togli.addEventListener("click", () => togliZona(telecamera, indice));
+          riga.appendChild(pallino);
+          riga.appendChild(nome);
+          riga.appendChild(togli);
+          lista.appendChild(riga);
+        }
+
+        // il prossimo tipo proposto: la prima zona che serve e manca; se ci sono tutte, la prima che serve (non la porta
+        // del menu: una porta disegnata per sbaglio conterebbe come uscita)
+        if (telecamera.zone_richieste.length > 0) {
+          parte(telecamera, "tipo").value = telecamera.zone_richieste[0];
+        }
+        for (const tipo of telecamera.zone_richieste) {
+          let disegnata = false;
+          for (const zona of telecamera.zone) {
+            if (zona.tipo === tipo) {
+              disegnata = true;
+            }
+          }
+          if (!disegnata) {
+            parte(telecamera, "tipo").value = tipo;
+            break;
+          }
+        }
+      }
+
+      function iniziaDisegno(telecamera) {
+        const tipo = parte(telecamera, "tipo").value;
+        telecamera.disegno = { tipo: tipo, punti: [] };
+        parte(telecamera, "testo-disegno").textContent =
+          "Click the corners of the " + NOMI_ZONE[tipo] + " on the picture, then close the zone.";
+        parte(telecamera, "disegno").hidden = false;
+        parte(telecamera, "comandi-disegno").hidden = true;
+        parte(telecamera, "chiudi").disabled = true;
+        parte(telecamera, "tela").classList.add("disegnando");
+        disegnaTela(telecamera);
+      }
+
+      function aggiungiPunto(telecamera, evento) {
+        if (telecamera.disegno === null) {
+          return;
+        }
+        // il clic in pixel dello schermo → coordinate da 0 a 1 dell'immagine, come le salva il programma di casa
+        const riquadro = parte(telecamera, "tela").getBoundingClientRect();
+        const x = (evento.clientX - riquadro.left) / riquadro.width;
+        const y = (evento.clientY - riquadro.top) / riquadro.height;
+        telecamera.disegno.punti.push([Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]);
+        parte(telecamera, "chiudi").disabled = telecamera.disegno.punti.length < 3;
+        disegnaTela(telecamera);
+      }
+
+      function togliPunto(telecamera) {
+        telecamera.disegno.punti.pop();
+        parte(telecamera, "chiudi").disabled = telecamera.disegno.punti.length < 3;
+        disegnaTela(telecamera);
+      }
+
+      function fineDisegno(telecamera) {
+        telecamera.disegno = null;
+        parte(telecamera, "disegno").hidden = true;
+        parte(telecamera, "comandi-disegno").hidden = false;
+        parte(telecamera, "tela").classList.remove("disegnando");
+        mostraZone(telecamera);
+        disegnaTela(telecamera);
+      }
+
+      function annullaDisegno(telecamera) {
+        fineDisegno(telecamera);
+      }
+
+      // Id unico nella telecamera, come nel programma di casa: "porta-1", "porta-2"...
+      function nuovoIdZona(telecamera, tipo) {
+        const ids = [];
+        for (const zona of telecamera.zone) {
+          ids.push(zona.id);
+        }
+        let numero = 1;
+        while (ids.includes(tipo + "-" + numero)) {
+          numero = numero + 1;
+        }
+        return tipo + "-" + numero;
+      }
+
+      function chiudiZona(telecamera) {
+        const tipo = telecamera.disegno.tipo;
+        telecamera.zone.push({ id: nuovoIdZona(telecamera, tipo), tipo: tipo, punti: telecamera.disegno.punti });
+        cambiato();
+        fineDisegno(telecamera);
+      }
+
+      function togliZona(telecamera, indice) {
+        telecamera.zone.splice(indice, 1);
+        cambiato();
+        mostraZone(telecamera);
+        disegnaTela(telecamera);
+      }
+
+      // ---------- Salvataggio ----------
+
+      async function salva() {
+        const esito = document.getElementById("esito");
+        const scelte = [];
+        for (const telecamera of telecamere) {
+          scelte.push({
+            id: telecamera.id,
+            sorgente: parte(telecamera, "indirizzo").value.trim(),
+            sorgente_piccola: telecamera.sorgente_piccola,
+            zone: telecamera.zone,
+          });
+        }
+        let risposta;
+        try {
+          risposta = await chiedi("/api/salva", { telecamere: scelte });
+        } catch {
+          risposta = { errore: NON_RISPONDE };
+        }
+        if (risposta.errore !== "") {
+          esito.textContent = risposta.errore;
+          esito.className = "stato-male";
+          return;
+        }
+        daSalvare = false;
+        let testo =
+          "Saved " +
+          risposta.salvate +
+          " camera(s). Now start SAGE Home: double-click avvia.bat on Windows, or run ./avvia.sh on macOS and Linux. " +
+          "If it is already running, close it and start it again.";
+        if (risposta.senza_indirizzo.length > 0) {
+          testo = testo + " Left out, because they have no address: " + risposta.senza_indirizzo.join(", ") + ".";
+        }
+        esito.textContent = testo;
+        esito.className = "stato-buono";
+      }
+
+      document.getElementById("riprova").addEventListener("click", carica);
+      document.getElementById("cerca-ancora").addEventListener("click", cerca);
+      document.getElementById("salva").addEventListener("click", salva);
+      // chiudendo la pagina con zone o indirizzi non salvati il browser chiede conferma
+      window.addEventListener("beforeunload", (evento) => {
+        if (daSalvare) {
+          evento.preventDefault();
+        }
+      });
+      setInterval(aggiornaImmagini, MILLISECONDI_TRA_IMMAGINI);
+      carica();
+    </script>
+  </body>
+</html>

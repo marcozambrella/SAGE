@@ -1,5 +1,5 @@
 """Test della casa di un cliente (Marco, 06/12): impostazioni e foto dei farmaci scaricate dal server, ripartenza
-quando la famiglia le cambia, zone disegnate a clic in un file a parte. Server e percezione sono finti."""
+quando la famiglia le cambia, zone in un file a parte. Server e percezione sono finti."""
 
 import argparse
 import json
@@ -15,7 +15,6 @@ from casa.impostazioni import ControlloImpostazioni, aspetta_personalizzazione, 
 from casa.invio import Risposta
 from casa.percezione import Osservazione
 from casa.principale import esegui, main
-from casa.zone_a_clic import nuova_zona, punto_normalizzato
 from test_casa_sorgenti import scrivi_video
 
 PERSONALIZZAZIONE = {
@@ -134,17 +133,8 @@ def test_zone_in_un_file_a_parte(tmp_path):
     assert configurazione.telecamere[1].zone == []
 
 
-def test_zone_a_clic():
-    assert punto_normalizzato(640, 180, 1280, 720) == [0.5, 0.25]
-    prima = nuova_zona("porta", [[0, 0], [1, 0], [1, 1]], [])
-    assert prima.id == "porta-1"
-    seconda = nuova_zona("porta", [[0, 0], [1, 0], [1, 1]], [prima])
-    assert seconda.id == "porta-2"
-    assert nuova_zona("letto", [[0, 0], [1, 0], [1, 1]], [prima, seconda]).id == "letto-1"
-
-
 def configurazione_cliente(cartella) -> str:
-    """configurazione.json come lo crea la web app: solo le telecamere."""
+    """configurazione.json come lo salva la pagina per collegare le telecamere: solo le telecamere."""
     scrivi_video(cartella / "camera.mp4", 60 * 5, 5)
     dati = {"telecamere": [{"id": "cucina", "nome": "Kitchen", "stanza": "kitchen",
                             "sorgente": str(cartella / "camera.mp4"), "analizzatori": ["caduta"]}]}

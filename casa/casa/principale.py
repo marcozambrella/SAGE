@@ -12,9 +12,9 @@ Indirizzo del backend e token della casa sono variabili d'ambiente, di solito sc
     TOKEN_CASA=...        (stesso nome che usa il backend)
 Senza questi due valori il programma lavora senza rete e salva solo nel registro locale.
 
-Case dei clienti (Marco, 06/12): la web app crea configurazione.json (solo le telecamere) e sage.env (indirizzo e
-token della casa); le zone si disegnano con casa.zone_a_clic e stanno in zone.json. Senza personalizzazione nel file il
-programma la scarica dal server (impostazioni.py) e riparte da solo quando la famiglia la cambia:
+Case dei clienti (Marco, 06/12): la web app crea sage.env (indirizzo e token della casa); la pagina per collegare le
+telecamere (casa.collega, 07/12) salva configurazione.json (solo le telecamere) e zone.json. Senza personalizzazione nel
+file il programma la scarica dal server (impostazioni.py) e riparte da solo quando la famiglia la cambia:
     uv run python -m casa --configurazione configurazione.json --env sage.env
 """
 
@@ -809,7 +809,7 @@ def main(argomenti: list | None = None) -> None:
                          help="pesi della posa: la media (s) di base, pesi/yolo26n-pose.pt per il tempo reale")
     lettore.add_argument("--senza-risparmio", action="store_true",
                          help="niente standby a scena ferma né un fotogramma ogni 3 s di notte (per confronto)")
-    lettore.add_argument("--zone", default="zone.json", help="zone disegnate con casa.zone_a_clic, se ci sono")
+    lettore.add_argument("--zone", default="zone.json", help="zone disegnate con casa.collega, se ci sono")
     scelte = lettore.parse_args(argomenti)
 
     backend = leggi_backend(scelte.env)

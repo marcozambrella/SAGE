@@ -3,7 +3,8 @@
 - Personalizzazione: quello che la famiglia imposta nella web app, salvato sul server per la sua casa (Marco, 06/12);
   il programma di casa la scarica. Quella della casa demo la manda il programma di casa di Marco dal file locale.
 - ConfigurazioneCasa: il file locale del programma di casa, con le sorgenti e le zone delle telecamere.
-  Gli indirizzi delle telecamere non passano mai dal server (D21): la web app crea il file nel browser.
+  Gli indirizzi delle telecamere non passano mai dal server (D21): il file lo salva la pagina per collegare le
+  telecamere, sul PC di casa (casa/collega.py, Marco 07/12).
 """
 
 from typing import Annotated, Literal
@@ -60,7 +61,7 @@ class TelecameraPrevista(BaseModel):
     id: str
     nome: str
     stanza: str
-    # Scelti nella web app, finiscono nel file di configurazione creato dal browser (Marco, 06/12).
+    # Scelti nella web app (Marco, 06/12); la pagina per collegare le telecamere li copia nel file locale.
     analizzatori: list[Analizzatore] = []
 
 

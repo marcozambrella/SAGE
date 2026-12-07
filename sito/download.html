@@ -6,7 +6,7 @@
   La web app la apre dalla pagina Cameras; anche il README del repo punta qui.
   - Web app: come in index.html, il segnaposto WEB_APP tra doppi trattini bassi lo sostituisce pubblica.sh; le righe
     con data-web-app spariscono finché l'indirizzo non c'è.
-  - Tasti e file citati devono restare uguali a casa/pacchetto/ (avvia, zone) e a casa/casa/zone_a_clic.py.
+  - File e pulsanti citati devono restare uguali a casa/pacchetto/ (avvia, collega) e a casa/casa/collega.html.
 -->
 <html lang="en">
   <head>
@@ -125,7 +125,7 @@
 
       <section class="sezione" id="passi" aria-labelledby="titolo-passi">
         <p class="occhiello">Step by step</p>
-        <h2 id="titolo-passi">Six steps, about 20 minutes</h2>
+        <h2 id="titolo-passi">Five steps, about 20 minutes</h2>
         <ol class="guida">
           <li class="scheda guida-passo">
             <span class="passo-numero">1</span>
@@ -147,55 +147,50 @@
           </li>
           <li class="scheda guida-passo">
             <span class="passo-numero">3</span>
-            <h3>Write the camera addresses</h3>
-            <p>On the <strong>Cameras</strong> page of the web app, write where each camera's video comes from:</p>
-            <ul class="lista-guida">
-              <li>
-                <strong>IP camera:</strong> its RTSP address, from the camera's manual or app, for example
-                <code>rtsp://user:password@192.168.1.20:554/stream1</code>.
-              </li>
-              <li>
-                <strong>Phone:</strong> install an IP camera app (for example IP Webcam on Android) and write the address
-                it shows, for example <code>http://192.168.1.30:8080/video</code>. Keep the phone plugged in.
-              </li>
-              <li><strong>The computer's webcam:</strong> write <code>0</code>.</li>
-            </ul>
-            <p>The addresses stay in your browser: they are never sent to the SAGE server.</p>
-          </li>
-          <li class="scheda guida-passo">
-            <span class="passo-numero">4</span>
-            <h3>Download the two files</h3>
+            <h3>Download your home's key</h3>
             <p>
-              On the same page, download <code>configurazione.json</code> (your cameras) and <code>sage.env</code> (your
-              home's private key) and put both in the <code>sage-home</code> folder.
+              On the <strong>Cameras</strong> page of the web app, download <code>sage.env</code> and put it in the
+              <code>sage-home</code> folder. It lets SAGE Home send events to your family's page.
             </p>
             <p>
               Keep <code>sage.env</code> private. If you lose it, download a new one: the old one stops working.
             </p>
           </li>
           <li class="scheda guida-passo">
-            <span class="passo-numero">5</span>
-            <h3>Draw the zones</h3>
+            <span class="passo-numero">4</span>
+            <h3>Connect the cameras</h3>
+            <p><strong>Windows:</strong> double-click <code>collega.bat</code>. <strong>macOS and Linux:</strong> run <code>./collega.sh</code> in the folder.</p>
             <p>
-              Some things need a place: the front door for exits, the bed for nights, the table for meals, the pill box
-              for medications, the bathroom door. Start the zone tool:
+              The first time it downloads the libraries (about 1 GB) and takes a few minutes. Then a page opens in the
+              browser with the cameras you added in the web app. For each one:
             </p>
-            <p><strong>Windows:</strong> double-click <code>zone.bat</code>. <strong>macOS and Linux:</strong> run <code>./zone.sh</code> in the folder.</p>
-            <p>A picture from each camera opens. Choose the kind of zone, then click its corners:</p>
             <ul class="lista-guida">
-              <li><kbd>1</kbd> front door, <kbd>2</kbd> bed, <kbd>3</kbd> table, <kbd>4</kbd> pill box, <kbd>5</kbd> bathroom door</li>
-              <li>click to add a corner, <kbd>Enter</kbd> to close the zone, <kbd>Backspace</kbd> to undo</li>
-              <li><kbd>N</kbd> next camera, <kbd>Esc</kbd> to finish. Every zone is saved as soon as you close it.</li>
+              <li>
+                <strong>Choose where the video comes from.</strong> The page looks for cameras on the home network:
+                click one under the camera. For an IP camera, write its user name and password and press
+                <strong>Find the address</strong>. For a phone, install an IP camera app (for example IP Webcam on
+                Android) and start it. For the computer's webcam, click <strong>This computer's webcam</strong>.
+              </li>
+              <li><strong>Check the picture:</strong> the camera appears live on the page.</li>
+              <li>
+                <strong>Draw the zones it needs</strong> (the page lists them): the front door for exits, the bed for
+                nights, the table for meals, the pill box for medications, the bathroom door. Choose the kind, press
+                <strong>Draw a zone</strong>, click its corners on the picture and press <strong>Close the zone</strong>.
+                Draw only the front door: every door you draw counts as a way out.
+              </li>
             </ul>
-            <p>Draw only the front door: every door you draw counts as a way out.</p>
+            <p>
+              Then press <strong>Save</strong>. Addresses, passwords and zones are saved on this computer and never
+              sent to the SAGE server.
+            </p>
           </li>
           <li class="scheda guida-passo">
-            <span class="passo-numero">6</span>
+            <span class="passo-numero">5</span>
             <h3>Start SAGE Home</h3>
             <p><strong>Windows:</strong> double-click <code>avvia.bat</code>. <strong>macOS and Linux:</strong> run <code>./avvia.sh</code> in the folder.</p>
             <p>
-              The first start downloads the libraries (about 1 GB) and takes a few minutes. When the Cameras page of the
-              web app says <strong>Connected</strong>, you are done: leave the window open and the computer on.
+              When the Cameras page of the web app says <strong>Connected</strong>, you are done: leave the window open
+              and the computer on.
             </p>
             <p>
               To start it by itself when the computer turns on: on Windows put a shortcut to <code>avvia.bat</code> in
@@ -217,8 +212,8 @@
           <article class="scheda">
             <h3>A new camera</h3>
             <p>
-              Add it in Settings, write its address on the Cameras page, download <code>configurazione.json</code>
-              again, draw its zones and start SAGE Home again.
+              Add it in Settings, start <code>collega</code> again to connect it and draw its zones, then close SAGE
+              Home and start it again.
             </p>
           </article>
         </div>
@@ -238,8 +233,13 @@
           <article class="scheda">
             <h3>A camera doesn't open</h3>
             <p>
-              Try its address in VLC (Media, Open Network Stream). If VLC can't play it, the address, the user name or
-              the password is wrong, or the camera is on another network.
+              Tapo cameras need a camera account (Tapo app, camera settings, Advanced settings); Ezviz cameras use the
+              user admin and the verification code on the sticker; some cameras need RTSP turned on in their app.
+              Cameras that work only through their own cloud (Ring, Nest, Arlo, Blink) can't be used.
+            </p>
+            <p>
+              You can try an address in VLC (Media, Open Network Stream). If VLC can't play it, the address, the user
+              name or the password is wrong, or the camera is on another network.
             </p>
           </article>
         </div>

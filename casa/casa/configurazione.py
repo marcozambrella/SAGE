@@ -1,8 +1,8 @@
 """File di configurazione locale del programma di casa, nel formato ConfigurazioneCasa dei contratti.
 
 Contiene le sorgenti delle telecamere e le zone: resta sul PC di casa e non va mai online (D21). Per le case dei
-clienti (Marco, 06/12) il file lo crea la web app nel browser e le zone stanno in un file a parte (zone.json, disegnate
-con casa.zone_a_clic), così scaricare di nuovo il file delle telecamere non le cancella.
+clienti (Marco, 07/12) tutti e due i file li salva la pagina per collegare le telecamere (casa.collega): le telecamere
+in configurazione.json, le zone in un file a parte (zone.json).
 """
 
 import datetime

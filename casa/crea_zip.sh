@@ -11,17 +11,18 @@ set -euo pipefail
 # posa s, porta, cibo, farmaci. Le altre varianti servono solo alle prove.
 PESI=(yolo26s-pose.pt yolo26n.pt cadute_s_5fps_2s.pt porta_yolo26n.pt cibo_yolo26n.pt farmaci_yolo26n.pt)
 # I file di casa/pacchetto/ che vanno alla radice dello zip.
-FILE_DI_AVVIO=(pyproject.toml README.txt avvia.sh avvia.bat zone.sh zone.bat)
+FILE_DI_AVVIO=(pyproject.toml README.txt avvia.sh avvia.bat collega.sh collega.bat)
 
 radice_repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 cartella_lavoro="$(mktemp -d)"
 copia="$cartella_lavoro/sage-home"
 trap 'rm -rf "$cartella_lavoro"' EXIT
 
-# 1. il codice: solo i file di git, così non entrano cache, pesi o file locali
+# 1. il codice: solo i file di git, così non entrano cache, pesi o file locali (con la pagina collega.html)
 mkdir -p "$copia"
 for pacchetto in contratti casa; do
-  for file in $(git -C "$radice_repo" ls-files "$pacchetto/pyproject.toml" "$pacchetto/$pacchetto/*.py"); do
+  for file in $(git -C "$radice_repo" ls-files "$pacchetto/pyproject.toml" "$pacchetto/$pacchetto/*.py" \
+                "$pacchetto/$pacchetto/*.html"); do
     mkdir -p "$copia/$(dirname "$file")"
     cp "$radice_repo/$file" "$copia/$file"
   done
