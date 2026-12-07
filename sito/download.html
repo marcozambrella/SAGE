@@ -6,7 +6,11 @@
   La web app la apre dalla pagina Cameras; anche il README del repo punta qui.
   - Web app: come in index.html, il segnaposto WEB_APP tra doppi trattini bassi lo sostituisce pubblica.sh; le righe
     con data-web-app spariscono finché l'indirizzo non c'è.
-  - File e pulsanti citati devono restare uguali a casa/pacchetto/ (avvia, collega) e a casa/casa/collega.html.
+  - File e pulsanti citati devono restare uguali a casa/pacchetto/ ("Start SAGE Home", "Connect cameras") e a
+    casa/casa/collega.html.
+  - Problemi (Marco, 07/12: "una guida comprendendo anche gli errori"): una scheda per ogni messaggio del programma,
+    con l'id a cui portano i link "Help: ...#problem-..." di casa/casa/aiuto.py, collega.py e program/sage.*.
+    Se si cambia un messaggio o un id lì, va cambiato anche qui.
 -->
 <html lang="en">
   <head>
@@ -64,7 +68,7 @@
       <nav class="menu" aria-label="Sections">
         <a href="#serve">What you need</a>
         <a href="#passi">Steps</a>
-        <a href="#problemi">Problems</a>
+        <a href="#problems">Problems</a>
       </nav>
       <a class="pulsante pulsante-principale pulsante-piccolo" data-web-app href="__WEB_APP__/#/cameras">Open the web app</a>
     </header>
@@ -84,7 +88,7 @@
           </a>
           <a class="pulsante pulsante-secondario" href="#passi">Read the steps first</a>
         </div>
-        <p class="nota-fonte">About 50 MB: the program, the recognition models and the start scripts. Free, for non-commercial use.</p>
+        <p class="nota-fonte">About 50 MB: the program, the recognition models and the start files. Free, for non-commercial use.</p>
       </section>
 
       <section class="sezione" id="serve" aria-labelledby="titolo-serve">
@@ -97,8 +101,12 @@
             ></span>
             <h3>A computer that stays on</h3>
             <p>
-              Windows 10 or 11, macOS or Linux, with 8 GB of memory and 5 GB of free space. A recent laptop is enough
-              for one or two cameras. It must stay on and must not go to sleep.
+              A Windows 10 or 11 PC with an Intel or AMD processor, or a Mac with an Apple chip (M1 or later) and macOS
+              15 or later. 8 GB of memory and 5 GB of free space. A recent laptop is enough for one or two cameras.
+            </p>
+            <p>
+              Not supported: Macs with an Intel processor, Windows PCs with an ARM processor (such as Snapdragon),
+              Chromebooks and tablets.
             </p>
           </article>
           <article class="scheda">
@@ -107,9 +115,10 @@
             ></span>
             <h3>Cameras or a phone</h3>
             <p>
-              IP cameras with an RTSP address, an old phone with an IP camera app, or the computer's own webcam. On the
-              same home Wi-Fi as the computer.
+              IP cameras that offer RTSP (most Tapo, Reolink, Ezviz, Hikvision, Dahua and Imou models), an old phone
+              with an IP camera app, or the computer's own webcam. On the same home Wi-Fi as the computer.
             </p>
+            <p>Cameras that work only through their own cloud (Ring, Nest, Arlo, Blink) can't be used.</p>
           </article>
           <article class="scheda">
             <span class="bolla"
@@ -125,45 +134,50 @@
 
       <section class="sezione" id="passi" aria-labelledby="titolo-passi">
         <p class="occhiello">Step by step</p>
-        <h2 id="titolo-passi">Five steps, about 20 minutes</h2>
+        <h2 id="titolo-passi">Three steps, about 20 minutes</h2>
         <ol class="guida">
           <li class="scheda guida-passo">
             <span class="passo-numero">1</span>
-            <h3>Install uv</h3>
-            <p>uv installs Python and everything SAGE Home needs, without touching the rest of the computer.</p>
-            <p><strong>Windows:</strong> open PowerShell and paste:</p>
-            <pre class="comando"><code>powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre>
-            <p><strong>macOS and Linux:</strong> open the Terminal and paste:</p>
-            <pre class="comando"><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
-            <p>Then close the window and open it again.</p>
-          </li>
-          <li class="scheda guida-passo">
-            <span class="passo-numero">2</span>
             <h3>Download and unzip SAGE Home</h3>
             <p>
               <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home.zip">Download sage-home.zip</a>
-              and unzip it in a folder where it can stay, for example <code>Documents\sage-home</code>.
+              and unzip it in a folder where it can stay.
+            </p>
+            <ul class="lista-guida">
+              <li>
+                <strong>Windows:</strong> right-click the zip, choose <strong>Extract All</strong> and pick your user
+                folder, for example <code>C:\Users\Anna\sage-home</code>. Avoid folders synced with OneDrive, such as
+                Documents or Desktop: SAGE Home downloads about 1 GB of files there.
+              </li>
+              <li><strong>Mac:</strong> double-click the zip in Downloads and move the <code>sage-home</code> folder to your home folder.</li>
+            </ul>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">2</span>
+            <h3>Download your home's key</h3>
+            <p>
+              On the <strong>Cameras</strong> page of the web app, press <strong>Download sage.env</strong>. You can
+              leave it in the Downloads folder: SAGE Home finds it there (or put it in the <code>sage-home</code>
+              folder).
+            </p>
+            <p>
+              Keep <code>sage.env</code> private: it lets SAGE Home send events to your family's page. If you download a
+              new one, the old one stops working.
             </p>
           </li>
           <li class="scheda guida-passo">
             <span class="passo-numero">3</span>
-            <h3>Download your home's key</h3>
+            <h3>Start SAGE Home and connect the cameras</h3>
             <p>
-              On the <strong>Cameras</strong> page of the web app, download <code>sage.env</code> and put it in the
-              <code>sage-home</code> folder. It lets SAGE Home send events to your family's page.
+              <strong>Windows:</strong> double-click <code>Start SAGE Home.bat</code>. <strong>Mac:</strong>
+              double-click <code>Start SAGE Home.command</code>.
             </p>
             <p>
-              Keep <code>sage.env</code> private. If you lose it, download a new one: the old one stops working.
+              The first time, the computer may ask whether you trust the file: see
+              <a href="#problem-security-windows">Windows</a> or <a href="#problem-security-mac">Mac</a>. Then SAGE
+              Home downloads what it needs: about 1 GB, 5 to 20 minutes, only the first time.
             </p>
-          </li>
-          <li class="scheda guida-passo">
-            <span class="passo-numero">4</span>
-            <h3>Connect the cameras</h3>
-            <p><strong>Windows:</strong> double-click <code>collega.bat</code>. <strong>macOS and Linux:</strong> run <code>./collega.sh</code> in the folder.</p>
-            <p>
-              The first time it downloads the libraries (about 1 GB) and takes a few minutes. Then a page opens in the
-              browser with the cameras you added in the web app. For each one:
-            </p>
+            <p>A page opens in the browser with the cameras you added in the web app. For each one:</p>
             <ul class="lista-guida">
               <li>
                 <strong>Choose where the video comes from.</strong> The page looks for cameras on the home network:
@@ -180,66 +194,209 @@
               </li>
             </ul>
             <p>
-              Then press <strong>Save</strong>. Addresses, passwords and zones are saved on this computer and never
-              sent to the SAGE server.
-            </p>
-          </li>
-          <li class="scheda guida-passo">
-            <span class="passo-numero">5</span>
-            <h3>Start SAGE Home</h3>
-            <p><strong>Windows:</strong> double-click <code>avvia.bat</code>. <strong>macOS and Linux:</strong> run <code>./avvia.sh</code> in the folder.</p>
-            <p>
-              When the Cameras page of the web app says <strong>Connected</strong>, you are done: leave the window open
-              and the computer on.
-            </p>
-            <p>
-              To start it by itself when the computer turns on: on Windows put a shortcut to <code>avvia.bat</code> in
-              the Startup folder (press <kbd>Win</kbd>+<kbd>R</kbd> and type <code>shell:startup</code>); on macOS add
-              <code>avvia.sh</code> to the Login Items; on Linux add it to the startup applications.
+              Press <strong>Save</strong>: SAGE Home starts by itself. When the Cameras page of the web app says
+              <strong>Connected</strong>, you are done. Addresses, passwords and zones stay on this computer.
             </p>
           </li>
         </ol>
       </section>
 
-      <section class="sezione" aria-labelledby="titolo-dopo">
-        <p class="occhiello">Later</p>
-        <h2 id="titolo-dopo">Changing things</h2>
+      <section class="sezione" id="window" aria-labelledby="titolo-finestra">
+        <p class="occhiello">While it runs</p>
+        <h2 id="titolo-finestra">Leave the window open</h2>
         <div class="griglia-due">
           <article class="scheda">
-            <h3>Medications, alerts, night hours</h3>
-            <p>Change them in the web app: SAGE Home picks them up by itself within 5 minutes.</p>
+            <h3>What the window says</h3>
+            <pre class="comando finestra"><code>SAGE Home is starting.
+Loading the recognition models for Anna's home (up to a minute)...
+Kitchen camera: connected.
+SAGE Home is running. Leave this window open and the computer on.
+2026-12-07 09:41:27  fall - Kitchen</code></pre>
+            <p>
+              Each event also appears here, with its time and room. If a camera loses the video the window says
+              <em>no video</em> and SAGE Home keeps trying by itself; it says <em>the video is back</em> when it
+              returns.
+            </p>
           </article>
           <article class="scheda">
-            <h3>A new camera</h3>
+            <h3>Keep the computer on</h3>
             <p>
-              Add it in Settings, start <code>collega</code> again to connect it and draw its zones, then close SAGE
-              Home and start it again.
+              While SAGE Home runs, Windows and Mac don't go to sleep (the screen can turn off). Don't close the
+              laptop lid and keep it plugged in.
+            </p>
+            <p>
+              To start SAGE Home by itself when the computer turns on: on Windows press <kbd>Win</kbd>+<kbd>R</kbd>,
+              type <code>shell:startup</code> and put a shortcut to <code>Start SAGE Home.bat</code> in the folder
+              that opens; on a Mac open System Settings, General, Login Items and add
+              <code>Start SAGE Home.command</code>.
             </p>
           </article>
         </div>
       </section>
 
-      <section class="sezione" id="problemi" aria-labelledby="titolo-problemi">
-        <p class="occhiello">If something goes wrong</p>
-        <h2 id="titolo-problemi">Common problems</h2>
-        <div class="griglia-due">
+      <section class="sezione" aria-labelledby="titolo-dopo">
+        <p class="occhiello">Later</p>
+        <h2 id="titolo-dopo">Changing things</h2>
+        <div class="griglia-tre">
           <article class="scheda">
-            <h3>"Not connected yet" in the web app</h3>
+            <h3>Medications, alerts, night hours</h3>
+            <p>Change them in the web app: SAGE Home picks them up by itself within 5 minutes.</p>
+          </article>
+          <article class="scheda">
+            <h3>Cameras and zones</h3>
             <p>
-              Check that <code>sage.env</code> is in the folder and is the last one you downloaded, and that the
-              computer is online. SAGE Home keeps trying by itself every 30 seconds.
+              Add a camera in the web app's Settings, then double-click <code>Connect cameras</code> to connect it and
+              draw its zones. When you press Save, SAGE Home restarts by itself with the new cameras.
             </p>
           </article>
           <article class="scheda">
-            <h3>A camera doesn't open</h3>
+            <h3>Removing SAGE Home</h3>
             <p>
-              Tapo cameras need a camera account (Tapo app, camera settings, Advanced settings); Ezviz cameras use the
-              user admin and the verification code on the sticker; some cameras need RTSP turned on in their app.
-              Cameras that work only through their own cloud (Ring, Nest, Arlo, Blink) can't be used.
+              Close its window and delete the <code>sage-home</code> folder: everything SAGE Home installed is in there.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="sezione" id="problems" aria-labelledby="titolo-problemi">
+        <p class="occhiello">If something goes wrong</p>
+        <h2 id="titolo-problemi">Messages and what to do</h2>
+        <p class="sezione-sotto">
+          Every message of SAGE Home ends with a <em>Help</em> link that brings you to the right card below.
+        </p>
+
+        <h3 class="problemi-gruppo">Installing and starting</h3>
+        <div class="problemi">
+          <article class="scheda problema" id="problem-security-windows">
+            <h4>Windows: "Windows protected your PC" or "Do you want to run this file?"</h4>
+            <p>
+              Windows asks this the first time for files downloaded from the internet. Click <strong>More info</strong>
+              and then <strong>Run anyway</strong> (or <strong>Run</strong>).
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-security-mac">
+            <h4>Mac: "Start SAGE Home.command" Not Opened, or "Apple could not verify..."</h4>
+            <p>
+              Click <strong>Done</strong>, open <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>,
+              scroll down and click <strong>Open Anyway</strong> next to the SAGE Home file, then confirm. You need to
+              do this once for each of the two files.
             </p>
             <p>
-              You can try an address in VLC (Media, Open Network Stream). If VLC can't play it, the address, the user
-              name or the password is wrong, or the camera is on another network.
+              If the Mac asks whether Terminal may access the Downloads folder or the camera, click
+              <strong>Allow</strong>: SAGE Home looks for your key in Downloads and may use the webcam.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-computer">
+            <h4>"This computer can't run SAGE Home" or "This Mac can't run SAGE Home"</h4>
+            <p>
+              The recognition models need a Windows PC with an Intel or AMD processor, or a Mac with an Apple chip (M1
+              or later) and macOS 15 or later. On a Mac, check in Apple menu, About This Mac; update macOS if the chip
+              is Apple but the version is older. Otherwise use another computer in the house.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-install">
+            <h4>"Couldn't install the tools SAGE Home needs" or "Couldn't download what SAGE Home needs"</h4>
+            <p>
+              Check that the computer is online and has 5 GB of free space, then start SAGE Home again: it continues
+              from where it stopped. A company network or an antivirus can block the download; try at home or allow
+              SAGE Home in the antivirus.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-key">
+            <h4>"Your home's key (sage.env) is missing" or "The SAGE server does not accept the key"</h4>
+            <p>
+              Download <code>sage.env</code> again from the Cameras page of the web app (only the last one you
+              downloaded works), leave it in Downloads or put it in the <code>sage-home</code> folder, and start SAGE
+              Home again. SAGE Home always uses the newest key it finds.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-already">
+            <h4>"SAGE Home is already running in another window"</h4>
+            <p>
+              Nothing to do: SAGE Home is already on. Look for its window in the taskbar (Windows) or in Terminal
+              (Mac). Running two copies would send every event twice.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-stopped">
+            <h4>"Something went wrong and SAGE Home stopped"</h4>
+            <p>
+              Start SAGE Home again. If it happens again, send the file <code>sage-home-errors.txt</code> (in the
+              <code>program</code> folder inside <code>sage-home</code>; the message shows where) to whoever helps you
+              with SAGE.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="problemi-gruppo">Connecting the cameras</h3>
+        <div class="problemi">
+          <article class="scheda problema" id="problem-browser">
+            <h4>The camera page did not open</h4>
+            <p>
+              The window shows its address, for example <code>http://127.0.0.1:52811/</code>: copy it into the browser.
+              The page works only on this computer.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-not-found">
+            <h4>"Nothing found on the home network"</h4>
+            <p>
+              Check that the cameras are on and connected to the same Wi-Fi as the computer (not a guest network). For a
+              phone, start the server in the IP camera app. You can always write the address by hand.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-camera">
+            <h4>"No video from this address", "No video from this camera" or "no video" in the window</h4>
+            <ul class="lista-guida">
+              <li>Check that the camera is on and on the same Wi-Fi as the computer.</li>
+              <li>
+                Tapo: create a camera account in the Tapo app (camera settings, Advanced settings, Camera account) and
+                use that, not your Tapo login. Ezviz: user <code>admin</code> and the verification code on the camera's
+                sticker. Reolink, Hikvision, Dahua: the admin user. Some cameras need RTSP turned on in their app.
+              </li>
+              <li>
+                Cameras that work only through their own cloud (Ring, Nest, Arlo, Blink) can't be used.
+              </li>
+              <li>
+                You can try an address in VLC (Media, Open Network Stream). If VLC can't play it either, the address,
+                the user name or the password is wrong.
+              </li>
+            </ul>
+          </article>
+          <article class="scheda problema" id="problem-webcam">
+            <h4>"No picture from this webcam"</h4>
+            <p>
+              A webcam can be used by one program at a time: close video calls or camera apps, and if SAGE Home is
+              running, close its window, connect the webcam and start SAGE Home again. On a Mac, allow Terminal in
+              System Settings, Privacy &amp; Security, Camera.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-zones">
+            <h4>"draw the bathroom door", "draw the bed" or "no bed found in the picture"</h4>
+            <p>
+              Some things need a zone on the picture. Double-click <code>Connect cameras</code>, draw the zone the
+              message names and press Save: SAGE Home restarts by itself.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="problemi-gruppo">While it runs</h3>
+        <div class="problemi">
+          <article class="scheda problema" id="problem-server">
+            <h4>"No connection to the SAGE server" or "The SAGE server is not answering"</h4>
+            <p>
+              Check the internet connection. SAGE Home keeps the events on this computer and sends them when the
+              connection is back, then writes <em>Connected to the SAGE server again</em>. The server can take a minute
+              to wake up after a quiet period: that is normal.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-setup">
+            <h4>"Your home is not set up yet"</h4>
+            <p>Finish the setup in the web app (name, medications, cameras). SAGE Home waits and starts by itself.</p>
+          </article>
+          <article class="scheda problema" id="problem-connected">
+            <h4>The web app says "Not connected yet" or "Is the computer on?"</h4>
+            <p>
+              Check that the SAGE Home window is open, that the computer is on and not asleep, and that it is online.
+              If you downloaded a new <code>sage.env</code>, start SAGE Home again so it uses the new one.
             </p>
           </article>
         </div>
@@ -274,5 +431,17 @@
     <footer class="piede">
       <p>SAGE is a hackathon prototype, not a medical device. It does not replace care, supervision or a doctor.</p>
     </footer>
+    <script>
+      // Arrivando da un link "Help" di SAGE Home (download.html#problem-...): il browser scorre alla scheda prima che
+      // arrivino i caratteri, che poi accorciano il testo sopra e la spostano; a caratteri pronti la si rimette in vista.
+      if (location.hash !== "") {
+        document.fonts.ready.then(function () {
+          const voce = document.getElementById(location.hash.slice(1));
+          if (voce !== null) {
+            voce.scrollIntoView();
+          }
+        });
+      }
+    </script>
   </body>
 </html>

@@ -10,43 +10,49 @@ set -euo pipefail
 # I pesi che il programma usa di base (casa/casa/percezione.py e principale.py): posa s, oggetti n, cadute della
 # posa s, porta, cibo, farmaci. Le altre varianti servono solo alle prove.
 PESI=(yolo26s-pose.pt yolo26n.pt cadute_s_5fps_2s.pt porta_yolo26n.pt cibo_yolo26n.pt farmaci_yolo26n.pt)
-# I file di casa/pacchetto/ che vanno alla radice dello zip.
-FILE_DI_AVVIO=(pyproject.toml README.txt avvia.sh avvia.bat collega.sh collega.bat)
+# Nella cartella sage-home (Marco, 07/12: semplice per la famiglia) ci sono solo i due doppi clic per Windows e Mac,
+# il README e la licenza; il resto sta in program/ (codice, pesi, librerie e, dopo la prima volta, uv e Python).
+FILE_IN_CIMA=("Start SAGE Home.bat" "Connect cameras.bat" "Start SAGE Home.command" "Connect cameras.command" README.txt)
+FILE_IN_PROGRAM=(pyproject.toml sage.bat sage.sh)
 
 radice_repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 cartella_lavoro="$(mktemp -d)"
 copia="$cartella_lavoro/sage-home"
+programma="$copia/program"
 trap 'rm -rf "$cartella_lavoro"' EXIT
 
 # 1. il codice: solo i file di git, così non entrano cache, pesi o file locali (con la pagina collega.html)
-mkdir -p "$copia"
+mkdir -p "$programma"
 for pacchetto in contratti casa; do
   for file in $(git -C "$radice_repo" ls-files "$pacchetto/pyproject.toml" "$pacchetto/$pacchetto/*.py" \
                 "$pacchetto/$pacchetto/*.html"); do
-    mkdir -p "$copia/$(dirname "$file")"
-    cp "$radice_repo/$file" "$copia/$file"
+    mkdir -p "$programma/$(dirname "$file")"
+    cp "$radice_repo/$file" "$programma/$file"
   done
 done
 cp "$radice_repo/LICENSE" "$copia/"
 
-# 2. gli script di avvio e il pyproject ridotto
-for file in "${FILE_DI_AVVIO[@]}"; do
-  cp "$radice_repo/casa/pacchetto/$file" "$copia/"
+# 2. i doppi clic, il README, il pyproject ridotto e la preparazione comune (i permessi di esecuzione restano)
+for file in "${FILE_IN_CIMA[@]}"; do
+  cp -p "$radice_repo/casa/pacchetto/$file" "$copia/"
+done
+for file in "${FILE_IN_PROGRAM[@]}"; do
+  cp -p "$radice_repo/casa/pacchetto/$file" "$programma/"
 done
 
 # 3. i pesi
-mkdir -p "$copia/pesi"
+mkdir -p "$programma/pesi"
 for peso in "${PESI[@]}"; do
   if [ ! -f "$radice_repo/pesi/$peso" ]; then
     echo "ERRORE: manca pesi/$peso" >&2
     exit 1
   fi
-  cp "$radice_repo/pesi/$peso" "$copia/pesi/"
+  cp "$radice_repo/pesi/$peso" "$programma/pesi/"
 done
 
 # 4. le versioni esatte delle librerie e di Python, le stesse su ogni PC di casa
-echo "3.12" > "$copia/.python-version"
-(cd "$copia" && uv lock -q)
+echo "3.12" > "$programma/.python-version"
+(cd "$programma" && uv lock -q)
 
 # 5. lo zip
 mkdir -p "$radice_repo/runs"

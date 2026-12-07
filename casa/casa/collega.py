@@ -5,6 +5,8 @@ programma di casa legge all'avvio. Dal server arrivano solo nomi, stanze e anali
 
 Uso, nella cartella del programma di casa (sage.env scaricato dalla pagina Cameras della web app):
     uv run python -m casa.collega --env sage.env
+La prima volta la apre da solo anche il programma di casa, se non trova configurazione.json: dopo il salvataggio la
+pagina si chiude e il programma parte (apri_pagina con fino_al_salvataggio).
 Da dove può arrivare il video:
 - telecamera IP: si cercano nella rete di casa gli apparecchi con la porta RTSP aperta; con utente e password della
   telecamera si provano gli indirizzi delle marche più diffuse, con il flusso piccolo per lo standby se c'è;
@@ -21,6 +23,8 @@ import json
 import os
 from pathlib import Path
 import socket
+import subprocess
+import sys
 import threading
 import urllib.parse
 import urllib.request
@@ -31,6 +35,7 @@ from dotenv import load_dotenv
 
 from contratti.configurazione import ConfigurazioneCasa, Personalizzazione, TelecameraLocale, TelecameraPrevista, Zona
 
+from casa.aiuto import aiuto, esegui_con_aiuto, silenzia_avvisi, trova_chiave
 from casa.configurazione import leggi_configurazione, leggi_zone, salva_zone
 from casa.impostazioni import PERCORSO_PERSONALIZZAZIONE
 from casa.invio import Backend
@@ -144,6 +149,38 @@ def indirizzo_nella_rete() -> str | None:
         presa.close()
 
 
+def indirizzo_del_router() -> str | None:
+    """Il router di casa (l'uscita verso internet): alcuni, come la Freebox, hanno un server video per la TV e
+    sembrerebbero telecamere. Si chiede al sistema; None se non si riesce a saperlo."""
+    try:
+        if sys.platform == "win32":
+            # righe "0.0.0.0  0.0.0.0  <router>  <questo PC>  <metrica>": numeri, uguali in ogni lingua di Windows
+            testo = subprocess.run(["route", "print", "-4", "0.0.0.0"], capture_output=True, text=True,
+                                   timeout=5).stdout
+            for riga in testo.splitlines():
+                parti = riga.split()
+                if len(parti) == 5 and parti[0] == "0.0.0.0" and parti[1] == "0.0.0.0":
+                    return parti[2]
+        elif sys.platform == "darwin":
+            testo = subprocess.run(["route", "-n", "get", "default"], capture_output=True, text=True,
+                                   timeout=5).stdout
+            for riga in testo.splitlines():
+                if riga.strip().startswith("gateway:"):
+                    return riga.split(":", 1)[1].strip()
+        else:
+            # /proc/net/route: la riga con destinazione 00000000, router in esadecimale al contrario
+            for riga in Path("/proc/net/route").read_text().splitlines()[1:]:
+                parti = riga.split()
+                if parti[1] == "00000000":
+                    numeri = []
+                    for posizione in [6, 4, 2, 0]:
+                        numeri.append(str(int(parti[2][posizione:posizione + 2], 16)))
+                    return ".".join(numeri)
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        return None
+    return None
+
+
 def porta_aperta(prova: tuple[str, int]) -> bool:
     """prova = (ip, porta): True se qualcuno risponde su quella porta."""
     try:
@@ -151,6 +188,19 @@ def porta_aperta(prova: tuple[str, int]) -> bool:
             return True
     except OSError:
         return False
+
+
+def risponde_rtsp(ip: str) -> bool:
+    """True se l'apparecchio con la porta 554 aperta parla davvero RTSP (OPTIONS, senza utente né password): così un
+    router con quella porta aperta non compare tra le telecamere."""
+    domanda = "OPTIONS rtsp://" + ip + ":" + str(PORTA_RTSP) + "/ RTSP/1.0\r\nCSeq: 1\r\n\r\n"
+    try:
+        with socket.create_connection((ip, PORTA_RTSP), timeout=2) as presa:
+            presa.sendall(domanda.encode("ascii"))
+            risposta = presa.recv(2000).decode("latin-1")
+    except OSError:
+        return False
+    return risposta.startswith("RTSP/1.0")
 
 
 def pagina_contiene(ip: str, porta: int, parola: str) -> bool:
@@ -164,12 +214,13 @@ def pagina_contiene(ip: str, porta: int, parola: str) -> bool:
 
 
 def cerca_nella_rete() -> dict:
-    """Telecamere IP (porta RTSP aperta) e telefoni con un'app da telecamera, tra i 254 indirizzi della rete di casa
-    (si suppone una rete /24, quella dei router di casa)."""
+    """Telecamere IP (porta RTSP aperta e risposta RTSP, router escluso) e telefoni con un'app da telecamera, tra i
+    254 indirizzi della rete di casa (si suppone una rete /24, quella dei router di casa)."""
     mio = indirizzo_nella_rete()
     if mio is None:
         return {"telecamere": [], "telefoni": []}
     base = mio.rsplit(".", 1)[0]
+    router = indirizzo_del_router()
     prove = []
     for numero in range(1, 255):
         ip = base + "." + str(numero)
@@ -185,7 +236,8 @@ def cerca_nella_rete() -> dict:
             continue
         ip, porta = prove[indice]
         if porta == PORTA_RTSP:
-            telecamere.append({"ip": ip})
+            if ip != router and risponde_rtsp(ip):
+                telecamere.append({"ip": ip})
             continue
         for nome, porta_app, percorso, parola in APP_TELEFONO:
             if porta == porta_app and pagina_contiene(ip, porta, parola):
@@ -214,7 +266,7 @@ def trova_indirizzo(ip: str, utente: str, password: str) -> dict:
             sorgente_piccola = None
         return {"sorgente": sorgente, "sorgente_piccola": sorgente_piccola, "marca": marca}
     return {"errore": "No video from this camera. Check the user name and password (the camera's own account, not "
-                      "the app's), or write the address from the camera's manual."}
+                      "the app's), or write the address from the camera's manual.", "aiuto": "problem-camera"}
 
 
 def zone_richieste(prevista: TelecameraPrevista) -> list[str]:
@@ -228,8 +280,12 @@ def zone_richieste(prevista: TelecameraPrevista) -> list[str]:
 class Stato:
     """Quello che la pagina condivide tra una richiesta e l'altra."""
 
-    def __init__(self, backend: Backend, percorso_configurazione: str, percorso_zone: str):
+    def __init__(self, backend: Backend, percorso_configurazione: str, percorso_zone: str,
+                 prima_volta: bool = False):
         self.backend = backend
+        # aperta dal programma di casa alla prima accensione: dopo il salvataggio il programma parte da solo
+        self.prima_volta = prima_volta
+        self.salvato = threading.Event()
         self.percorso_configurazione = percorso_configurazione
         self.percorso_zone = percorso_zone
         self.previste: list[TelecameraPrevista] = []   # dal server, all'ultima apertura della pagina
@@ -240,13 +296,14 @@ class Stato:
         """Le telecamere della web app con quello che c'è già sul PC (indirizzi e zone), o il problema da mostrare."""
         codice, contenuto = self.backend.scarica(PERCORSO_PERSONALIZZAZIONE)
         if codice == 401:
-            return {"errore": "The key in sage.env is not valid any more: download a new sage.env from the Cameras "
-                              "page of the web app, put it in this folder and start again."}
+            return {"errore": "The key in sage.env is not valid any more: download sage.env again from the Cameras "
+                              "page of the web app and start again.", "aiuto": "problem-key"}
         if codice == 404:
-            return {"errore": "The home is not set up yet: finish the setup in the web app, then try again."}
+            return {"errore": "Your home is not set up yet: finish the setup in the web app, then try again.",
+                    "aiuto": "problem-setup"}
         if codice != 200:
-            return {"errore": "The SAGE server is not answering (it may be waking up, or the network is down). "
-                              "Try again in a minute."}
+            return {"errore": "The SAGE server is not answering (it may be waking up, or the internet is down). "
+                              "Try again in a minute.", "aiuto": "problem-server"}
         personalizzazione = Personalizzazione.model_validate_json(contenuto)
         self.previste = personalizzazione.telecamere
         locali = {}
@@ -275,7 +332,8 @@ class Stato:
                 "sorgente_piccola": sorgente_piccola,
                 "zone": zone_telecamera,
             })
-        return {"errore": "", "nome": personalizzazione.anziano.nome, "telecamere": lista}
+        return {"errore": "", "nome": personalizzazione.anziano.nome, "telecamere": lista,
+                "prima_volta": self.prima_volta}
 
     def cerca(self) -> dict:
         """Ricerca nella rete e webcam del PC. Una webcam già aperta dalla pagina non si riapre: si conta trovata."""
@@ -307,8 +365,13 @@ class Stato:
             riuscito, immagine = cattura.read()
         if not riuscito:
             cattura.release()
+            if sorgente.isdigit():
+                # una webcam la può usare un programma alla volta
+                return {"ok": False, "errore": "No picture from this webcam. If SAGE Home or another program "
+                                               "(video calls, camera app) is using it, close it and try again.",
+                        "aiuto": "problem-webcam"}
             return {"ok": False, "errore": "No video from this address. Check it, and check that the camera is on and "
-                                           "on the same network as this computer."}
+                                           "on the same network as this computer.", "aiuto": "problem-camera"}
         with self.serratura:
             self.anteprime[telecamera_id] = Anteprima(sorgente, cattura, immagine)
         return {"ok": True}
@@ -348,7 +411,9 @@ class Stato:
         testo = configurazione.model_dump_json(indent=2, exclude_none=True)
         Path(self.percorso_configurazione).write_text(testo, encoding="utf-8")
         salva_zone(self.percorso_zone, zone)
-        return {"errore": "", "salvate": len(telecamere), "senza_indirizzo": senza_indirizzo}
+        self.salvato.set()
+        return {"errore": "", "salvate": len(telecamere), "senza_indirizzo": senza_indirizzo,
+                "prima_volta": self.prima_volta}
 
     def ferma(self) -> None:
         with self.serratura:
@@ -449,6 +514,33 @@ class Richiesta(BaseHTTPRequestHandler):
             self.rispondi(404, "text/plain", b"not found")
 
 
+def apri_pagina(backend: Backend, percorso_configurazione: str, percorso_zone: str, porta: int, apri_browser: bool,
+                fino_al_salvataggio: bool) -> None:
+    """Serve la pagina su 127.0.0.1. Con fino_al_salvataggio (prima accensione del programma di casa) si ferma al
+    primo salvataggio riuscito e chiude le telecamere, che servono al programma; altrimenti finché si chiude la
+    finestra."""
+    # solo 127.0.0.1: dagli altri apparecchi della rete la pagina non si vede
+    server = ServerPagina(("127.0.0.1", porta), Richiesta)
+    server.stato = Stato(backend, percorso_configurazione, percorso_zone, fino_al_salvataggio)
+    indirizzo = "http://127.0.0.1:" + str(server.server_address[1]) + "/"
+    print("Camera setup page: " + indirizzo)
+    print("If the browser did not open by itself, copy that address into it.")
+    if apri_browser:
+        webbrowser.open(indirizzo)
+    try:
+        if fino_al_salvataggio:
+            filo = threading.Thread(target=server.serve_forever, daemon=True)
+            filo.start()
+            server.stato.salvato.wait()
+            server.shutdown()
+            print("Cameras saved.")
+        else:
+            server.serve_forever()
+    finally:
+        server.stato.ferma()
+        server.server_close()
+
+
 def main(argomenti: list | None = None) -> None:
     lettore = argparse.ArgumentParser(description="Pagina per collegare le telecamere di SAGE")
     lettore.add_argument("--env", default="sage.env", help="file con INDIRIZZO_BACKEND e TOKEN_CASA")
@@ -458,30 +550,16 @@ def main(argomenti: list | None = None) -> None:
     lettore.add_argument("--senza-browser", action="store_true", help="non aprire il browser (per le prove)")
     scelte = lettore.parse_args(argomenti)
 
+    silenzia_avvisi()
+    if Path(scelte.env).name == "sage.env":
+        trova_chiave(scelte.env)
     backend = leggi_chiave(scelte.env)
     if backend is None:
-        raise SystemExit("sage.env with INDIRIZZO_BACKEND and TOKEN_CASA is missing: "
-                         "download it from the Cameras page of the web app and put it in this folder")
-    # gli indirizzi che non si aprono li spiega la pagina: niente avvisi di OpenCV e FFmpeg nel terminale del cliente
-    # (FFmpeg legge la variabile quando si apre la prima telecamera)
-    os.environ["OPENCV_FFMPEG_LOGLEVEL"] = "-8"
-    cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)
-    # solo 127.0.0.1: dagli altri apparecchi della rete la pagina non si vede
-    server = ServerPagina(("127.0.0.1", scelte.porta), Richiesta)
-    server.stato = Stato(backend, scelte.configurazione, scelte.zone)
-    indirizzo = "http://127.0.0.1:" + str(server.server_address[1]) + "/"
-    print("SAGE camera setup: " + indirizzo)
-    print("If the browser did not open, open that address. Close this window when you are done.")
-    if not scelte.senza_browser:
-        webbrowser.open(indirizzo)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.stato.ferma()
-        server.server_close()
+        raise SystemExit("Your home's key (sage.env) is missing: download it from the Cameras page of the web app. "
+                         "SAGE Home finds it in the Downloads folder or in its own folder. " + aiuto("problem-key"))
+    print("Connect the cameras: the page opens in the browser. Close this window when you are done.")
+    apri_pagina(backend, scelte.configurazione, scelte.zone, scelte.porta, not scelte.senza_browser, False)
 
 
 if __name__ == "__main__":
-    main()
+    esegui_con_aiuto(main)

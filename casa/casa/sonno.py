@@ -33,6 +33,7 @@ import numpy as np
 from contratti.configurazione import TelecameraLocale
 from contratti.eventi import EventoSonno, Fonte, ValoriSonno
 
+from casa.aiuto import aiuto
 from casa.percezione import Oggetto, Osservazione, Persona, foto_prova
 from casa.scheletro import ANCA_DX, ANCA_SX, media_dei_punti
 from casa.zone import zone_del_tipo
@@ -141,6 +142,7 @@ class AnalizzatoreSonno:
 
     def __init__(self, telecamera: TelecameraLocale, rilevatore: RilevatoreLetti | None = None):
         self.telecamera_id = telecamera.id
+        self.nome_telecamera = telecamera.nome   # per il messaggio alla famiglia
         self.stanza = telecamera.stanza
         self.rilevatore = rilevatore
         self.zone = zone_del_tipo(telecamera, "letto")
@@ -173,7 +175,8 @@ class AnalizzatoreSonno:
                         self.confidenza_letto = letto.confidenza
         if self.box_del_letto() is None and not self.avviso_dato:
             self.avviso_dato = True
-            print("camera " + self.telecamera_id + ": bed not found, draw the bed zone")
+            print(self.nome_telecamera + ": no bed found in the picture. Draw the bed zone (Connect cameras). "
+                  + aiuto("problem-zones"))
 
     def box_del_letto(self) -> np.ndarray | None:
         if self.box_rilevato is not None:

@@ -5,16 +5,19 @@ SAGE Home runs on a computer in the house, which stays on. It reads the cameras 
 recognises falls, exits, drinks, medications, meals and nights, and sends only the events to the SAGE web app.
 The video never leaves the house.
 
-Step-by-step guide: https://marcozambrella.github.io/SAGE/download.html
+How to start
+1. On the Cameras page of the web app, download sage.env (your home's key). You can leave it in Downloads:
+   SAGE Home finds it there.
+2. Double-click "Start SAGE Home" (Windows: Start SAGE Home.bat, Mac: Start SAGE Home.command).
+   The first time it downloads what it needs (about 1 GB, 5 to 20 minutes). Then a page opens in the browser:
+   connect each camera, draw its zones and press Save. SAGE Home then starts by itself.
+3. Leave the window open and the computer on.
 
-In short:
-1. Install uv: https://docs.astral.sh/uv/getting-started/installation/
-2. From the Cameras page of the web app, download sage.env into this folder.
-3. Connect the cameras: a page opens in the browser, where you find each camera, see it live and draw its zones.
-   Windows: double-click collega.bat    Linux and macOS: ./collega.sh
-   The first time it downloads the libraries (about 1 GB) and takes a few minutes.
-4. Start SAGE Home and leave it running:
-   Windows: double-click avvia.bat      Linux and macOS: ./avvia.sh
+To change the cameras later, double-click "Connect cameras": SAGE Home picks up the changes by itself.
+On Linux, run the .command files from a terminal, for example: ./"Start SAGE Home.command"
+
+Step-by-step guide, and what every message means: https://marcozambrella.github.io/SAGE/download.html
+To remove SAGE Home, delete this folder.
 
 Keep sage.env private: it is your home's key. If you lose it, download a new one from the web app.
 

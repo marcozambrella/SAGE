@@ -7,7 +7,8 @@ scaduto, errore 5xx) gli eventi restano nel registro locale e si rimandano al gi
 l'evento è sbagliato (400, 422) rimandarli uguali non serve: diventano "rifiutati" nel registro, con il messaggio,
 ed escono dalla coda. Gli altri 4xx (token sbagliato, indirizzo sbagliato, troppe richieste) non sono colpa
 dell'evento: si ritentano, scrivendolo nel log (Marco, 24/11).
-Il token sta nel file .env, mai nel repo.
+Messaggi per la famiglia (Marco, 07/12): uno quando il server non risponde e uno quando torna, non uno a tentativo;
+la chiave rifiutata si dice una volta sola. Il token sta nel file .env, mai nel repo.
 """
 
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from pydantic import TypeAdapter
 from contratti.configurazione import Personalizzazione
 from contratti.eventi import Evento
 
+from casa.aiuto import aiuto
 from casa.registro import RegistroLocale
 
 LETTORE_LISTA_EVENTI = TypeAdapter(list[Evento])
@@ -44,6 +46,27 @@ class Backend:
     def __init__(self, indirizzo: str, token: str):
         self.indirizzo = indirizzo.rstrip("/")
         self.token = token
+        self.raggiungibile = True       # per scrivere una volta sola che il server non risponde, e quando torna
+        self.chiave_rifiutata = False   # per scrivere una volta sola che la chiave non vale più
+
+    def non_risponde(self) -> None:
+        if self.raggiungibile:
+            print("No connection to the SAGE server: SAGE Home keeps the events on this computer and sends them when "
+                  "the connection is back. " + aiuto("problem-server"))
+        self.raggiungibile = False
+
+    def risponde(self) -> None:
+        if not self.raggiungibile:
+            print("Connected to the SAGE server again.")
+        self.raggiungibile = True
+        self.chiave_rifiutata = False
+
+    def rifiuta_la_chiave(self) -> None:
+        if not self.chiave_rifiutata:
+            print("The SAGE server does not accept the key in sage.env (a newer one was downloaded?): download "
+                  "sage.env again from the Cameras page of the web app and start SAGE Home again. "
+                  + aiuto("problem-key"))
+        self.chiave_rifiutata = True
 
     def richiesta(self, metodo: str, percorso: str, corpo: bytes) -> Risposta:
         intestazioni = {"Authorization": "Bearer " + self.token, "Content-Type": "application/json"}
@@ -51,34 +74,42 @@ class Backend:
                                            method=metodo)
         try:
             with urllib.request.urlopen(richiesta, timeout=SECONDI_ATTESA_RISPOSTA) as risposta:
-                return Risposta("ok", json.loads(risposta.read()))
+                dati = json.loads(risposta.read())
+            self.risponde()
+            return Risposta("ok", dati)
         except urllib.error.HTTPError as errore:
             # il backend ha risposto con un errore: si tiene il codice e il suo messaggio
             testo = errore.read().decode("utf-8", errors="replace")
             messaggio = str(errore.code) + " " + testo
             messaggio = messaggio[:LUNGHEZZA_MASSIMA_ERRORE]
-            print("server: " + metodo + " " + percorso + " → " + messaggio)
             if errore.code in CODICI_EVENTO_SBAGLIATO:
                 return Risposta("rifiutata", None, messaggio)
-            if 400 <= errore.code < 500:
-                print("server: error " + str(errore.code) + " not caused by the events (token? address?): trying again")
+            if errore.code == 401:
+                self.rifiuta_la_chiave()
+            else:
+                # 5xx: il server si sta svegliando o ha un problema; gli altri 4xx si ritentano allo stesso modo
+                self.non_risponde()
             return Risposta("da_ritentare", None, messaggio)
         except (OSError, ValueError) as errore:
             # OSError: rete assente o tempo scaduto; ValueError: risposta che non è JSON
-            print("server: " + metodo + " " + percorso + " failed: " + str(errore))
+            self.non_risponde()
             return Risposta("da_ritentare", None, str(errore))
 
     def scarica(self, percorso: str) -> tuple[int, bytes]:
-        """GET con il token: codice della risposta (0 se il server non risponde) e contenuto."""
+        """GET con il token: codice della risposta (0 se il server non risponde) e contenuto. I messaggi sul codice
+        li scrive chi chiama (impostazioni.py), qui solo quello sulla rete."""
         intestazioni = {"Authorization": "Bearer " + self.token}
         richiesta = urllib.request.Request(self.indirizzo + percorso, headers=intestazioni)
         try:
             with urllib.request.urlopen(richiesta, timeout=SECONDI_ATTESA_RISPOSTA) as risposta:
-                return risposta.status, risposta.read()
+                codice = risposta.status
+                contenuto = risposta.read()
+            self.risponde()
+            return codice, contenuto
         except urllib.error.HTTPError as errore:
             return errore.code, b""
-        except OSError as errore:
-            print("server: GET " + percorso + " failed: " + str(errore))
+        except OSError:
+            self.non_risponde()
             return 0, b""
 
     def invia_personalizzazione(self, personalizzazione: Personalizzazione) -> bool:

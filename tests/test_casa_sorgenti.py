@@ -285,11 +285,22 @@ def test_flusso_caduto_si_ricollega(monkeypatch, capsys, attese_brevi):
     assert apertura.aperture >= 3
     assert not flusso.finita
     registro = capsys.readouterr().out
-    assert "camera ingresso: lost, trying again in 0.01 s" in registro
-    assert "camera ingresso: lost, trying again in 0.02 s" in registro
-    assert "camera ingresso: connected again" in registro
+    assert "ingresso: connected." in registro
+    # un messaggio solo per la caduta, anche se la prima riapertura non riesce (Marco, 07/12: niente riga a tentativo)
+    assert registro.count("ingresso: no video.") == 1
+    assert "ingresso: the video is back." in registro
     # mai l'indirizzo nel registro
     assert "rtsp://" not in registro
+
+
+def test_telecamera_spenta_all_avvio_non_ferma_il_programma(monkeypatch, attese_brevi):
+    # apri_sorgente apre i flussi dal vivo nel thread: niente errore se all'inizio la telecamera non risponde
+    catture = [CatturaFinta(0, 0, aperta=False), CatturaFinta(50, 100)]
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
+    flusso = apri_sorgente("rtsp://telecamera-finta", 1000, "Kitchen camera")
+    fotogramma = aspetta_fotogramma(flusso, 50)
+    flusso.ferma()
+    assert fotogramma is not None
 
 
 def test_attesa_crescente_con_tetto():

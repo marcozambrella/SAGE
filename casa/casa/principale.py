@@ -34,12 +34,14 @@ from contratti.configurazione import ConfigurazioneCasa, FasciaOraria, Personali
 from contratti.eventi import TIPI_URGENTI
 
 from casa.agitazione import AnalizzatoreAgitazione
+from casa.aiuto import aiuto, silenzia_avvisi, tieni_sveglio, trova_chiave, un_solo_sage
 from casa.alzata_notturna import AnalizzatoreAlzataNotturna, AnalizzatorePresenzaNotturna
 from casa.bagno import AnalizzatoreBagno
 from casa.bevuta import AnalizzatoreBevuta
 from casa.bottiglia_giorno import AnalizzatoreBottigliaGiorno
 from casa.caduta import AnalizzatoreCaduta, in_piedi
 from casa.classificatore_cadute import ClassificatoreCadute
+from casa.collega import apri_pagina
 from casa.configurazione import aggiungi_zone, dentro_fascia, leggi_configurazione
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
 from casa.impostazioni import (CARTELLA_FOTO_SCARICATE, ControlloImpostazioni, aspetta_personalizzazione,
@@ -90,6 +92,9 @@ SECONDI_A_RITMO_PIENO = 5.0           # di notte, dopo un cambiamento, a ritmo p
 PESI_PORTA = "pesi/porta_yolo26n.pt"
 PESI_CIBO = "pesi/cibo_yolo26n.pt"
 PESI_FARMACI = "pesi/farmaci_yolo26n.pt"
+
+MESSAGGIO_SENZA_CHIAVE = ("Your home's key (sage.env) is missing: download it from the Cameras page of the web app. "
+                          "SAGE Home finds it in the Downloads folder or in its own folder. " + aiuto("problem-key"))
 
 # Il nome di ogni tipo di evento nella riga stampata a ogni evento (testi per l'utente in inglese, Marco 06/12).
 NOMI_DEGLI_EVENTI = {
@@ -280,7 +285,8 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
             if len(zone_del_tipo(telecamera, "bagno")) > 0:
                 analizzatori.append(AnalizzatoreBagno(telecamera))
             else:
-                print("camera " + telecamera.id + ": bathroom visits need a bathroom door zone")
+                print(telecamera.nome + ": draw the bathroom door to count bathroom visits (Connect cameras). "
+                      + aiuto("problem-zones"))
         elif nome == "agitazione":
             analizzatori.append(AnalizzatoreAgitazione(telecamera))
         elif nome == "sonno":
@@ -288,9 +294,10 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
             if specialisti.letti is not None or len(zone_del_tipo(telecamera, "letto")) > 0:
                 analizzatori.append(AnalizzatoreSonno(telecamera, specialisti.letti))
             else:
-                print("camera " + telecamera.id + ": time in bed needs the detector or a bed zone")
+                print(telecamera.nome + ": draw the bed to measure time in bed (Connect cameras). "
+                      + aiuto("problem-zones"))
         else:
-            print("camera " + telecamera.id + ": analyser " + nome + " not available yet")
+            print(telecamera.nome + ": " + nome + " is not available yet.")
     return analizzatori
 
 
@@ -317,7 +324,8 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         sorgente_piccola = None
         if risparmio:
             sorgente_piccola = telecamera_locale.sorgente_piccola
-        sorgente = apri_sorgente(telecamera_locale.sorgente, fps, telecamera_locale.id, sorgente_piccola)
+        # nei messaggi delle sorgenti il nome della telecamera: è quello che la famiglia conosce (Marco, 07/12)
+        sorgente = apri_sorgente(telecamera_locale.sorgente, fps, telecamera_locale.nome, sorgente_piccola)
         segni = RilevatoreSegni(telecamera_locale, configurazione.personalizzazione.regole.portone_zona_id)
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
                                 segni)
@@ -337,9 +345,9 @@ def registra(eventi: list, registro: RegistroLocale, backend: Backend | None) ->
     c_e_un_urgente = False
     for evento in eventi:
         registro.salva(evento)
+        # per la famiglia quando, cosa e dove (Marco, 07/12: niente numeri tecnici come la confidenza)
         ora = evento.inizio.strftime("%Y-%m-%d %H:%M:%S")
-        print(ora + "  " + NOMI_DEGLI_EVENTI[evento.tipo] + "  " + evento.stanza + "  confidence "
-              + format(evento.confidenza, ".2f"))
+        print(ora + "  " + NOMI_DEGLI_EVENTI[evento.tipo] + " - " + evento.stanza)
         if evento.tipo in TIPI_URGENTI:
             c_e_un_urgente = True
     if c_e_un_urgente and backend is not None:
@@ -781,7 +789,6 @@ def leggi_backend(percorso_env: str) -> Backend | None:
     indirizzo = os.environ.get("INDIRIZZO_BACKEND")
     token = os.environ.get("TOKEN_CASA")
     if not indirizzo or not token:
-        print("INDIRIZZO_BACKEND or TOKEN_CASA missing: the events stay only in the local log")
         return None
     return Backend(indirizzo, token)
 
@@ -812,12 +819,37 @@ def main(argomenti: list | None = None) -> None:
     lettore.add_argument("--zone", default="zone.json", help="zone disegnate con casa.collega, se ci sono")
     scelte = lettore.parse_args(argomenti)
 
+    silenzia_avvisi()
+    # una copia sola (Marco, 07/12): due SAGE Home manderebbero ogni evento due volte e si contenderebbero la webcam
+    serratura = un_solo_sage()
+    if serratura is None:
+        print("SAGE Home is already running in another window: there is no need to start it again. "
+              + aiuto("problem-already"))
+        return
+    try:
+        avvia(scelte)
+    finally:
+        serratura.close()
+
+
+def avvia(scelte: argparse.Namespace) -> None:
+    print("SAGE Home is starting.")
+    # casa di un cliente: la chiave scaricata dal browser si prende anche dalla cartella Download (Marco, 07/12)
+    if Path(scelte.env).name == "sage.env":
+        trova_chiave(scelte.env)
     backend = leggi_backend(scelte.env)
+    if not Path(scelte.configurazione).exists():
+        # prima volta: si collegano le telecamere nella pagina e poi si parte, senza un altro comando
+        if backend is None:
+            raise SystemExit(MESSAGGIO_SENZA_CHIAVE)
+        print("No cameras connected yet: a page opens in the browser to connect them.")
+        apri_pagina(backend, scelte.configurazione, scelte.zone, 0, True, True)
+    tieni_sveglio()
     while True:
         cambiate = esegui(scelte, backend)
         if not cambiate:
             break
-        print("settings changed in the web app: restarting with the new ones")
+        print("Settings or cameras changed: SAGE Home restarts with the new ones.")
 
 
 def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
@@ -829,15 +861,17 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
     if configurazione.personalizzazione is None:
         # casa di un cliente (Marco, 06/12): impostazioni e foto dei farmaci dal server
         if backend is None:
-            raise SystemExit("sage.env with INDIRIZZO_BACKEND and TOKEN_CASA is missing: "
-                         "download it from the web app (Cameras)")
+            raise SystemExit(MESSAGGIO_SENZA_CHIAVE)
         configurazione.personalizzazione = aspetta_personalizzazione(backend)
         configurazione.cartella_foto_farmaci = CARTELLA_FOTO_SCARICATE
         scarica_foto_farmaci(backend, configurazione.personalizzazione, CARTELLA_FOTO_SCARICATE)
-        controllo = ControlloImpostazioni(backend, configurazione.personalizzazione)
+        controllo = ControlloImpostazioni(backend, configurazione.personalizzazione,
+                                          [scelte.configurazione, scelte.zone])
     elif backend is not None:
         # casa demo: le impostazioni sono nel file e si mandano al server
         backend.invia_personalizzazione(configurazione.personalizzazione)
+    else:
+        print("No key for the SAGE server: the events stay only on this computer.")
     if configurazione.cartella_foto_farmaci is None:
         configurazione.cartella_foto_farmaci = CARTELLA_FOTO_SCARICATE
     fuso = ZoneInfo(configurazione.personalizzazione.fuso_orario)
@@ -853,6 +887,8 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
     if backend is not None:
         invia_in_sospeso(registro, backend, False)  # quelli rimasti indietro dall'ultima volta
 
+    print("Loading the recognition models for " + configurazione.personalizzazione.anziano.nome
+          + "'s home (up to a minute)...")
     specialisti = carica_specialisti(configurazione, scelte.posa)
     telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio)
     serve_rilevatore = False
@@ -863,6 +899,7 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
     if serve_rilevatore:
         percorso_rilevatore = RILEVATORE_PREDEFINITO
     percezione = Percezione(scelte.posa, percorso_rilevatore)
+    print("SAGE Home is running. Leave this window open and the computer on: events appear here and in the web app.")
     try:
         cambiate = elabora(telecamere, percezione, registro, backend, ora_inizio, controllo)
     finally:

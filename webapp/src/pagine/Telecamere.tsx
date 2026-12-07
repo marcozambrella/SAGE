@@ -128,8 +128,9 @@ function TelecamereCasaCliente() {
       <Scheda titolo="1. Download SAGE Home" icona="freccia">
         <div className="pila">
           <p className="testo-secondario">
-            SAGE Home runs the recognition models on a computer at home, which stays on. The videos never leave the
-            house: only the events reach this app. The guide walks you through it step by step.
+            SAGE Home runs the recognition models on a computer at home, which stays on: Windows 10 or 11, or a Mac with
+            an Apple chip. The videos never leave the house: only the events reach this app. The guide walks you through
+            it step by step.
           </p>
           <a className="pulsante pulsante-principale" href={INDIRIZZO_GUIDA} target="_blank" rel="noreferrer">
             Open the download guide <Icona nome="freccia" />
@@ -140,8 +141,8 @@ function TelecamereCasaCliente() {
       <Scheda titolo="2. Your home's key" icona="documento">
         <div className="pila">
           <p className="testo-secondario">
-            Put sage.env in the SAGE Home folder: it lets SAGE Home send events to this app. It holds your home's
-            private key: keep it safe.
+            sage.env lets SAGE Home send events to this app. You can leave it in the Downloads folder: SAGE Home finds
+            it there. It holds your home's private key: keep it safe.
           </p>
           <Pulsante onClick={scaricaSageEnv}>
             <Icona nome="documento" /> Download sage.env
@@ -157,9 +158,10 @@ function TelecamereCasaCliente() {
       <Scheda titolo="3. Connect the cameras" icona="telecamera">
         <div className="pila-larga">
           <p className="testo-secondario">
-            In the SAGE Home folder, double-click collega.bat (Windows) or run ./collega.sh (macOS, Linux). A page opens
-            on the computer: it finds the cameras on the home network, shows each one live and lets you draw its zones.
-            Camera addresses and passwords stay on that computer.
+            In the SAGE Home folder, double-click Start SAGE Home. The first time, a page opens on the computer: it
+            finds the cameras on the home network, shows each one live and lets you draw its zones; then SAGE Home
+            starts by itself. To change the cameras later, double-click Connect cameras. Camera addresses and passwords
+            stay on that computer.
           </p>
           {telecamere.length === 0 && <p className="testo-secondario">No cameras yet: add them in Settings.</p>}
           {telecamere.length > 0 && <p>Cameras to connect: {nomiTelecamere.join(", ")}.</p>}

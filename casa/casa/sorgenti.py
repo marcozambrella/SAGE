@@ -15,6 +15,8 @@ import time
 import cv2
 import numpy as np
 
+from casa.aiuto import aiuto
+
 PREFISSI_DAL_VIVO = ("rtsp://", "rtsps://", "http://", "https://")
 # Riconnessione di un flusso dal vivo caduto: attesa che raddoppia a ogni tentativo, al massimo un minuto.
 ATTESA_MINIMA_SECONDI = 1.0
@@ -147,11 +149,15 @@ class FlussoDalVivo:
     serve tutte le telecamere.
 
     Un flusso dal vivo non finisce: se cade (rete, telecamera spenta, webcam staccata) il thread riapre la sorgente
-    con attese crescenti (1, 2, 4, ... fino a 60 s) e intanto la telecamera risulta "persa" nel log."""
+    con attese crescenti (1, 2, 4, ... fino a 60 s). Per la famiglia (Marco, 07/12) tre messaggi soli: collegata,
+    video perso, video tornato; niente riga a ogni tentativo. `messaggi` False per il flusso grande di FlussoConPiccolo,
+    che si riapre a ogni risveglio: i messaggi li dà il piccolo, sempre aperto."""
 
-    def __init__(self, sorgente: str, fps: float, telecamera_id: str, apri_nel_thread: bool = False):
+    def __init__(self, sorgente: str, fps: float, telecamera_id: str, apri_nel_thread: bool = False,
+                 messaggi: bool = True):
         self.sorgente = sorgente
-        self.telecamera_id = telecamera_id
+        self.telecamera_id = telecamera_id   # nei messaggi: il nome della telecamera, mai l'indirizzo
+        self.messaggi = messaggi
         self.cattura = None
         if not apri_nel_thread:
             self.cattura = apri_cattura(sorgente, telecamera_id)
@@ -178,21 +184,29 @@ class FlussoDalVivo:
             riuscito, immagine = self.cattura.read()
             if riuscito:
                 if self.persa:
-                    print("camera " + self.telecamera_id + ": connected again")
+                    self.scrivi(self.telecamera_id + ": the video is back.")
                     self.persa = False
                     attesa = ATTESA_MINIMA_SECONDI
+                elif self.numero_arrivato == 0:
+                    self.scrivi(self.telecamera_id + ": connected.")
                 with self.serratura:
                     self.ultima_immagine = immagine
                     self.numero_arrivato = self.numero_arrivato + 1
                 continue
             # caduta (o riapertura non riuscita): si chiude, si aspetta e si riprova
+            if not self.persa:
+                self.scrivi(self.telecamera_id + ": no video. SAGE Home keeps trying by itself: check that the camera "
+                            "is on and connected to the home Wi-Fi. " + aiuto("problem-camera"))
             self.persa = True
-            print("camera " + self.telecamera_id + ": lost, trying again in " + format(attesa, "g") + " s")
             self.cattura.release()
             self.fermo.wait(attesa)
             attesa = prossima_attesa(attesa)
             self.cattura = nuova_cattura(self.sorgente)
         self.cattura.release()
+
+    def scrivi(self, messaggio: str) -> None:
+        if self.messaggi:
+            print(messaggio)
 
     def ferma(self) -> None:
         self.fermo.set()
@@ -288,8 +302,9 @@ class FlussoConPiccolo:
         self.sorgente = sorgente
         self.fps = fps
         self.telecamera_id = telecamera_id
-        self.grande = FlussoDalVivo(sorgente, fps, telecamera_id)
-        self.piccolo = FlussoDalVivo(sorgente_piccola, fps, telecamera_id)
+        # aperti nei loro thread: una telecamera spenta all'avvio non ferma il programma, si riprova da soli
+        self.grande = FlussoDalVivo(sorgente, fps, telecamera_id, apri_nel_thread=True, messaggi=False)
+        self.piccolo = FlussoDalVivo(sorgente_piccola, fps, telecamera_id, apri_nel_thread=True)
         self.piccolo.inizio = self.grande.inizio
         self.in_standby = False
         self.grande_arrivato = True   # False dal risveglio finché il grande non dà il primo fotogramma
@@ -320,7 +335,7 @@ class FlussoConPiccolo:
 
     def passa_alla_grande(self, piccoli: list) -> list:
         """Risveglio: si riapre il grande; per il secondo prima i piccoli in memoria, ingranditi."""
-        self.grande = FlussoDalVivo(self.sorgente, self.fps, self.telecamera_id, apri_nel_thread=True)
+        self.grande = FlussoDalVivo(self.sorgente, self.fps, self.telecamera_id, apri_nel_thread=True, messaggi=False)
         self.grande.inizio = self.piccolo.inizio
         self.grande_arrivato = False
         self.in_standby = False
@@ -336,11 +351,13 @@ class FlussoConPiccolo:
 
 def apri_sorgente(sorgente: str, fps: float, telecamera_id: str, sorgente_piccola: str | None = None):
     """VideoRegistrato o FlussoDalVivo: tutte e due hanno `leggi()`, `finita` e `ferma()`. Con il flusso piccolo per
-    lo standby VideoConCopiaPiccola o FlussoConPiccolo, che hanno anche `passa_alla_piccola` e `passa_alla_grande`."""
+    lo standby VideoConCopiaPiccola o FlussoConPiccolo, che hanno anche `passa_alla_piccola` e `passa_alla_grande`.
+    I flussi dal vivo si aprono nel loro thread (Marco, 07/12): se la telecamera è spenta quando parte il programma
+    (per esempio dopo un'interruzione di corrente) il programma non si ferma e la ricollega appena torna."""
     if sorgente_piccola is not None:
         if e_dal_vivo(sorgente):
             return FlussoConPiccolo(sorgente, sorgente_piccola, fps, telecamera_id)
         return VideoConCopiaPiccola(sorgente, sorgente_piccola, fps, telecamera_id)
     if e_dal_vivo(sorgente):
-        return FlussoDalVivo(sorgente, fps, telecamera_id)
+        return FlussoDalVivo(sorgente, fps, telecamera_id, apri_nel_thread=True)
     return VideoRegistrato(sorgente, fps, telecamera_id)

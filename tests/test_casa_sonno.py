@@ -170,7 +170,7 @@ def test_senza_letto_trovato_vale_la_zona_e_senza_zona_niente(capsys):
     assert len(eventi) == 1
     assert eventi[0].valori.zona_id == "letto-camera"
     assert scena(ripeti([NEL_LETTO], 200), SENZA_ZONA, RilevatoreFinto([[]])) == []
-    assert "draw the bed zone" in capsys.readouterr().out
+    assert "Draw the bed zone" in capsys.readouterr().out
 
 
 def test_letto_rilevato_fuori_dalla_zona_letto_non_conta():

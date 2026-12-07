@@ -717,3 +717,48 @@ kbd {
 .scheda .occhiello {
   color: var(--accento-testo);
 }
+
+/* Problemi della guida: una scheda per messaggio, raggiunta dai link "Help" del programma (#problem-...) */
+.problemi-gruppo {
+  margin: 40px 0 0;
+}
+
+.problemi {
+  display: grid;
+  gap: 18px;
+  max-width: 820px;
+  margin-top: 18px;
+}
+
+/* sotto la testata fissa, e evidenziata quando ci si arriva dal link del messaggio */
+.problema {
+  min-width: 0;
+  scroll-margin-top: 110px;
+}
+
+.problema h4 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+.problema p + p {
+  margin-top: 10px;
+}
+
+.problema:target {
+  box-shadow:
+    0 0 0 4px var(--accento),
+    var(--ombra-gonfia);
+}
+
+/* nelle griglie una scheda con un testo lungo (l'esempio della finestra) non deve allargare la colonna */
+.griglia-due > *,
+.griglia-tre > * {
+  min-width: 0;
+}
+
+/* l'esempio della finestra di SAGE Home va a capo invece di scorrere */
+.finestra code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

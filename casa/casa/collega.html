@@ -259,6 +259,9 @@
       <p class="secondario">
         For each camera, choose where its video comes from, check the picture and draw its zones. Everything stays on
         this computer: camera addresses and passwords are never sent to the SAGE server.
+        <a href="https://marcozambrella.github.io/SAGE/download.html#problems" target="_blank" rel="noreferrer"
+          >Need help?</a
+        >
       </p>
 
       <section class="scheda" id="carica-errore" hidden>
@@ -388,7 +391,9 @@
       // Ogni quanto si chiede la nuova immagine di ogni telecamera collegata.
       const MILLISECONDI_TRA_IMMAGINI = 700;
       // collega.py non risponde: la finestra del terminale è stata chiusa.
-      const NON_RISPONDE = "SAGE Home is not running: start the camera setup again (collega).";
+      const NON_RISPONDE = "SAGE Home is not running: double-click Connect cameras again.";
+      // La guida con una voce per ogni problema (sito/download.html): i messaggi d'errore portano lì.
+      const GUIDA = "https://marcozambrella.github.io/SAGE/download.html";
 
       // Le telecamere della web app, con quello che c'è già sul PC. A ognuna la pagina aggiunge: scheda (l'elemento),
       // collegata, immagine (l'ultima arrivata), disegno (la zona in corso, o null), inArrivo, ipScelto.
@@ -415,9 +420,23 @@
         return telecamera.scheda.querySelector("." + classe);
       }
 
-      function scriviStato(telecamera, testo, classe) {
+      // Il testo nell'elemento e, se c'è una voce della guida, il link "What to do" che porta lì.
+      function scriviConAiuto(elemento, testo, voce) {
+        elemento.textContent = testo;
+        if (voce !== undefined) {
+          const collegamento = document.createElement("a");
+          collegamento.href = GUIDA + "#" + voce;
+          collegamento.target = "_blank";
+          collegamento.rel = "noreferrer";
+          collegamento.textContent = "What to do";
+          elemento.appendChild(document.createTextNode(" "));
+          elemento.appendChild(collegamento);
+        }
+      }
+
+      function scriviStato(telecamera, testo, classe, voce) {
         const stato = parte(telecamera, "stato");
-        stato.textContent = testo;
+        scriviConAiuto(stato, testo, voce);
         stato.className = "stato " + classe;
       }
 
@@ -437,7 +456,7 @@
           risposta = { errore: NON_RISPONDE };
         }
         if (risposta.errore !== "") {
-          document.getElementById("testo-errore").textContent = risposta.errore;
+          scriviConAiuto(document.getElementById("testo-errore"), risposta.errore, risposta.aiuto);
           document.getElementById("carica-errore").hidden = false;
           return;
         }
@@ -527,8 +546,11 @@
           pezzi.push(trovate.webcam.length + " webcam(s) on this computer");
         }
         if (pezzi.length === 0) {
-          testo.textContent =
-            "Nothing found on the home network. Check that the cameras are on and on the same Wi-Fi, or write the addresses below.";
+          scriviConAiuto(
+            testo,
+            "Nothing found on the home network. Check that the cameras are on and on the same Wi-Fi, or write the addresses below.",
+            "problem-not-found",
+          );
         } else {
           testo.textContent = "Found " + pezzi.join(", ") + ". Click one under a camera to use it.";
         }
@@ -598,7 +620,7 @@
         }
         pulsante.disabled = false;
         if (risposta.errore !== undefined) {
-          scriviStato(telecamera, risposta.errore, "stato-male");
+          scriviStato(telecamera, risposta.errore, "stato-male", risposta.aiuto);
           return;
         }
         parte(telecamera, "accesso").hidden = true;
@@ -627,7 +649,7 @@
         }
         pulsante.disabled = false;
         if (!risposta.ok) {
-          scriviStato(telecamera, risposta.errore, "stato-male");
+          scriviStato(telecamera, risposta.errore, "stato-male", risposta.aiuto);
           return;
         }
         let testo = "Connected.";
@@ -889,11 +911,15 @@
           return;
         }
         daSalvare = false;
+        // se SAGE Home sta già girando, vede i file salvati e riparte da solo con le telecamere nuove
         let testo =
           "Saved " +
           risposta.salvate +
-          " camera(s). Now start SAGE Home: double-click avvia.bat on Windows, or run ./avvia.sh on macOS and Linux. " +
-          "If it is already running, close it and start it again.";
+          " camera(s). If SAGE Home is running, it picks up the changes by itself in a few seconds; otherwise " +
+          "double-click Start SAGE Home. You can close this page and its window.";
+        if (risposta.prima_volta) {
+          testo = "Saved " + risposta.salvate + " camera(s). SAGE Home is starting: you can close this page.";
+        }
         if (risposta.senza_indirizzo.length > 0) {
           testo = testo + " Left out, because they have no address: " + risposta.senza_indirizzo.join(", ") + ".";
         }

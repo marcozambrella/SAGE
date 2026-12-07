@@ -4,7 +4,9 @@ finto e il "video dal vivo" è un file: niente rete né telecamere vere."""
 
 import json
 from pathlib import Path
+import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -13,7 +15,8 @@ import numpy as np
 import pytest
 
 from casa import collega
-from casa.collega import Richiesta, ServerPagina, Stato, con_credenziali, trova_indirizzo, zone_richieste
+from casa.collega import (Richiesta, ServerPagina, Stato, apri_pagina, con_credenziali, risponde_rtsp,
+                          trova_indirizzo, zone_richieste)
 from casa.configurazione import leggi_configurazione, leggi_zone
 from contratti.configurazione import TelecameraPrevista
 
@@ -193,3 +196,58 @@ def test_richieste_da_altri_siti_rifiutate(pagina, tmp_path):
     codice, contenuto = chiedi(indirizzo + "/", intestazioni={"Origin": indirizzo})
     assert codice == 200
     assert b"Connect the cameras" in contenuto
+
+
+def porta_libera() -> int:
+    presa = socket.socket()
+    presa.bind(("127.0.0.1", 0))
+    porta = presa.getsockname()[1]
+    presa.close()
+    return porta
+
+
+def test_prima_volta_la_pagina_si_chiude_dopo_il_salvataggio(tmp_path):
+    # come la apre il programma di casa alla prima accensione: apri_pagina torna appena le telecamere sono salvate
+    porta = porta_libera()
+    finito = threading.Event()
+
+    def pagina_della_prima_volta():
+        apri_pagina(BackendFinto(200), str(tmp_path / "configurazione.json"), str(tmp_path / "zone.json"), porta,
+                    False, True)
+        finito.set()
+
+    threading.Thread(target=pagina_della_prima_volta, daemon=True).start()
+    indirizzo = "http://127.0.0.1:" + str(porta)
+    risposta = None
+    for _ in range(50):
+        try:
+            risposta = json.loads(chiedi(indirizzo + "/api/telecamere")[1])
+            break
+        except OSError:
+            time.sleep(0.1)
+    assert risposta["prima_volta"] is True
+    assert not finito.is_set()
+    scelte = [{"id": "cucina", "sorgente": "0", "sorgente_piccola": None, "zone": []}]
+    codice, contenuto = chiedi(indirizzo + "/api/salva", {"telecamere": scelte})
+    assert json.loads(contenuto)["prima_volta"] is True
+    assert finito.wait(5)
+    assert (tmp_path / "configurazione.json").exists()
+
+
+def rispondi_una_volta(presa: socket.socket, risposta: bytes) -> None:
+    connessione, _ = presa.accept()
+    connessione.recv(1000)
+    connessione.sendall(risposta)
+    connessione.close()
+
+
+@pytest.mark.parametrize("risposta, telecamera", [(b"RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n", True),
+                                                   (b"HTTP/1.1 400 Bad Request\r\n\r\n", False)])
+def test_solo_chi_risponde_rtsp_e_una_telecamera(monkeypatch, risposta, telecamera):
+    presa = socket.socket()
+    presa.bind(("127.0.0.1", 0))
+    presa.listen(1)
+    monkeypatch.setattr(collega, "PORTA_RTSP", presa.getsockname()[1])
+    threading.Thread(target=rispondi_una_volta, args=(presa, risposta), daemon=True).start()
+    assert risponde_rtsp("127.0.0.1") is telecamera
+    presa.close()
