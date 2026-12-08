@@ -374,6 +374,10 @@ type Proprieta = {
   demo: boolean;
 };
 
+// Casa del cliente: Today si rilegge da solo, così gli eventi che SAGE Home manda compaiono senza ricaricare la pagina
+// (Marco, 08/12: "la web app non aggiorna gli eventi"). La casa demo non cambia e si legge una volta.
+const RILETTURA_MILLISECONDI = 30000;
+
 export default function Oggi({ demo }: Proprieta) {
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [report, setReport] = useState<ReportGiornaliero | null>(null);
@@ -385,21 +389,42 @@ export default function Oggi({ demo }: Proprieta) {
   const avvisi = useOutletContext<Avviso[] | null>();
 
   useEffect(() => {
+    // Lasciata la pagina, una lettura ancora in corso non tocca più lo stato.
+    let fermato = false;
     async function carica() {
       try {
         // "Oggi" nella casa demo è l'ultimo giorno con dati (quello dei video registrati), in quella del cliente oggi.
         const giorno = (await leggiPeriodo(demo)).al;
-        setPersonalizzazione(await leggiPersonalizzazione(demo));
-        setReport(await leggiReportGiornaliero(demo, giorno));
-        setNonMisurate(bevuteNonMisurate(await leggiEventi(demo, giorno, giorno, "bevuta")));
+        const nuovaPersonalizzazione = await leggiPersonalizzazione(demo);
+        const nuovoReport = await leggiReportGiornaliero(demo, giorno);
+        const bevute = await leggiEventi(demo, giorno, giorno, "bevuta");
+        let contatto: string | null = null;
         if (!demo) {
-          setUltimoContatto((await leggiCasa()).ultimo_contatto);
+          contatto = (await leggiCasa()).ultimo_contatto;
         }
+        if (fermato) {
+          return;
+        }
+        setPersonalizzazione(nuovaPersonalizzazione);
+        setReport(nuovoReport);
+        setNonMisurate(bevuteNonMisurate(bevute));
+        setUltimoContatto(contatto);
       } catch (problema) {
-        setErrore(messaggioErrore(problema));
+        // Se una rilettura non riesce restano i dati di prima: l'errore si vede solo al primo caricamento.
+        if (!fermato) {
+          setErrore(messaggioErrore(problema));
+        }
       }
     }
     carica();
+    let timer = 0;
+    if (!demo) {
+      timer = window.setInterval(carica, RILETTURA_MILLISECONDI);
+    }
+    return () => {
+      fermato = true;
+      window.clearInterval(timer);
+    };
   }, [demo]);
 
   if (personalizzazione === null || report === null) {
