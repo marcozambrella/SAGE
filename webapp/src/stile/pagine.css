@@ -588,9 +588,125 @@
   flex: 1;
 }
 
-/* ---------- Settings: moduli non più larghi di così anche su desktop ---------- */
+/* ---------- Settings e Cameras: moduli non più larghi di così anche su desktop, nel mezzo della pagina ---------- */
 .pagina-stretta {
   max-width: 760px;
+  margin-inline: auto;
+}
+
+/* ---------- Cameras (Marco, 08/12): lo stato in evidenza, tre passi a schede, le telecamere in griglia ---------- */
+.scheda-stato {
+  display: flex;
+  align-items: center;
+  gap: var(--spazio-4);
+}
+
+.scheda-stato h2 {
+  font-size: 28px;
+}
+
+.bolla-stato {
+  width: 64px;
+  height: 64px;
+}
+
+/* Il colore dello stato resta tenue: il vinile bianco con un velo verde, giallo o grigio */
+.bolla-icona.bolla-stato.stato-buono {
+  color: var(--buono-testo);
+  background: radial-gradient(circle at 50% 30%, #ffffff 0%, var(--buono-fondo) 75%);
+}
+
+.bolla-icona.bolla-stato.stato-attenzione {
+  color: var(--attenzione-testo);
+  background: radial-gradient(circle at 50% 30%, #ffffff 0%, var(--attenzione-fondo) 75%);
+}
+
+.bolla-icona.bolla-stato.stato-neutro {
+  color: var(--neutro-testo);
+}
+
+/* SAGE Home indietro di qualche minuto: un avviso calmo, non un allarme */
+.striscia-ritardo {
+  display: flex;
+  align-items: center;
+  gap: var(--spazio-3);
+  padding: var(--spazio-3) var(--spazio-4);
+  border-radius: var(--raggio-medio);
+  color: var(--attenzione-testo);
+  background: linear-gradient(180deg, #fffaf0 0%, var(--attenzione-fondo) 100%);
+  box-shadow: var(--ombra-gonfia-piccola);
+}
+
+.striscia-ritardo .bolla-icona {
+  color: var(--attenzione-testo);
+}
+
+.titolo-passi {
+  padding: var(--spazio-2) var(--spazio-1) 0;
+}
+
+.passi-collega {
+  display: grid;
+  gap: var(--spazio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Icona a sinistra, testi e pulsante accanto; il numero grande e chiaro nell'angolo, come nella guida */
+.passo-collega {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--spazio-4);
+}
+
+.passo-collega-testi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  min-width: 0;
+}
+
+.passo-collega-testi h3 {
+  margin: 10px 44px 0 0;
+}
+
+.passo-collega-testi .pulsante {
+  align-self: flex-start;
+}
+
+.passo-collega-numero {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  font-family: var(--carattere-titoli);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--latte-scuro);
+  text-shadow:
+    1px 1px 0 var(--bianco),
+    -1px -1px 0 rgba(var(--ombra), 0.12);
+}
+
+@media (max-width: 480px) {
+  .passo-collega {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .passo-collega-testi .pulsante {
+    align-self: stretch;
+  }
+}
+
+.griglia-telecamere {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--spazio-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* ---------- Settings: pulsante "Save changes" sempre a portata di dito ---------- */

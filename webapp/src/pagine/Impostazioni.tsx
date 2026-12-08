@@ -15,6 +15,7 @@ import ModuloPortone from "../personalizzazione/ModuloPortone";
 import ModuloRegole from "../personalizzazione/ModuloRegole";
 import ModuloTelecamere from "../personalizzazione/ModuloTelecamere";
 import ModuloUnita from "../personalizzazione/ModuloUnita";
+import ScorciatoiaZone from "../componenti/ScorciatoiaZone";
 
 type Proprieta = {
   demo: boolean;
@@ -113,10 +114,13 @@ function ImpostazioniCasaCliente({ personalizzazione, onSalva, onEsci, onCancell
           <ModuloFarmaci valore={bozza.farmaci} onCambia={(farmaci) => cambia({ ...bozza, farmaci: farmaci })} />
         </Scheda>
         <Scheda titolo="Cameras" icona="telecamera">
-          <ModuloTelecamere
-            valore={bozza.telecamere}
-            onCambia={(telecamere) => cambia({ ...bozza, telecamere: telecamere })}
-          />
+          <div className="pila-larga">
+            <ModuloTelecamere
+              valore={bozza.telecamere}
+              onCambia={(telecamere) => cambia({ ...bozza, telecamere: telecamere })}
+            />
+            <ScorciatoiaZone />
+          </div>
         </Scheda>
         <Scheda titolo="Front door" icona="porta">
           <ModuloPortone nomeAnziano={bozza.anziano.nome} />

@@ -10,7 +10,7 @@ type Proprieta = {
 export default function ModuloUnita({ valore, onCambia }: Proprieta) {
   return (
     <div className="pila" style={{ gap: 8 }}>
-      <span className="campo-etichetta">Units</span>
+      <span className="campo-etichetta">Show amounts in</span>
       <div className="segmenti" role="group" aria-label="Units">
         <button
           type="button"
