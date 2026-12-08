@@ -18,6 +18,7 @@ Ora = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 # Id di una foto di un farmaco: il programma di casa la salva come <id>.jpg, quindi niente "/" né "..".
 IdFoto = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")]
 TipoZona = Literal["porta", "letto", "tavolo", "portapillole", "bagno"]
+Unita = Literal["metrico", "usa"]
 Analizzatore = Literal["caduta", "uscita", "bevuta", "farmaco", "pasto", "alzata_notturna", "sonno", "agitazione",
                        "inattivita", "bagno"]
 
@@ -29,10 +30,10 @@ class FasciaOraria(BaseModel):
 
 
 class Anziano(BaseModel):
+    # Niente note né anno di nascita (Marco, 08/12): nessuno li leggeva. Le personalizzazioni già salvate con quei
+    # campi si caricano lo stesso (pydantic ignora i campi in più).
     nome: str
-    anno_nascita: int | None = None
     obiettivo_acqua_ml: int = 1500
-    note: str = ""
 
 
 class Farmaco(BaseModel):
@@ -91,6 +92,9 @@ class Personalizzazione(BaseModel):
     regole: RegoleAllarmi = RegoleAllarmi()
     # I giorni dei report si contano in questo fuso orario.
     fuso_orario: str = "Europe/Rome"
+    # Unità mostrate alla famiglia (Marco, 08/12): "usa" = once liquide, orario a 12 ore e date mese/giorno. Tutto
+    # si salva sempre in ml: si converte solo a video e negli input.
+    unita: Unita = "metrico"
 
 
 class Zona(BaseModel):

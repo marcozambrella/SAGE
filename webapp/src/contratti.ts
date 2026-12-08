@@ -69,6 +69,9 @@ export interface ValoriBevuta {
   // false se il livello non si vedeva (tazza opaca, poco contrasto): ml = 0 vuol dire "non misurato",
   // non "non ha bevuto". Queste bevute non si sommano ai ml: si contano a parte.
   livello_visibile: boolean;
+  // true se i ml vengono dai sorsi e non dal livello (stima bassa: 20 ml a sorso, al massimo 100 ml).
+  stimato: boolean;
+  sorsi: number;
 }
 
 export interface ValoriFarmaco {
@@ -77,6 +80,8 @@ export interface ValoriFarmaco {
   somiglianza: number | null;
   portapillole_aperto: boolean;
   mano_alla_bocca: boolean;
+  // true se subito dopo ha bevuto: la pillola si prende quasi sempre con l'acqua.
+  bevuta_dopo: boolean;
 }
 
 export interface ValoriPasto {
@@ -189,9 +194,7 @@ export interface FasciaOraria {
 
 export interface Anziano {
   nome: string;
-  anno_nascita: number | null;
   obiettivo_acqua_ml: number;
-  note: string;
 }
 
 export interface Farmaco {
@@ -257,7 +260,11 @@ export interface Personalizzazione {
   telecamere: TelecameraPrevista[];
   regole: RegoleAllarmi;
   fuso_orario: string;
+  // "usa": once liquide, orario a 12 ore, date mese/giorno. Si salva sempre in ml.
+  unita: Unita;
 }
+
+export type Unita = "metrico" | "usa";
 
 // ---------- report.py ----------
 
@@ -411,6 +418,9 @@ export interface Casa {
   // L'ultima volta che il programma di casa si è fatto sentire (eventi, o impostazioni che chiede ogni 5 minuti),
   // ISO; null se mai.
   ultimo_contatto: string | null;
+  // Quanto è indietro l'analisi di SAGE Home e quando l'ha detto (ISO); null se mai.
+  ritardo_secondi: number | null;
+  ritardo_aggiornato: string | null;
 }
 
 export interface TokenProgramma {

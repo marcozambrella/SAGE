@@ -57,6 +57,16 @@ class Casa(BaseModel):
     # L'ultima volta che il programma di casa si è fatto sentire: eventi mandati o impostazioni chieste, che chiede
     # ogni 5 minuti (None: mai).
     ultimo_contatto: AwareDatetime | None = None
+    # Quanto è indietro l'analisi del programma di casa (Marco, 08/12: i fotogrammi si salvano sul disco e si
+    # analizzano in ordine, nei momenti affollati con un po' di ritardo). None: mai detto.
+    ritardo_secondi: float | None = None
+    ritardo_aggiornato: AwareDatetime | None = None
+
+
+class StatoProgramma(BaseModel):
+    """Il programma di casa lo manda ogni minuto (POST /programma-casa/stato)."""
+
+    ritardo_secondi: float = Field(ge=0)
 
 
 class UnisciCasa(BaseModel):

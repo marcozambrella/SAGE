@@ -8,7 +8,7 @@ const PREFISSO_FOTO = "sage.foto.";
 export function personalizzazioneVuota(): Personalizzazione {
   // Stessi valori predefiniti di contratti/contratti/configurazione.py.
   return {
-    anziano: { nome: "", anno_nascita: null, obiettivo_acqua_ml: 1500, note: "" },
+    anziano: { nome: "", obiettivo_acqua_ml: 1500 },
     farmaci: [],
     contenitori: [],
     telecamere: [],
@@ -23,6 +23,7 @@ export function personalizzazioneVuota(): Personalizzazione {
       promemoria_acqua_attivo: true,
     },
     fuso_orario: "Europe/Rome",
+    unita: "metrico",
   };
 }
 

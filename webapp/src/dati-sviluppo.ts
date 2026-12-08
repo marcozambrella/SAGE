@@ -36,7 +36,7 @@ function ora(giorno: string, hhmm: string): string {
 }
 
 export const PERSONALIZZAZIONE_DEMO: Personalizzazione = {
-  anziano: { nome: "Rosa", anno_nascita: 1942, obiettivo_acqua_ml: 1500, note: "" },
+  anziano: { nome: "Rosa", obiettivo_acqua_ml: 1500 },
   farmaci: [
     {
       id: "f-memantina",
@@ -72,6 +72,7 @@ export const PERSONALIZZAZIONE_DEMO: Personalizzazione = {
     promemoria_acqua_attivo: true,
   },
   fuso_orario: "Europe/Rome",
+  unita: "metrico",
 };
 
 // Campi comuni di un evento visto da una sola telecamera.
@@ -164,6 +165,8 @@ function bevuta(
       percentuale: percentuale,
       ml: ml,
       livello_visibile: true,
+      stimato: false,
+      sorsi: 1,
     },
   };
 }
@@ -192,6 +195,8 @@ function bevutaNonMisurata(
       percentuale: 0,
       ml: 0,
       livello_visibile: false,
+      stimato: false,
+      sorsi: 1,
     },
   };
 }
@@ -357,7 +362,13 @@ function eventiGiornoVero(): Evento[] {
   eventi.push({
     ...base("ev-0807", ora(G, "08:07"), null, "Kitchen", "t-cucina", "farmaco", 0.88, false),
     tipo: "farmaco",
-    valori: { farmaco_id: "f-memantina", somiglianza: 0.91, portapillole_aperto: true, mano_alla_bocca: true },
+    valori: {
+      farmaco_id: "f-memantina",
+      somiglianza: 0.91,
+      portapillole_aperto: true,
+      mano_alla_bocca: true,
+      bevuta_dopo: false,
+    },
   });
   eventi.push({
     ...base("ev-0815", ora(G, "08:15"), ora(G, "08:38"), "Kitchen", "t-cucina", "pasto", 0.84, false),
@@ -367,7 +378,13 @@ function eventiGiornoVero(): Evento[] {
   eventi.push({
     ...base("ev-0852", ora(G, "08:52"), null, "Kitchen", "t-cucina", "farmaco", 0.85, false),
     tipo: "farmaco",
-    valori: { farmaco_id: "f-ramipril", somiglianza: 0.87, portapillole_aperto: true, mano_alla_bocca: true },
+    valori: {
+      farmaco_id: "f-ramipril",
+      somiglianza: 0.87,
+      portapillole_aperto: true,
+      mano_alla_bocca: true,
+      bevuta_dopo: false,
+    },
   });
   eventi.push(
     bevuta("ev-1030", ora(G, "10:30"), "Living room", "t-soggiorno", "bicchiere", "c-bicchiere", 250, 120, 96, false),
@@ -412,7 +429,13 @@ function eventiGiornoVero(): Evento[] {
   eventi.push({
     ...base("ev-2012", ora(G, "20:12"), null, "Kitchen", "t-cucina", "farmaco", 0.86, false),
     tipo: "farmaco",
-    valori: { farmaco_id: "f-memantina", somiglianza: 0.89, portapillole_aperto: true, mano_alla_bocca: true },
+    valori: {
+      farmaco_id: "f-memantina",
+      somiglianza: 0.89,
+      portapillole_aperto: true,
+      mano_alla_bocca: true,
+      bevuta_dopo: false,
+    },
   });
   eventi.push({
     ...base("ev-2110", ora(G, "21:10"), null, "Hallway", "t-ingresso", "uscita", 0.91, false),
@@ -813,7 +836,13 @@ function eventiSimulati(report: ReportGiornaliero): Evento[] {
     eventi.push({
       ...base("sim-" + giorno + "-farmaco-" + i, dose.ora_presa, null, "Kitchen", "t-cucina", "farmaco", 0.85, true),
       tipo: "farmaco",
-      valori: { farmaco_id: dose.farmaco_id, somiglianza: 0.88, portapillole_aperto: true, mano_alla_bocca: true },
+      valori: {
+        farmaco_id: dose.farmaco_id,
+        somiglianza: 0.88,
+        portapillole_aperto: true,
+        mano_alla_bocca: true,
+        bevuta_dopo: false,
+      },
     });
   }
   for (let i = 0; i < report.pasti.length; i++) {

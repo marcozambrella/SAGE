@@ -76,6 +76,11 @@ class ValoriBevuta(BaseModel):
     # False se il livello non si vedeva (tazza opaca, poco contrasto): ml = 0 vuol dire "non misurato", non
     # "non ha bevuto" (24/11).
     livello_visibile: bool = True
+    # True se i ml non vengono dal livello ma dai sorsi (Marco, 08/12: stime basse, 20 ml a sorso, al massimo 100 ml
+    # a bevuta): il backend non li ricalcola con la capienza.
+    stimato: bool = False
+    # Quante volte il contenitore è arrivato alla bocca in questa bevuta.
+    sorsi: int = 0
 
 
 class ValoriFarmaco(BaseModel):
@@ -87,6 +92,8 @@ class ValoriFarmaco(BaseModel):
     somiglianza: float | None = None
     portapillole_aperto: bool
     mano_alla_bocca: bool
+    # True se subito dopo ha bevuto (Marco, 08/12: la pillola si prende quasi sempre con l'acqua): alza la confidenza.
+    bevuta_dopo: bool = False
 
 
 class ValoriPasto(BaseModel):

@@ -121,7 +121,7 @@ GIORNI_SENZA_REGOLA_BOTTIGLIA = ["piu_persone", "riempita", "senza_lettura"]
 
 # Usata solo se la casa demo non ha ancora una personalizzazione (di solito la manda il programma di casa).
 PERSONALIZZAZIONE_DEMO = Personalizzazione(
-    anziano=Anziano(nome="Anna", anno_nascita=1941, obiettivo_acqua_ml=1500),
+    anziano=Anziano(nome="Anna", obiettivo_acqua_ml=1500),
     farmaci=[
         Farmaco(id="donepezil", nome="Donepezil", dose="1 tablet", orari=["08:00"]),
         Farmaco(id="memantine", nome="Memantine", dose="1 tablet", orari=["08:00", "20:00"]),
