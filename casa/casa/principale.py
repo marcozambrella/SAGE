@@ -141,6 +141,8 @@ SECONDI_PER_PASSARE_A_N = 30.0
 SECONDI_PER_DIRE_IL_RITARDO = 120.0
 SECONDI_TRA_AVVISI_DI_RITARDO = 600.0
 SECONDI_DI_RITARDO_RECUPERATO = 10.0
+# Riavvio per impostazioni o zone nuove (Marco, 08/12): prima si finisce la coda, ma al massimo per tanto.
+SECONDI_MASSIMI_PER_FINIRE = 600.0
 
 
 @dataclass
@@ -446,11 +448,26 @@ def fine_sorgente(telecamera: Telecamera, registro: RegistroLocale, backend: Bac
     """La sorgente è finita (fine del video o flusso interrotto): partono gli eventi dell'ultimo secondo e gli
     analizzatori chiudono quello che è in corso."""
     print("camera " + telecamera.id + ": video ended")
+    chiudi_la_telecamera(telecamera, registro, backend)
+
+
+def chiudi_la_telecamera(telecamera: Telecamera, registro: RegistroLocale, backend: Backend | None) -> None:
     for passo in telecamera.passi:
         registra(passo.eventi, registro, backend)
     telecamera.passi.clear()
     for analizzatore in telecamera.analizzatori:
         registra(analizzatore.fine(), registro, backend)
+
+
+def chiudi_gli_analizzatori(telecamere: list, registro: RegistroLocale, backend: Backend | None) -> None:
+    """Riavvio o Ctrl+C (Marco, 08/12): partono gli eventi dell'ultimo secondo e ogni analizzatore chiude quello che ha
+    in corso (un pasto a metà), che altrimenti andrebbe perso. Anche la giornata della bottiglia che aspettava la
+    lettura delle 21. Le sorgenti già finite hanno chiuso da sole (fine_sorgente)."""
+    for telecamera in telecamere:
+        if not telecamera.sorgente.finita:
+            chiudi_la_telecamera(telecamera, registro, backend)
+    if len(telecamere) > 0 and telecamere[0].bottiglia is not None:
+        registra(telecamere[0].bottiglia.fine(), registro, backend)
 
 
 def copia_dello_stato(telecamera: Telecamera) -> StatoTelecamera:
@@ -877,12 +894,14 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
             cambio: CambioPosa | None = None) -> bool:
     """Ciclo principale: a ogni giro il fotogramma in attesa più vecchio tra tutte le telecamere, finché tutte le
     sorgenti sono finite. True se si è fermato perché le impostazioni sono cambiate nella web app (controllo, solo per
-    le case dei clienti): allora il programma riparte. Con cambio la posa passa da s a n e ritorno secondo il ritardo
-    (Marco, 08/12)."""
+    le case dei clienti): allora il programma riparte, ma prima finisce la coda (al massimo SECONDI_MASSIMI_PER_FINIRE),
+    ferma le telecamere e chiude gli analizzatori, così niente di quello che è in corso si perde (Marco, 08/12). Con
+    cambio la posa passa da s a n e ritorno secondo il ritardo (Marco, 08/12)."""
     for telecamera in telecamere:
         telecamera.tracker = percezione.nuovo_tracker()
     ultimo_lotto = time.monotonic()
     avviso = AvvisoRitardo()
+    riavvio_da = None   # time.monotonic() di quando le impostazioni sono cambiate
     while True:
         telecamera = prossima_telecamera(telecamere, registro, backend)
         if telecamera is None and tutte_finite(telecamere):
@@ -900,9 +919,18 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
             invia_in_sospeso(registro, backend, False)
             backend.invia_stato(ritardo)
             ultimo_lotto = time.monotonic()
-        if controllo is not None and controllo.cambiate():
-            invia_in_sospeso(registro, backend, False)
-            return True
+        if riavvio_da is None and controllo is not None and controllo.cambiate():
+            print("Settings or cameras changed: SAGE Home restarts with the new ones as soon as it has caught up.")
+            riavvio_da = time.monotonic()
+        if riavvio_da is not None:
+            finita_la_coda = telecamera is None
+            if finita_la_coda or time.monotonic() - riavvio_da >= SECONDI_MASSIMI_PER_FINIRE:
+                for telecamera_da_fermare in telecamere:
+                    telecamera_da_fermare.sorgente.ferma()
+                chiudi_gli_analizzatori(telecamere, registro, backend)
+                if backend is not None:
+                    invia_in_sospeso(registro, backend, False)
+                return True
         if telecamera is None:
             time.sleep(0.01)  # telecamere dal vivo: nessun fotogramma pronto, si aspetta un attimo
     # video finiti: le 24 ore della bottiglia che aspettavano la lettura delle 21 si chiudono con quello che c'è
@@ -991,7 +1019,7 @@ def avvia(scelte: argparse.Namespace) -> None:
         cambiate = esegui(scelte, backend)
         if not cambiate:
             break
-        print("Settings or cameras changed: SAGE Home restarts with the new ones.")
+        print("SAGE Home restarts now.")
 
 
 def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
@@ -1064,6 +1092,13 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
         print("SAGE Home is running. Leave this window open and the computer on: events appear here and in the web "
               "app.")
         cambiate = elabora(telecamere, percezione, registro, backend, ora_inizio, controllo, cambio)
+    except KeyboardInterrupt:
+        # Ctrl+C (Marco, 08/12): senza finire la coda, ma quello che è in corso si chiude. Gli eventi restano nel
+        # registro e partono al prossimo avvio: niente rete mentre la finestra si chiude
+        for telecamera in telecamere:
+            telecamera.sorgente.ferma()
+        chiudi_gli_analizzatori(telecamere, registro, None)
+        raise
     finally:
         # anche con Ctrl+C o un errore: si fermano i thread di lettura, che chiudono file e telecamere
         for telecamera in telecamere:

@@ -10,7 +10,7 @@ import pytest
 
 from contratti.configurazione import ConfigurazioneCasa
 
-from casa import sorgenti
+from casa import principale, sorgenti
 from casa.percezione import Osservazione
 from casa.principale import (FOTOGRAMMI_IN_MEMORIA, Specialisti, Telecamera, elabora, lascia_i_fotogrammi,
                              nuovo_fotogramma, prepara_telecamere, prossima_telecamera)
@@ -129,3 +129,80 @@ def test_telecamere_analizzate_in_ordine_di_tempo(tmp_path):
     assert percezione.analizzati == [("cucina", 0.0), ("ingresso", 0.2), ("cucina", 0.4), ("cucina", 0.8),
                                      ("ingresso", 1.0), ("cucina", 1.2), ("cucina", 1.6), ("ingresso", 1.8),
                                      ("cucina", 2.0)]
+
+
+class SorgenteViva(SorgenteScritta):
+    """Come una telecamera dal vivo: finiti i fotogrammi pronti non è finita, aspetta; ricorda se è stata fermata."""
+
+    def __init__(self, secondi: list):
+        super().__init__(secondi)
+        self.fermata = False
+
+    def prossimi_secondi(self) -> float | None:
+        if len(self.fotogrammi) == 0:
+            return None
+        return self.fotogrammi[0].secondi
+
+    def ferma(self) -> None:
+        self.fermata = True
+
+
+class AnalizzatoreCheRicorda:
+    """Ricorda le ore viste e se fine() è stata chiamata."""
+
+    usa_oggetti = False
+
+    def __init__(self):
+        self.visti = []
+        self.chiuso = False
+
+    def elabora(self, osservazione) -> list:
+        self.visti.append(osservazione.ora)
+        return []
+
+    def in_corso(self) -> bool:
+        return True
+
+    def fine(self) -> list:
+        self.chiuso = True
+        return []
+
+
+class ControlloCambiato:
+    """Al posto di ControlloImpostazioni: le impostazioni cambiano alla prima domanda."""
+
+    def __init__(self):
+        self.domande = 0
+
+    def cambiate(self) -> bool:
+        self.domande = self.domande + 1
+        return True
+
+
+def test_riavvio_finisce_la_coda_e_chiude_gli_analizzatori(tmp_path, capsys):
+    analizzatore = AnalizzatoreCheRicorda()
+    telecamera = Telecamera("cucina", "kitchen", SorgenteViva([0.0, 0.2, 0.4, 0.6, 0.8]), [analizzatore], False,
+                            RilevatoreSegni(SOGGIORNO, None))
+    registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
+    controllo = ControlloCambiato()
+    assert elabora([telecamera], PercezioneLenta(GIORNO, 0.0), registro, None, GIORNO, controllo)
+    registro.chiudi()
+    # le impostazioni sono cambiate al primo fotogramma, ma si analizzano tutti quelli in coda
+    assert len(analizzatore.visti) == 5
+    assert controllo.domande == 1
+    assert telecamera.sorgente.fermata
+    assert analizzatore.chiuso
+    assert "restarts with the new ones as soon as it has caught up" in capsys.readouterr().out
+
+
+def test_riavvio_non_aspetta_piu_del_massimo(tmp_path, monkeypatch):
+    monkeypatch.setattr(principale, "SECONDI_MASSIMI_PER_FINIRE", 0.0)
+    analizzatore = AnalizzatoreCheRicorda()
+    telecamera = Telecamera("cucina", "kitchen", SorgenteViva([0.0, 0.2, 0.4]), [analizzatore], False,
+                            RilevatoreSegni(SOGGIORNO, None))
+    registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
+    assert elabora([telecamera], PercezioneLenta(GIORNO, 0.0), registro, None, GIORNO, ControlloCambiato())
+    registro.chiudi()
+    assert len(analizzatore.visti) == 1
+    assert telecamera.sorgente.fermata
+    assert analizzatore.chiuso
