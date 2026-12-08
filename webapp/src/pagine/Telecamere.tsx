@@ -3,7 +3,7 @@
 // 07/12: così non passano mai dal browser né dal server, D21). Casa demo: le telecamere che hanno registrato i video.
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { Casa, Evento, Personalizzazione } from "../contratti";
+import type { Casa, Evento, Personalizzazione, Unita } from "../contratti";
 import {
   INDIRIZZO_API,
   INDIRIZZO_GUIDA,
@@ -15,6 +15,8 @@ import {
   nuovoTokenProgramma,
 } from "../api";
 import { giornoLungo } from "../formato";
+import { useUnita } from "../unita";
+import ModuloUnita from "../personalizzazione/ModuloUnita";
 import Caricamento from "../componenti/Caricamento";
 import Icona from "../componenti/Icona";
 import Pulsante from "../componenti/Pulsante";
@@ -23,14 +25,20 @@ import TitoloPagina from "../componenti/TitoloPagina";
 
 type Proprieta = {
   demo: boolean;
+  // L'unità della casa si sceglie anche qui (Marco, 08/12): salvata sul server, o nel browser per la casa demo.
+  onCambiaUnita: (unita: Unita) => void;
 };
 
-export default function Telecamere({ demo }: Proprieta) {
+export default function Telecamere({ demo, onCambiaUnita }: Proprieta) {
   if (demo) {
-    return <TelecamereCasaDemo />;
+    return <TelecamereCasaDemo onCambiaUnita={onCambiaUnita} />;
   }
-  return <TelecamereCasaCliente />;
+  return <TelecamereCasaCliente onCambiaUnita={onCambiaUnita} />;
 }
+
+type ProprietaCasa = {
+  onCambiaUnita: (unita: Unita) => void;
+};
 
 // Fa scaricare al browser un file di testo creato qui, senza passare dal server.
 function scaricaFile(nome: string, testo: string) {
@@ -70,7 +78,8 @@ function statoCollegamento(casa: Casa): string {
   return "SAGE Home last checked in on " + new Date(casa.ultimo_contatto).toLocaleString() + ". Is the computer on?";
 }
 
-function TelecamereCasaCliente() {
+function TelecamereCasaCliente({ onCambiaUnita }: ProprietaCasa) {
+  const unita = useUnita();
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [casa, setCasa] = useState<Casa | null>(null);
   const [errore, setErrore] = useState("");
@@ -170,11 +179,16 @@ function TelecamereCasaCliente() {
           </Link>
         </div>
       </Scheda>
+
+      <Scheda titolo="Units" icona="goccia">
+        <ModuloUnita valore={unita} onCambia={onCambiaUnita} />
+      </Scheda>
     </div>
   );
 }
 
-function TelecamereCasaDemo() {
+function TelecamereCasaDemo({ onCambiaUnita }: ProprietaCasa) {
+  const unita = useUnita();
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [giorno, setGiorno] = useState("");
   const [eventi, setEventi] = useState<Evento[] | null>(null);
@@ -235,11 +249,14 @@ function TelecamereCasaDemo() {
               </span>
             </div>
             <p className="testo-secondario" style={{ marginTop: 12 }}>
-              {eventiPerTelecamera[telecamera.id]} events seen on {giornoLungo(giorno)}
+              {eventiPerTelecamera[telecamera.id]} events seen on {giornoLungo(giorno, unita)}
             </p>
           </Scheda>
         ))}
       </div>
+      <Scheda titolo="Units" icona="goccia">
+        <ModuloUnita valore={unita} onCambia={onCambiaUnita} />
+      </Scheda>
     </div>
   );
 }

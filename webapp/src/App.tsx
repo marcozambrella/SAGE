@@ -4,7 +4,7 @@
 // casa demo ("/demo/today", pubblica, D22).
 import { lazy, useEffect, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router";
-import type { Casa, Personalizzazione, Sessione, Utente } from "./contratti";
+import type { Casa, Personalizzazione, Sessione, Unita, Utente } from "./contratti";
 import {
   cancellaAccount,
   cercaPersonalizzazione,
@@ -14,6 +14,7 @@ import {
   salvaPersonalizzazioneSulServer,
 } from "./api";
 import { dimenticaSessione, salvaTokenSessione, tokenSessione } from "./sessione";
+import { salvaUnitaDemo, unitaDemo } from "./unita";
 import Caricamento from "./componenti/Caricamento";
 import Struttura from "./componenti/Struttura";
 import Accedi from "./pagine/Accedi";
@@ -54,6 +55,8 @@ export default function App() {
   // All'apertura si controlla la sessione salvata: fino ad allora non si sa quali pagine esistono.
   const [controllo, setControllo] = useState(tokenSessione() !== null);
   const [errore, setErrore] = useState("");
+  // L'unità scelta per la casa demo, che non si può salvare sul server: resta nel browser (unita.ts).
+  const [unitaDellaDemo, setUnitaDellaDemo] = useState<Unita>(unitaDemo());
   const vai = useNavigate();
 
   useEffect(() => {
@@ -120,6 +123,18 @@ export default function App() {
     }
   }
 
+  // L'unità cambiata dalla pagina Cameras: nella casa del cliente si salva subito con la personalizzazione.
+  async function cambiaUnitaCasa(unita: Unita) {
+    if (personalizzazione !== null) {
+      await salva({ ...personalizzazione, unita: unita });
+    }
+  }
+
+  function cambiaUnitaDemo(unita: Unita) {
+    salvaUnitaDemo(unita);
+    setUnitaDellaDemo(unita);
+  }
+
   function esciDallaCasa() {
     setUtente(null);
     setPersonalizzazione(null);
@@ -160,14 +175,14 @@ export default function App() {
   if (utente !== null && utente.casa_id !== null && personalizzazione !== null) {
     const p = personalizzazione;
     casaCliente = (
-      <Route element={<Struttura demo={false} nomeAnziano={p.anziano.nome} />}>
+      <Route element={<Struttura demo={false} nomeAnziano={p.anziano.nome} unita={p.unita} />}>
         <Route path="/today" element={<Oggi demo={false} />} />
         <Route path="/history" element={<Storico demo={false} />} />
         <Route path="/trends" element={<Andamenti demo={false} />} />
         <Route path="/water" element={<Acqua demo={false} />} />
         <Route path="/food" element={<Cibo demo={false} />} />
         <Route path="/medications" element={<Farmaci demo={false} />} />
-        <Route path="/cameras" element={<Telecamere demo={false} />} />
+        <Route path="/cameras" element={<Telecamere demo={false} onCambiaUnita={cambiaUnitaCasa} />} />
         <Route path="/alerts" element={<Allarmi demo={false} onSalva={salva} />} />
         <Route
           path="/settings"
@@ -175,6 +190,7 @@ export default function App() {
             <Impostazioni
               demo={false}
               personalizzazione={p}
+              onCambiaUnitaDemo={cambiaUnitaDemo}
               onSalva={salva}
               onEsci={esciDallAccount}
               onCancellaAccount={cancellaIlMioAccount}
@@ -207,7 +223,7 @@ export default function App() {
       <Route path="/coming-soon" element={<ProssimeFunzioni />} />
 
       {/* Casa demo: sempre visibile, anche senza account */}
-      <Route path="/demo" element={<Struttura demo={true} nomeAnziano="" />}>
+      <Route path="/demo" element={<Struttura demo={true} nomeAnziano="" unita={unitaDellaDemo} />}>
         <Route index element={<Navigate to="/demo/today" replace />} />
         <Route path="today" element={<Oggi demo={true} />} />
         <Route path="history" element={<Storico demo={true} />} />
@@ -215,7 +231,7 @@ export default function App() {
         <Route path="water" element={<Acqua demo={true} />} />
         <Route path="food" element={<Cibo demo={true} />} />
         <Route path="medications" element={<Farmaci demo={true} />} />
-        <Route path="cameras" element={<Telecamere demo={true} />} />
+        <Route path="cameras" element={<Telecamere demo={true} onCambiaUnita={cambiaUnitaDemo} />} />
         <Route path="alerts" element={<Allarmi demo={true} onSalva={salva} />} />
         <Route
           path="settings"
@@ -223,6 +239,7 @@ export default function App() {
             <Impostazioni
               demo={true}
               personalizzazione={null}
+              onCambiaUnitaDemo={cambiaUnitaDemo}
               onSalva={salva}
               onEsci={esciDallAccount}
               onCancellaAccount={cancellaIlMioAccount}

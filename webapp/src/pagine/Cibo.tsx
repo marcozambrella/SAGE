@@ -4,6 +4,7 @@ import type { PastoDelGiorno } from "../contratti";
 import { testoQuantoMangiato } from "../descrizioni";
 import { giornoLungo, quanti } from "../formato";
 import { giorniDellaStriscia, useCasa, useReportDelGiorno } from "../giorni";
+import { useUnita } from "../unita";
 import {
   pastiAMano,
   useInserimenti,
@@ -90,6 +91,7 @@ type Proprieta = {
 };
 
 export default function Cibo({ demo }: Proprieta) {
+  const unita = useUnita();
   const { periodo, personalizzazione, giorno, setGiorno, errore } = useCasa(demo);
   const { report, errore: erroreReport } = useReportDelGiorno(demo, giorno);
   const { inserimenti, aggiungi, cancella } = useInserimenti(demo);
@@ -113,7 +115,7 @@ export default function Cibo({ demo }: Proprieta) {
 
   return (
     <div className="pila-larga entrata">
-      <TitoloPagina titolo="Food" sotto={giornoLungo(giorno)} />
+      <TitoloPagina titolo="Food" sotto={giornoLungo(giorno, unita)} />
       <StrisciaGiorni giorni={giorniDellaStriscia(periodo.al, periodo.dal)} giorno={giorno} onScegli={setGiorno} />
       {contenuto}
     </div>

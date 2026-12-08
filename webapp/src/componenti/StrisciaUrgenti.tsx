@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Avviso } from "../contratti";
 import { iconaAvviso, indirizzoInHistory } from "../avvisi";
-import { oraDellaCasa } from "../formato";
+import { oraDaMostrare } from "../formato";
+import { useUnita } from "../unita";
 import Icona from "./Icona";
 
 type Proprieta = {
@@ -15,6 +16,7 @@ type Proprieta = {
 };
 
 export default function StrisciaUrgenti({ demo, avvisi, fusoOrario }: Proprieta) {
+  const unita = useUnita();
   if (avvisi.length === 0) {
     return null;
   }
@@ -23,7 +25,7 @@ export default function StrisciaUrgenti({ demo, avvisi, fusoOrario }: Proprieta)
     righe.push(
       <li key={avviso.id} className="striscia-urgente">
         <span className="striscia-urgente-ora">
-          <Icona nome={iconaAvviso(avviso.tipo)} dimensione={18} /> {oraDellaCasa(avviso.ora, fusoOrario)}
+          <Icona nome={iconaAvviso(avviso.tipo)} dimensione={18} /> {oraDaMostrare(avviso.ora, fusoOrario, unita)}
         </span>
         <span className="striscia-urgente-testo">{avviso.testo}</span>
         {avviso.evento_id !== null && (

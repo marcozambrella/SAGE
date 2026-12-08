@@ -8,6 +8,7 @@ import { leggiEventi, leggiPeriodo, leggiPersonalizzazione, messaggioErrore, typ
 import type { Categoria } from "../descrizioni";
 import { giornoLungo } from "../formato";
 import { giorniDellaStriscia } from "../giorni";
+import { useUnita } from "../unita";
 import { delGiorno, useInserimenti } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
 import LineaDelTempo from "../componenti/LineaDelTempo";
@@ -22,6 +23,7 @@ type Proprieta = {
 };
 
 export default function Storico({ demo }: Proprieta) {
+  const unita = useUnita();
   const [periodo, setPeriodo] = useState<GiorniCasa | null>(null);
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
   const [giorno, setGiorno] = useState("");
@@ -105,7 +107,7 @@ export default function Storico({ demo }: Proprieta) {
 
   return (
     <div className="pila-larga entrata">
-      <TitoloPagina titolo="History" sotto={giornoLungo(giorno)} />
+      <TitoloPagina titolo="History" sotto={giornoLungo(giorno, unita)} />
       <StrisciaGiorni giorni={giorni} giorno={giorno} onScegli={setGiorno} />
       {contenuto}
     </div>

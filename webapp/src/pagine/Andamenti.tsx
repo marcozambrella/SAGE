@@ -1,7 +1,7 @@
 // Trends: idratazione, aderenza ai farmaci, pasti, notte, cadute nel tempo (da ReportPeriodo.giorni, API.md), e in
 // fondo i cambi di routine rispetto alle 4 settimane prima (dai report, tolti il 03/12).
 import { useEffect, useState } from "react";
-import type { Evento, Personalizzazione, ReportPeriodo, RiassuntoGiorno } from "../contratti";
+import type { Evento, Personalizzazione, ReportPeriodo, RiassuntoGiorno, Unita } from "../contratti";
 import {
   leggiEventi,
   leggiPeriodo,
@@ -17,10 +17,12 @@ import {
   giornoEMese,
   millilitri,
   oraDellaCasa,
+  oraTonda,
   percentuale,
   quanti,
   spostaGiorno,
 } from "../formato";
+import { useUnita } from "../unita";
 import CambiamentiRoutine from "../componenti/CambiamentiRoutine";
 import Caricamento from "../componenti/Caricamento";
 import {
@@ -122,16 +124,16 @@ function minutiPerOra(eventiAgitazione: Evento[], fusoOrario: string): number[] 
   return minuti;
 }
 
-// "Mostly between 17:00 and 19:00": le due ore di fila con più agitazione.
-function quandoAgitazione(minuti: number[]): string {
+// "Mostly between 17:00 and 19:00" (o "5 PM and 7 PM"): le due ore di fila con più agitazione.
+function quandoAgitazione(minuti: number[], unita: Unita): string {
   let migliore = 0;
   for (let ora = 1; ora < 23; ora++) {
     if (minuti[ora] + minuti[ora + 1] > minuti[migliore] + minuti[migliore + 1]) {
       migliore = ora;
     }
   }
-  const dalle = String(migliore).padStart(2, "0") + ":00";
-  const alle = String(migliore + 2).padStart(2, "0") + ":00";
+  const dalle = oraTonda(migliore, unita);
+  const alle = oraTonda(migliore + 2, unita);
   return "Mostly between " + dalle + " and " + alle + ".";
 }
 
@@ -221,6 +223,7 @@ function GraficiDelPeriodo({
   eventiAgitazione,
   personalizzazione,
 }: ProprietaGrafici) {
+  const unita = useUnita();
   // Quali giorni vengono dai video registrati: tutti gli altri sono simulati (va sempre detto).
   const giorniVeri: string[] = [];
   let giorniSimulati = 0;
@@ -271,7 +274,7 @@ function GraficiDelPeriodo({
       <div className="griglia">
         <Scheda titolo="Hydration" icona="goccia" classe="area-acqua">
           <p>
-            <span className="numero-medio">{millilitri(report.acqua_media_ml)}</span>{" "}
+            <span className="numero-medio">{millilitri(report.acqua_media_ml, unita)}</span>{" "}
             <span className="testo-secondario">a day on average</span>
           </p>
           <GraficoAcqua giorni={report.giorni} obiettivoMl={personalizzazione.anziano.obiettivo_acqua_ml} />
@@ -321,7 +324,7 @@ function GraficiDelPeriodo({
                 <span className="numero-medio">{durata(minutiAgitazione / numeroGiorni)}</span>{" "}
                 <span className="testo-secondario">of restless pacing a day on average</span>
               </p>
-              <p className="testo-secondario">{quandoAgitazione(agitazionePerOra)}</p>
+              <p className="testo-secondario">{quandoAgitazione(agitazionePerOra, unita)}</p>
               <GraficoAgitazione minutiPerOra={agitazionePerOra} />
             </>
           )}
@@ -346,7 +349,7 @@ function GraficiDelPeriodo({
               {giorniDaRicordare.map((voce) => (
                 <li key={voce.data + voce.testo} className="riga-lista riga">
                   <span className="stato stato-critico">
-                    <Icona nome="avviso" dimensione={18} /> {giornoEMese(voce.data)}
+                    <Icona nome="avviso" dimensione={18} /> {giornoEMese(voce.data, unita)}
                   </span>
                   <span>{voce.testo}</span>
                 </li>

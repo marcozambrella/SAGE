@@ -8,6 +8,8 @@ import Caricamento from "./Caricamento";
 import Logo from "./Logo";
 import { USA_DATI_SVILUPPO } from "../api";
 import { useAvvisi } from "../avvisi";
+import type { Unita } from "../contratti";
+import { ContestoUnita } from "../unita";
 
 type Voce = {
   percorso: string;
@@ -44,9 +46,11 @@ type Proprieta = {
   demo: boolean;
   // Nome dell'anziano della casa dell'utente (nella casa demo non serve).
   nomeAnziano: string;
+  // L'unità della casa, per tutte le pagine (unita.ts): quella salvata, o quella scelta nel browser per la demo.
+  unita: Unita;
 };
 
-export default function Struttura({ demo, nomeAnziano }: Proprieta) {
+export default function Struttura({ demo, nomeAnziano, unita }: Proprieta) {
   // Gli avvisi della casa si leggono ogni 10 secondi su tutte le pagine; le pagine li prendono dall'Outlet.
   const avvisi = useAvvisi(demo);
   const posizione = useLocation();
@@ -77,99 +81,105 @@ export default function Struttura({ demo, nomeAnziano }: Proprieta) {
   }
 
   return (
-    <div className="struttura">
-      <div className="struttura-centro">
-        <header className="testata">
-          <Logo verso={prefisso + "/today"} />
-          <div className="testata-casa">
-            <span className="testo-secondario testo-piccolo">{demo ? "Exploring" : "Looking after"}</span>
-            <strong>{titoloCasa}</strong>
-          </div>
-        </header>
-
-        <main className="contenuto">
-          {demo && (
-            <div className="striscia-demo" role="note">
-              <span className="bolla-icona">
-                <Icona nome="casa" />
-              </span>
-              <p>
-                <strong>Demo home.</strong> Real model results on videos we recorded, plus a simulated history marked
-                “Simulated”.
-                {USA_DATI_SVILUPPO && <strong> Showing development sample data (no backend connected).</strong>}
-              </p>
-              <Link to={paginaMia} className="pulsante pulsante-secondario">
-                Back to my home
-              </Link>
+    <ContestoUnita value={unita}>
+      <div className="struttura">
+        <div className="struttura-centro">
+          <header className="testata">
+            <Logo verso={prefisso + "/today"} />
+            <div className="testata-casa">
+              <span className="testo-secondario testo-piccolo">{demo ? "Exploring" : "Looking after"}</span>
+              <strong>{titoloCasa}</strong>
             </div>
-          )}
-          <Suspense fallback={<Caricamento errore="" />}>
-            <Outlet context={avvisi} />
-          </Suspense>
-        </main>
-      </div>
+          </header>
 
-      <nav className="barra-basso" aria-label="Main pages">
-        {VOCI_PRINCIPALI.map((voce) => (
-          <NavLink key={voce.percorso} to={prefisso + "/" + voce.percorso} className={classeBarra(voce)}>
-            <Icona nome={voce.icona} />
-            {voce.titolo}
-          </NavLink>
-        ))}
-        <button
-          type="button"
-          className={paginaInAltre ? "voce-barra active" : "voce-barra"}
-          aria-expanded={foglioAperto}
-          onClick={() => setFoglioApertoSu(posizione.pathname)}
-        >
-          <Icona nome="altro" />
-          More
-        </button>
-      </nav>
+          <main className="contenuto">
+            {demo && (
+              <div className="striscia-demo" role="note">
+                <span className="bolla-icona">
+                  <Icona nome="casa" />
+                </span>
+                <p>
+                  <strong>Demo home.</strong> Real model results on videos we recorded, plus a simulated history marked
+                  “Simulated”.
+                  {USA_DATI_SVILUPPO && <strong> Showing development sample data (no backend connected).</strong>}
+                </p>
+                <Link to={paginaMia} className="pulsante pulsante-secondario">
+                  Back to my home
+                </Link>
+              </div>
+            )}
+            <Suspense fallback={<Caricamento errore="" />}>
+              <Outlet context={avvisi} />
+            </Suspense>
+          </main>
+        </div>
 
-      {foglioAperto && (
-        <>
-          <div className="foglio-sfondo" onClick={() => setFoglioApertoSu("")} />
-          <div className="foglio" role="dialog" aria-label="More pages">
-            <div className="riga-spaziata">
-              <h2>More</h2>
-              <button
-                type="button"
-                className="pulsante pulsante-secondario pulsante-icona"
-                aria-label="Close"
-                onClick={() => setFoglioApertoSu("")}
-              >
-                <Icona nome="chiudi" />
-              </button>
-            </div>
-            <div className="foglio-voci">
-              <NavLink
-                to={prefisso + "/medications"}
-                className="pulsante pulsante-secondario solo-stretto"
-                onClick={() => setFoglioApertoSu("")}
-              >
-                <Icona nome="pillola" />
-                Medications
-              </NavLink>
-              {ALTRE_VOCI.map((voce) => (
+        <nav className="barra-basso" aria-label="Main pages">
+          {VOCI_PRINCIPALI.map((voce) => (
+            <NavLink key={voce.percorso} to={prefisso + "/" + voce.percorso} className={classeBarra(voce)}>
+              <Icona nome={voce.icona} />
+              {voce.titolo}
+            </NavLink>
+          ))}
+          <button
+            type="button"
+            className={paginaInAltre ? "voce-barra active" : "voce-barra"}
+            aria-expanded={foglioAperto}
+            onClick={() => setFoglioApertoSu(posizione.pathname)}
+          >
+            <Icona nome="altro" />
+            More
+          </button>
+        </nav>
+
+        {foglioAperto && (
+          <>
+            <div className="foglio-sfondo" onClick={() => setFoglioApertoSu("")} />
+            <div className="foglio" role="dialog" aria-label="More pages">
+              <div className="riga-spaziata">
+                <h2>More</h2>
+                <button
+                  type="button"
+                  className="pulsante pulsante-secondario pulsante-icona"
+                  aria-label="Close"
+                  onClick={() => setFoglioApertoSu("")}
+                >
+                  <Icona nome="chiudi" />
+                </button>
+              </div>
+              <div className="foglio-voci">
                 <NavLink
-                  key={voce.percorso}
-                  to={prefisso + "/" + voce.percorso}
+                  to={prefisso + "/medications"}
+                  className="pulsante pulsante-secondario solo-stretto"
+                  onClick={() => setFoglioApertoSu("")}
+                >
+                  <Icona nome="pillola" />
+                  Medications
+                </NavLink>
+                {ALTRE_VOCI.map((voce) => (
+                  <NavLink
+                    key={voce.percorso}
+                    to={prefisso + "/" + voce.percorso}
+                    className="pulsante pulsante-secondario"
+                    onClick={() => setFoglioApertoSu("")}
+                  >
+                    <Icona nome={voce.icona} />
+                    {voce.titolo}
+                  </NavLink>
+                ))}
+                <NavLink
+                  to="/coming-soon"
                   className="pulsante pulsante-secondario"
                   onClick={() => setFoglioApertoSu("")}
                 >
-                  <Icona nome={voce.icona} />
-                  {voce.titolo}
+                  <Icona nome="scintilla" />
+                  What's coming
                 </NavLink>
-              ))}
-              <NavLink to="/coming-soon" className="pulsante pulsante-secondario" onClick={() => setFoglioApertoSu("")}>
-                <Icona nome="scintilla" />
-                What's coming
-              </NavLink>
+              </div>
             </div>
-          </div>
-        </>
-      )}
-    </div>
+          </>
+        )}
+      </div>
+    </ContestoUnita>
   );
 }

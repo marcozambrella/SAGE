@@ -1,8 +1,8 @@
 // Come si racconta un evento a una famiglia: icona, titolo, dettaglio e gravità (per il colore e l'etichetta).
 import type { NomeIcona } from "./componenti/Icona";
-import type { Evento, Personalizzazione, TipoContenitore, TipoEvento } from "./contratti";
+import type { Evento, Personalizzazione, TipoContenitore, TipoEvento, Unita } from "./contratti";
 import type { QuantoMangiatoAMano } from "./inserimenti";
-import { durata, maiuscola, millilitri, oraDellaCasa } from "./formato";
+import { durata, maiuscola, millilitri, oraDaMostrare } from "./formato";
 
 export type Gravita = "critico" | "attenzione" | "buono" | "neutro";
 
@@ -64,7 +64,8 @@ export function testoQuantoMangiato(quanto: QuantoMangiatoAMano | null): string 
   return "Amount not measured";
 }
 
-export function descriviEvento(evento: Evento, personalizzazione: Personalizzazione): Descrizione {
+// unita: quella del contesto (unita.ts), non personalizzazione.unita: nella casa demo la sceglie il browser.
+export function descriviEvento(evento: Evento, personalizzazione: Personalizzazione, unita: Unita): Descrizione {
   if (evento.tipo === "caduta") {
     let dettaglio = "Still on the floor when the video ended";
     if (evento.valori.secondi_a_terra !== null) {
@@ -99,11 +100,11 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
         gravita: "neutro",
       };
     }
-    const capienza = millilitri(valori.capienza_ml);
+    const capienza = millilitri(valori.capienza_ml, unita);
     const dettaglio = "Level dropped " + Math.round(valori.percentuale) + "% in a " + capienza + " " + contenitore;
     return {
       icona: "goccia",
-      titolo: "Drank " + Math.round(valori.ml) + " ml",
+      titolo: "Drank " + millilitri(valori.ml, unita),
       dettaglio: dettaglio,
       gravita: "buono",
     };
@@ -137,7 +138,7 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
     if (evento.fine === null) {
       return { icona: "letto", titolo: "Went to bed", dettaglio: "Still in bed", gravita: "neutro" };
     }
-    const sveglio = oraDellaCasa(evento.fine, personalizzazione.fuso_orario);
+    const sveglio = oraDaMostrare(evento.fine, personalizzazione.fuso_orario, unita);
     const dettaglioSonno = "In bed for " + durata(minutiTra(evento.inizio, evento.fine)) + " · got up at " + sveglio;
     return { icona: "letto", titolo: "In bed", dettaglio: dettaglioSonno, gravita: "neutro" };
   }
@@ -151,7 +152,7 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
   }
   if (evento.tipo === "inattivita") {
     // Urgente come cadute e uscite: l'inizio è l'ultima volta che si è vista una persona.
-    const ultimaVolta = oraDellaCasa(evento.inizio, personalizzazione.fuso_orario);
+    const ultimaVolta = oraDaMostrare(evento.inizio, personalizzazione.fuso_orario, unita);
     const stanza = stanzaDellaTelecamera(evento.valori.ultima_telecamera_id, personalizzazione, evento.stanza);
     const dettaglio = "Last seen at " + ultimaVolta + " in the " + stanza.toLowerCase();
     if (evento.fine === null) {

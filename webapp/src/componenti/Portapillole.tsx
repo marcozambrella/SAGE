@@ -5,8 +5,11 @@
 // dentro, neutro in attesa), sempre insieme all'icona e alla parola. Toccata, una casella apre il dettaglio della
 // dose, da cui si può anche segnarla. L'animazione è una transizione CSS: con "riduci movimento" non c'è.
 import { useId, useState } from "react";
+import type { Unita } from "../contratti";
 import { MINUTI_DOPO, MINUTI_PRIMA, oraSpostata, testoOrariDose, type DoseDelGiorno } from "../dosi";
+import { orario } from "../formato";
 import type { DoseAMano } from "../inserimenti";
+import { useUnita } from "../unita";
 import EtichettaAMano from "./EtichettaAMano";
 import EtichettaDose from "./EtichettaDose";
 import Icona from "./Icona";
@@ -33,7 +36,7 @@ function presa(dose: DoseDelGiorno): boolean {
 }
 
 // Quello che legge un lettore di schermo sulla casella: "08:00, Donepezil: on time, taken at 08:30".
-function etichettaCasella(dose: DoseDelGiorno): string {
+function etichettaCasella(dose: DoseDelGiorno, unita: Unita): string {
   let stato = "not yet";
   if (dose.stato === "in_orario") {
     stato = "on time";
@@ -47,9 +50,9 @@ function etichettaCasella(dose: DoseDelGiorno): string {
   if (dose.stato === "non_segnata") {
     stato = "not logged";
   }
-  let testo = dose.orario_previsto + ", " + dose.nome + ": " + stato;
+  let testo = orario(dose.orario_previsto, unita) + ", " + dose.nome + ": " + stato;
   if (dose.ora_presa !== null) {
-    testo = testo + ", taken at " + dose.ora_presa;
+    testo = testo + ", taken at " + orario(dose.ora_presa, unita);
   }
   if (dose.id_a_mano !== "") {
     testo = testo + ", logged by family";
@@ -67,6 +70,7 @@ type ProprietaCasella = {
 
 // Una casella: la scatoletta d'argilla con il pozzetto, la pillola e il coperchio traslucido.
 function Casella({ dose, colorePillola, aperta, idDettaglio, onTocca }: ProprietaCasella) {
+  const unita = useUnita();
   let classe = "casella";
   if (presa(dose)) {
     classe = classe + " vuota";
@@ -76,7 +80,7 @@ function Casella({ dose, colorePillola, aperta, idDettaglio, onTocca }: Propriet
     <button
       type="button"
       className={classe}
-      aria-label={etichettaCasella(dose)}
+      aria-label={etichettaCasella(dose, unita)}
       aria-expanded={aperta}
       aria-controls={idDettaglio}
       onClick={onTocca}
@@ -109,7 +113,7 @@ function Casella({ dose, colorePillola, aperta, idDettaglio, onTocca }: Propriet
         </g>
       </svg>
       {/* Sotto il disegno: il coperchio alzato non copre le scritte */}
-      <span className="casella-ora">{dose.orario_previsto}</span>
+      <span className="casella-ora">{orario(dose.orario_previsto, unita)}</span>
       <span className="casella-nome">{dose.nome}</span>
       <EtichettaDose dose={dose} />
     </button>
@@ -226,13 +230,15 @@ type ProprietaDettaglio = {
 
 // Il dettaglio di una dose: stato, orari, la finestra in cui conta e, se non è ancora presa, "Log this dose".
 function DettaglioDose({ id, dose, giorno, onAggiungi, onCancella, onChiudi }: ProprietaDettaglio) {
-  const dalle = oraSpostata(dose.orario_previsto, -MINUTI_PRIMA);
-  const alle = oraSpostata(dose.orario_previsto, MINUTI_DOPO);
+  const unita = useUnita();
+  const dalle = orario(oraSpostata(dose.orario_previsto, -MINUTI_PRIMA), unita);
+  const alle = orario(oraSpostata(dose.orario_previsto, MINUTI_DOPO), unita);
+  const previsto = orario(dose.orario_previsto, unita);
   return (
-    <section id={id} className="riquadro pila entrata-singola" aria-label={dose.nome + " at " + dose.orario_previsto}>
+    <section id={id} className="riquadro pila entrata-singola" aria-label={dose.nome + " at " + previsto}>
       <div className="riga-spaziata">
         <h3>
-          {dose.nome} · {dose.orario_previsto}
+          {dose.nome} · {previsto}
         </h3>
         <button type="button" className="pulsante pulsante-secondario" onClick={onChiudi}>
           <Icona nome="chiudi" /> Close
@@ -241,7 +247,7 @@ function DettaglioDose({ id, dose, giorno, onAggiungi, onCancella, onChiudi }: P
       <div>
         <EtichettaDose dose={dose} />
       </div>
-      <p className="testo-secondario">{testoOrariDose(dose)}</p>
+      <p className="testo-secondario">{testoOrariDose(dose, unita)}</p>
       <p className="testo-secondario testo-piccolo">
         It counts for this dose if taken between {dalle} and {alle}.
       </p>

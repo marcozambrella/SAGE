@@ -1,7 +1,8 @@
 // I pasti di un giorno in ordine di ora: quelli visti dalle telecamere e quelli segnati a mano dai familiari.
 import type { PastoDelGiorno } from "../contratti";
-import { maiuscola, oraDellaCasa } from "../formato";
+import { maiuscola, oraDellaCasa, orario } from "../formato";
 import type { PastoAMano, QuantoMangiatoAMano } from "../inserimenti";
+import { useUnita } from "../unita";
 import EtichettaAMano from "./EtichettaAMano";
 import EtichettaPasto from "./EtichettaPasto";
 import Icona from "./Icona";
@@ -34,6 +35,8 @@ function confrontaOra(a: Voce, b: Voce): number {
 }
 
 export default function ListaPasti({ pasti, pastiAMano, fusoOrario, onCancella }: Proprieta) {
+  const unita = useUnita();
+  // voce.ora resta "HH:MM" a 24 ore per l'ordine; si mostra con orario().
   const voci: Voce[] = [];
   for (const pasto of pasti) {
     const ora = oraDellaCasa(pasto.ora, fusoOrario);
@@ -55,7 +58,7 @@ export default function ListaPasti({ pasti, pastiAMano, fusoOrario, onCancella }
         <li key={voce.chiave} className="pila riga-lista" style={{ gap: 8 }}>
           <div className="riga-spaziata">
             <strong>{voce.titolo}</strong>
-            <span className="testo-secondario testo-piccolo">{voce.ora}</span>
+            <span className="testo-secondario testo-piccolo">{orario(voce.ora, unita)}</span>
           </div>
           <div className="riga-a-mano">
             <div className="pila" style={{ gap: 8 }}>
@@ -72,7 +75,7 @@ export default function ListaPasti({ pasti, pastiAMano, fusoOrario, onCancella }
               <button
                 type="button"
                 className="pulsante pulsante-pericolo pulsante-icona"
-                aria-label={"Delete the meal logged at " + voce.ora}
+                aria-label={"Delete the meal logged at " + orario(voce.ora, unita)}
                 onClick={() => onCancella(voce.idAMano)}
               >
                 <Icona nome="cestino" />

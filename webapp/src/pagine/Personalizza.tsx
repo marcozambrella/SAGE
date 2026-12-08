@@ -12,7 +12,9 @@ import ModuloFarmaci from "../personalizzazione/ModuloFarmaci";
 import ModuloPortone from "../personalizzazione/ModuloPortone";
 import ModuloRegole from "../personalizzazione/ModuloRegole";
 import ModuloTelecamere from "../personalizzazione/ModuloTelecamere";
+import ModuloUnita from "../personalizzazione/ModuloUnita";
 import { personalizzazioneVuota } from "../salvataggio";
+import { ContestoUnita, unitaDelBrowser } from "../unita";
 
 const PASSI = [
   { titolo: "Who are you looking after?", sotto: "A few details so SAGE can speak about them by name." },
@@ -29,7 +31,8 @@ type Proprieta = {
 
 export default function Personalizza({ onSalva }: Proprieta) {
   const [passo, setPasso] = useState(0);
-  const [bozza, setBozza] = useState<Personalizzazione>(personalizzazioneVuota());
+  // L'unità parte dalla lingua del browser: chi ha il browser in inglese americano vede subito fl oz (Marco, 08/12).
+  const [bozza, setBozza] = useState<Personalizzazione>({ ...personalizzazioneVuota(), unita: unitaDelBrowser() });
   const vai = useNavigate();
 
   const ultimoPasso = passo === PASSI.length - 1;
@@ -82,53 +85,59 @@ export default function Personalizza({ onSalva }: Proprieta) {
     window.scrollTo(0, 0);
   }
 
+  // I campi seguono l'unità della bozza: l'obiettivo d'acqua cambia appena la si sceglie.
   return (
-    <div className="pagina-sola pila-larga">
-      <div className="passi" aria-hidden="true">
-        {pallini}
-      </div>
+    <ContestoUnita value={bozza.unita}>
+      <div className="pagina-sola pila-larga">
+        <div className="passi" aria-hidden="true">
+          {pallini}
+        </div>
 
-      <div className="titolo-pagina" key={"titolo-" + passo}>
-        <p className="testo-secondario testo-piccolo">
-          Step {passo + 1} of {PASSI.length}
-        </p>
-        <h1>{PASSI[passo].titolo}</h1>
-        <p className="testo-secondario">{PASSI[passo].sotto}</p>
-      </div>
+        <div className="titolo-pagina" key={"titolo-" + passo}>
+          <p className="testo-secondario testo-piccolo">
+            Step {passo + 1} of {PASSI.length}
+          </p>
+          <h1>{PASSI[passo].titolo}</h1>
+          <p className="testo-secondario">{PASSI[passo].sotto}</p>
+        </div>
 
-      <section className="scheda entrata-singola" key={"passo-" + passo}>
-        {passo === 0 && (
-          <ModuloAnziano valore={bozza.anziano} onCambia={(anziano) => setBozza({ ...bozza, anziano: anziano })} />
-        )}
-        {passo === 1 && (
-          <ModuloFarmaci valore={bozza.farmaci} onCambia={(farmaci) => setBozza({ ...bozza, farmaci: farmaci })} />
-        )}
-        {passo === 2 && (
-          <ModuloTelecamere
-            valore={bozza.telecamere}
-            onCambia={(telecamere) => setBozza({ ...bozza, telecamere: telecamere })}
-          />
-        )}
-        {passo === passoPortone && <ModuloPortone nomeAnziano={nome} />}
-        {passo === 4 && (
-          <ModuloRegole
-            valore={bozza.regole}
-            nomeAnziano={nome}
-            onCambia={(regole) => setBozza({ ...bozza, regole: regole })}
-          />
-        )}
-      </section>
+        <section className="scheda entrata-singola" key={"passo-" + passo}>
+          {passo === 0 && (
+            <div className="pila-larga">
+              <ModuloAnziano valore={bozza.anziano} onCambia={(anziano) => setBozza({ ...bozza, anziano: anziano })} />
+              <ModuloUnita valore={bozza.unita} onCambia={(unita) => setBozza({ ...bozza, unita: unita })} />
+            </div>
+          )}
+          {passo === 1 && (
+            <ModuloFarmaci valore={bozza.farmaci} onCambia={(farmaci) => setBozza({ ...bozza, farmaci: farmaci })} />
+          )}
+          {passo === 2 && (
+            <ModuloTelecamere
+              valore={bozza.telecamere}
+              onCambia={(telecamere) => setBozza({ ...bozza, telecamere: telecamere })}
+            />
+          )}
+          {passo === passoPortone && <ModuloPortone nomeAnziano={nome} />}
+          {passo === 4 && (
+            <ModuloRegole
+              valore={bozza.regole}
+              nomeAnziano={nome}
+              onCambia={(regole) => setBozza({ ...bozza, regole: regole })}
+            />
+          )}
+        </section>
 
-      <div className="barra-azioni">
-        <div className="barra-azioni-interno">
-          <Pulsante variante="secondario" onClick={indietro}>
-            <Icona nome="indietro" /> Back
-          </Pulsante>
-          <Pulsante disattivato={nomeMancante} onClick={avanti}>
-            {testoAvanti} <Icona nome={iconaAvanti} />
-          </Pulsante>
+        <div className="barra-azioni">
+          <div className="barra-azioni-interno">
+            <Pulsante variante="secondario" onClick={indietro}>
+              <Icona nome="indietro" /> Back
+            </Pulsante>
+            <Pulsante disattivato={nomeMancante} onClick={avanti}>
+              {testoAvanti} <Icona nome={iconaAvanti} />
+            </Pulsante>
+          </div>
         </div>
       </div>
-    </div>
+    </ContestoUnita>
   );
 }

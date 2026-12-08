@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import type { Avviso } from "../contratti";
 import { iconaAvviso } from "../avvisi";
-import { oraDellaCasa } from "../formato";
+import { oraDaMostrare } from "../formato";
+import { useUnita } from "../unita";
 import Icona from "./Icona";
 
 type Proprieta = {
@@ -12,6 +13,7 @@ type Proprieta = {
 };
 
 export default function ListaPromemoria({ avvisi, fusoOrario }: Proprieta) {
+  const unita = useUnita();
   if (avvisi.length === 0) {
     return null;
   }
@@ -25,7 +27,7 @@ export default function ListaPromemoria({ avvisi, fusoOrario }: Proprieta) {
     righe.push(
       <li key={avviso.id} className="riga-attenzione riga-lista">
         <span className={classeStato}>
-          <Icona nome={iconaAvviso(avviso.tipo)} dimensione={18} /> {oraDellaCasa(avviso.ora, fusoOrario)}
+          <Icona nome={iconaAvviso(avviso.tipo)} dimensione={18} /> {oraDaMostrare(avviso.ora, fusoOrario, unita)}
         </span>
         <span>{avviso.testo}</span>
       </li>,

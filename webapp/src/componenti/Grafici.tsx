@@ -14,8 +14,18 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { RiassuntoGiorno } from "../contratti";
-import { durata, giornoBreve, giornoDelMese, giornoLungo, millilitri } from "../formato";
+import type { RiassuntoGiorno, Unita } from "../contratti";
+import {
+  durata,
+  giornoBreve,
+  giornoDelMese,
+  giornoLungo,
+  millilitri,
+  ML_PER_ONCIA,
+  numeroQuantita,
+  oraTonda,
+} from "../formato";
+import { useUnita } from "../unita";
 
 // Gli stessi colori di stile/variabili.css: gli attributi dei disegni SVG non leggono le variabili CSS.
 // Il colore scuro dell'area di ogni grafico (Marco, 03/12 sera: un pastello per area, il rosso solo per l'urgente).
@@ -54,20 +64,13 @@ function formatoAsse(giorni: RiassuntoGiorno[]): (giorno: string) => string {
   return giornoBreve;
 }
 
-function titoloSuggerimento(etichetta: ReactNode): string {
-  return giornoLungo(String(etichetta));
+// Il giorno intero nel suggerimento: "Monday 14 December", o "Monday, December 14" con le unità americane.
+function titoloSuggerimento(etichetta: ReactNode, unita: Unita): string {
+  return giornoLungo(String(etichetta), unita);
 }
 
 function testoLegenda(valore: string): ReactNode {
   return <span style={{ color: TESTO, fontWeight: 700 }}>{valore}</span>;
-}
-
-function formattaMl(valore: unknown): string {
-  return millilitri(Number(valore));
-}
-
-function formattaMigliaia(valore: number): string {
-  return valore.toLocaleString("en-GB");
 }
 
 type ProprietaAcqua = {
@@ -77,12 +80,36 @@ type ProprietaAcqua = {
 
 // Acqua bevuta ogni giorno, con la linea dell'obiettivo.
 export function GraficoAcqua({ giorni, obiettivoMl }: ProprietaAcqua) {
-  // L'asse arriva sempre sopra l'obiettivo, a un numero tondo (multiplo di 500 ml), così la linea si vede.
+  const unita = useUnita();
+  // L'asse arriva sempre sopra l'obiettivo, a un numero tondo, così la linea si vede: passi di 500 ml, oppure di
+  // 16 fl oz con le unità americane (Marco, 08/12). I dati restano in ml: cambiano solo i passi e le scritte.
+  let passo = 500;
+  if (unita === "usa") {
+    passo = 16 * ML_PER_ONCIA;
+  }
   let massimo = obiettivoMl;
   for (const riga of giorni) {
     massimo = Math.max(massimo, riga.acqua_ml);
   }
-  const cima = Math.ceil((massimo * 1.05) / 500) * 500;
+  const passi = Math.ceil((massimo * 1.05) / passo);
+  const cima = passi * passo;
+  const tacche: number[] = [];
+  for (let indice = 0; indice <= passi; indice++) {
+    tacche.push(indice * passo);
+  }
+
+  function titolo(etichetta: ReactNode): string {
+    return titoloSuggerimento(etichetta, unita);
+  }
+
+  function formattaMl(valore: unknown): string {
+    return millilitri(Number(valore), unita);
+  }
+
+  function formattaTacca(valore: number): string {
+    return numeroQuantita(valore, unita);
+  }
+
   return (
     <figure className="grafico" aria-label="Water drunk each day, against the daily goal">
       <ResponsiveContainer width="100%" height={ALTEZZA}>
@@ -99,8 +126,8 @@ export function GraficoAcqua({ giorni, obiettivoMl }: ProprietaAcqua) {
           />
           <YAxis
             domain={[0, cima]}
-            tickCount={cima / 500 + 1}
-            tickFormatter={formattaMigliaia}
+            ticks={tacche}
+            tickFormatter={formattaTacca}
             tick={TESTO_ASSI}
             tickLine={false}
             axisLine={false}
@@ -109,7 +136,7 @@ export function GraficoAcqua({ giorni, obiettivoMl }: ProprietaAcqua) {
           <Tooltip
             cursor={CURSORE_BARRE}
             contentStyle={STILE_SUGGERIMENTO}
-            labelFormatter={titoloSuggerimento}
+            labelFormatter={titolo}
             formatter={formattaMl}
           />
           <ReferenceLine
@@ -134,6 +161,12 @@ export function GraficoAcqua({ giorni, obiettivoMl }: ProprietaAcqua) {
 
 // Dosi di ogni giorno, una sopra l'altra: in orario, in ritardo, saltate.
 export function GraficoDosi({ giorni }: { giorni: RiassuntoGiorno[] }) {
+  const unita = useUnita();
+
+  function titolo(etichetta: ReactNode): string {
+    return titoloSuggerimento(etichetta, unita);
+  }
+
   return (
     <figure className="grafico" aria-label="Doses each day: on time, late and missed">
       <ResponsiveContainer width="100%" height={ALTEZZA}>
@@ -152,7 +185,7 @@ export function GraficoDosi({ giorni }: { giorni: RiassuntoGiorno[] }) {
           <Tooltip
             cursor={CURSORE_BARRE}
             contentStyle={STILE_SUGGERIMENTO}
-            labelFormatter={titoloSuggerimento}
+            labelFormatter={titolo}
             itemSorter="dataKey"
           />
           {/* In ordine di dataKey: in orario, in ritardo, saltate */}
@@ -228,6 +261,12 @@ export function GraficoSonno({ giorni, mediaMinuti }: ProprietaSonno) {
     }
   }
   const cima = Math.ceil(massimo / 2) * 2;
+  const unita = useUnita();
+
+  function titolo(etichetta: ReactNode): string {
+    return titoloSuggerimento(etichetta, unita);
+  }
+
   return (
     <figure className="grafico" aria-label={"Hours in bed each night, average " + durata(mediaMinuti)}>
       <ResponsiveContainer width="100%" height={ALTEZZA}>
@@ -255,7 +294,7 @@ export function GraficoSonno({ giorni, mediaMinuti }: ProprietaSonno) {
           <Tooltip
             cursor={CURSORE_BARRE}
             contentStyle={STILE_SUGGERIMENTO}
-            labelFormatter={titoloSuggerimento}
+            labelFormatter={titolo}
             formatter={formattaOre}
           />
           <ReferenceLine
@@ -281,6 +320,12 @@ export function GraficoSonno({ giorni, mediaMinuti }: ProprietaSonno) {
 
 // Quante volte si è alzato dal letto ogni notte.
 export function GraficoNotti({ giorni }: { giorni: RiassuntoGiorno[] }) {
+  const unita = useUnita();
+
+  function titolo(etichetta: ReactNode): string {
+    return titoloSuggerimento(etichetta, unita);
+  }
+
   return (
     <figure className="grafico" aria-label="Night-time rises each night">
       <ResponsiveContainer width="100%" height={ALTEZZA}>
@@ -296,7 +341,7 @@ export function GraficoNotti({ giorni }: { giorni: RiassuntoGiorno[] }) {
             minTickGap={10}
           />
           <YAxis allowDecimals={false} tick={TESTO_ASSI} tickLine={false} axisLine={false} width={48} />
-          <Tooltip cursor={CURSORE_BARRE} contentStyle={STILE_SUGGERIMENTO} labelFormatter={titoloSuggerimento} />
+          <Tooltip cursor={CURSORE_BARRE} contentStyle={STILE_SUGGERIMENTO} labelFormatter={titolo} />
           <Bar
             dataKey="alzate_notturne"
             name="Rises"
@@ -322,20 +367,23 @@ function formattaMinuti(valore: unknown): string {
   return durata(Number(valore));
 }
 
-function titoloOra(etichetta: ReactNode): string {
-  const ora = Number(etichetta);
-  return String(ora).padStart(2, "0") + ":00 – " + String(ora + 1).padStart(2, "0") + ":00";
-}
-
-function formattaOraAsse(ora: string): string {
-  return ora.padStart(2, "0") + ":00";
-}
-
 export function GraficoAgitazione({ minutiPerOra }: { minutiPerOra: number[] }) {
+  const unita = useUnita();
   const righe: OraConMinuti[] = [];
   for (let ora = 0; ora < minutiPerOra.length; ora++) {
     righe.push({ ora: String(ora), minuti: minutiPerOra[ora] });
   }
+
+  // "16:00 – 17:00", oppure "4 PM – 5 PM" con le unità americane
+  function titoloOra(etichetta: ReactNode): string {
+    const ora = Number(etichetta);
+    return oraTonda(ora, unita) + " – " + oraTonda(ora + 1, unita);
+  }
+
+  function formattaOraAsse(ora: string): string {
+    return oraTonda(Number(ora), unita);
+  }
+
   return (
     <figure className="grafico" aria-label="Minutes of restless pacing by hour of the day, over the whole period">
       <ResponsiveContainer width="100%" height={ALTEZZA}>
@@ -376,6 +424,12 @@ export function GraficoAgitazione({ minutiPerOra }: { minutiPerOra: number[] }) 
 
 // Visite al bagno ogni giorno (solo se la famiglia le ha accese).
 export function GraficoBagno({ giorni }: { giorni: RiassuntoGiorno[] }) {
+  const unita = useUnita();
+
+  function titolo(etichetta: ReactNode): string {
+    return titoloSuggerimento(etichetta, unita);
+  }
+
   return (
     <figure className="grafico" aria-label="Bathroom visits each day">
       <ResponsiveContainer width="100%" height={ALTEZZA}>
@@ -391,7 +445,7 @@ export function GraficoBagno({ giorni }: { giorni: RiassuntoGiorno[] }) {
             minTickGap={10}
           />
           <YAxis allowDecimals={false} tick={TESTO_ASSI} tickLine={false} axisLine={false} width={48} />
-          <Tooltip cursor={CURSORE_BARRE} contentStyle={STILE_SUGGERIMENTO} labelFormatter={titoloSuggerimento} />
+          <Tooltip cursor={CURSORE_BARRE} contentStyle={STILE_SUGGERIMENTO} labelFormatter={titolo} />
           <Bar
             dataKey="visite_bagno"
             name="Visits"

@@ -5,7 +5,7 @@
 // programma di casa del cliente non ha ancora mandato niente, sotto c'è come collegare le telecamere.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutletContext } from "react-router";
-import type { Avviso, FasciaOraria, Personalizzazione, ReportGiornaliero } from "../contratti";
+import type { Avviso, FasciaOraria, Personalizzazione, ReportGiornaliero, Unita } from "../contratti";
 import {
   leggiCasa,
   leggiEventi,
@@ -19,6 +19,7 @@ import { bevuteNonMisurate, testoNonMisurate } from "../descrizioni";
 import { dosiDelGiornoDemo, MINUTI_DOPO, type DoseDelGiorno } from "../dosi";
 import { durata, giornoLungo, millilitri, minutiDallOrario, oggiNellaCasa, oraDellaCasa } from "../formato";
 import { bevuteAMano, pastiAMano, sommaMl, useInserimenti, type InserimentoAMano } from "../inserimenti";
+import { useUnita } from "../unita";
 import AgitazioneDelGiorno from "../componenti/AgitazioneDelGiorno";
 import BagnoDelGiorno from "../componenti/BagnoDelGiorno";
 import BollaGiorno from "../componenti/BollaGiorno";
@@ -252,6 +253,7 @@ type ProprietaBolle = {
   // I promemoria della casa demo (Marco, 04/12): l'acqua poca nella sfera Water, la dose saltata in Medications
   promemoriaAcqua: Avviso[];
   promemoriaDosi: Avviso[];
+  unita: Unita;
 };
 
 // Le tre bolle che ci sono in tutte e due le case: acqua, medicine e pasti.
@@ -272,7 +274,7 @@ function bolleDiBase(dati: ProprietaBolle): Bolla[] {
       area: "area-acqua",
       nome: "Water",
       icona: "goccia",
-      numero: millilitri(dati.acquaMl),
+      numero: millilitri(dati.acquaMl, dati.unita),
       sotto: Math.round((dati.acquaMl / dati.obiettivoMl) * 100) + "% of the goal",
       vuota: false,
       attenzione: false,
@@ -387,6 +389,7 @@ export default function Oggi({ demo }: Proprieta) {
   const [ultimoContatto, setUltimoContatto] = useState<string | null>(null);
   const { inserimenti, aggiungi, cancella } = useInserimenti(demo);
   const avvisi = useOutletContext<Avviso[] | null>();
+  const unita = useUnita();
 
   useEffect(() => {
     // Lasciata la pagina, una lettura ancora in corso non tocca più lo stato.
@@ -459,6 +462,7 @@ export default function Oggi({ demo }: Proprieta) {
     pasti: report.pasti.length + pasti.length,
     promemoriaAcqua: promemoriaAcqua,
     promemoriaDosi: promemoriaDosi,
+    unita: unita,
   });
   const mascotte = statoDellaMascotte({
     urgenti: urgentiDaMostrare.length,
@@ -570,7 +574,7 @@ export default function Oggi({ demo }: Proprieta) {
         titolo={personalizzazione.anziano.nome + "'s day"}
         sotto={
           <>
-            {giornoLungo(report.data)}
+            {giornoLungo(report.data, unita)}
             {demo && " · from the recorded videos "}
             {report.simulato && <EtichettaSimulato />}
           </>

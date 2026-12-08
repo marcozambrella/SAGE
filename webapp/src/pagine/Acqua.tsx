@@ -7,6 +7,7 @@ import { descriviEvento } from "../descrizioni";
 import { giornoLungo, millilitri, oraDellaCasa } from "../formato";
 import { giorniDellaStriscia, useCasa, useReportDelGiorno } from "../giorni";
 import { bevuteAMano, sommaMl, testoBicchieri, useInserimenti, type BevutaAMano } from "../inserimenti";
+import { useUnita } from "../unita";
 import Caricamento from "../componenti/Caricamento";
 import InserisciAMano from "../componenti/InserisciAMano";
 import RigaSemplice from "../componenti/RigaSemplice";
@@ -41,6 +42,7 @@ function confrontaOra(a: Voce, b: Voce): number {
 }
 
 function ListaBevute({ eventi, bevute, personalizzazione, onCancella }: ProprietaLista) {
+  const unita = useUnita();
   const voci: Voce[] = [];
   for (const evento of eventi) {
     voci.push({ ora: oraDellaCasa(evento.inizio, personalizzazione.fuso_orario), evento: evento, bevuta: null });
@@ -55,7 +57,7 @@ function ListaBevute({ eventi, bevute, personalizzazione, onCancella }: Propriet
   const righe = [];
   for (const voce of voci) {
     if (voce.evento !== null) {
-      const descrizione = descriviEvento(voce.evento, personalizzazione);
+      const descrizione = descriviEvento(voce.evento, personalizzazione, unita);
       righe.push(
         <RigaSemplice
           key={voce.evento.id}
@@ -76,8 +78,8 @@ function ListaBevute({ eventi, bevute, personalizzazione, onCancella }: Propriet
           key={bevuta.id}
           ora={voce.ora}
           icona="goccia"
-          titolo={"Drank " + millilitri(bevuta.ml)}
-          dettaglio={testoBicchieri(bevuta)}
+          titolo={"Drank " + millilitri(bevuta.ml, unita)}
+          dettaglio={testoBicchieri(bevuta, unita)}
           aMano={true}
           nomeCosa="drink"
           onCancella={() => onCancella(bevuta.id)}
@@ -98,6 +100,7 @@ export default function Acqua({ demo }: Proprieta) {
   const [eventi, setEventi] = useState<Evento[] | null>(null);
   const [erroreEventi, setErroreEventi] = useState("");
   const { inserimenti, aggiungi, cancella } = useInserimenti(demo);
+  const unita = useUnita();
 
   useEffect(() => {
     async function carica() {
@@ -152,7 +155,7 @@ export default function Acqua({ demo }: Proprieta) {
 
   return (
     <div className="pila-larga entrata">
-      <TitoloPagina titolo="Water" sotto={giornoLungo(giorno)} />
+      <TitoloPagina titolo="Water" sotto={giornoLungo(giorno, unita)} />
       <StrisciaGiorni giorni={giorniDellaStriscia(periodo.al, periodo.dal)} giorno={giorno} onScegli={setGiorno} />
       {contenuto}
     </div>

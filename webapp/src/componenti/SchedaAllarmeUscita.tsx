@@ -2,7 +2,8 @@
 // la casa propria lo salva nella personalizzazione, la casa demo in una chiave sua del browser.
 import { useState, type ReactNode } from "react";
 import { inPausa, type AllarmeUscita } from "../avvisi";
-import { oraDellaCasa } from "../formato";
+import { oraDaMostrare } from "../formato";
+import { useUnita } from "../unita";
 import Campo from "./Campo";
 import Icona from "./Icona";
 import Interruttore from "./Interruttore";
@@ -20,6 +21,7 @@ type Proprieta = {
 
 export default function SchedaAllarmeUscita({ allarme, fusoOrario, nomeAnziano, onCambia, children }: Proprieta) {
   const [orePausa, setOrePausa] = useState("1");
+  const unita = useUnita();
 
   function mettiInPausa() {
     const ore = Number(orePausa);
@@ -43,7 +45,7 @@ export default function SchedaAllarmeUscita({ allarme, fusoOrario, nomeAnziano, 
     statoPausa = (
       <div className="riquadro riga-spaziata">
         <span className="stato stato-attenzione">
-          <Icona nome="pausa" dimensione={18} /> Paused until {oraDellaCasa(allarme.pausa_fino_a, fusoOrario)}
+          <Icona nome="pausa" dimensione={18} /> Paused until {oraDaMostrare(allarme.pausa_fino_a, fusoOrario, unita)}
         </span>
         <Pulsante variante="secondario" onClick={() => onCambia({ attivo: allarme.attivo, pausa_fino_a: null })}>
           Resume now

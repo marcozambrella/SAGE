@@ -9,7 +9,7 @@
 //   toccando) sotto si apre il dettaglio: la foto e la confidenza, oppure "Logged by family" e Delete.
 // - Ogni segno è un pulsante con un'etichetta che dice ora, tipo e cosa: per i lettori di schermo non serve un elenco.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import type { Evento, Personalizzazione } from "../contratti";
+import type { Evento, Personalizzazione, Unita } from "../contratti";
 import {
   CATEGORIE,
   descriviEvento,
@@ -18,8 +18,9 @@ import {
   type Categoria,
   type TipoVoce,
 } from "../descrizioni";
-import { giornoDellaCasa, maiuscola, millilitri, oraDellaCasa } from "../formato";
+import { giornoDellaCasa, maiuscola, millilitri, oraDaMostrare, oraDellaCasa, orario, oraTonda } from "../formato";
 import { testoBicchieri, type InserimentoAMano } from "../inserimenti";
+import { useUnita } from "../unita";
 import EtichettaAMano from "./EtichettaAMano";
 import EtichettaPasto from "./EtichettaPasto";
 import EtichettaSimulato from "./EtichettaSimulato";
@@ -83,12 +84,13 @@ function minutiNelGiorno(iso: string, fusoOrario: string, giorno: string): numbe
 }
 
 // Titolo e dettaglio di un inserimento a mano, come per gli eventi.
-function testiInserimento(inserimento: InserimentoAMano): { titolo: string; dettaglio: string } {
+function testiInserimento(inserimento: InserimentoAMano, unita: Unita): { titolo: string; dettaglio: string } {
   if (inserimento.tipo === "bevuta") {
-    return { titolo: "Drank " + millilitri(inserimento.ml), dettaglio: testoBicchieri(inserimento) };
+    const titoloBevuta = "Drank " + millilitri(inserimento.ml, unita);
+    return { titolo: titoloBevuta, dettaglio: testoBicchieri(inserimento, unita) };
   }
   if (inserimento.tipo === "dose") {
-    return { titolo: "Took " + inserimento.nome, dettaglio: "Planned " + inserimento.orario_previsto };
+    return { titolo: "Took " + inserimento.nome, dettaglio: "Planned " + orario(inserimento.orario_previsto, unita) };
   }
   let titolo = "Meal";
   if (inserimento.cibi !== "") {
@@ -101,12 +103,14 @@ function confrontaInizio(a: Voce, b: Voce): number {
   return a.inizio - b.inizio;
 }
 
-// Tutte le voci del giorno, in ordine di ora.
+// Tutte le voci del giorno, in ordine di ora. ora e oraFine sono già nell'unità della casa ("8:07 AM"): servono solo
+// da mostrare, l'ordine e il posto sulla linea vengono da inizio e fine.
 function vociDelGiorno(
   eventi: Evento[],
   inserimenti: InserimentoAMano[],
   personalizzazione: Personalizzazione,
   giorno: string,
+  unita: Unita,
 ): Voce[] {
   const fuso = personalizzazione.fuso_orario;
   const voci: Voce[] = [];
@@ -115,18 +119,18 @@ function vociDelGiorno(
     if (evento.tipo === "visita_bagno" && !personalizzazione.regole.visite_bagno_attive) {
       continue;
     }
-    const descrizione = descriviEvento(evento, personalizzazione);
+    const descrizione = descriviEvento(evento, personalizzazione, unita);
     let fine: number | null = null;
     let oraFine = "";
     if (TIPI_CHE_DURANO.includes(evento.tipo) && evento.fine !== null) {
       fine = minutiNelGiorno(evento.fine, fuso, giorno);
-      oraFine = oraDellaCasa(evento.fine, fuso);
+      oraFine = oraDaMostrare(evento.fine, fuso, unita);
     }
     voci.push({
       id: evento.id,
       categoria: etichettaDelTipo(evento.tipo).categoria,
       tipo: evento.tipo,
-      ora: oraDellaCasa(evento.inizio, fuso),
+      ora: oraDaMostrare(evento.inizio, fuso, unita),
       oraFine: oraFine,
       inizio: minutiNelGiorno(evento.inizio, fuso, giorno),
       fine: fine,
@@ -138,12 +142,12 @@ function vociDelGiorno(
     });
   }
   for (const inserimento of inserimenti) {
-    const testi = testiInserimento(inserimento);
+    const testi = testiInserimento(inserimento, unita);
     voci.push({
       id: inserimento.id,
       categoria: etichettaDelTipo(inserimento.tipo).categoria,
       tipo: inserimento.tipo,
-      ora: inserimento.ora,
+      ora: orario(inserimento.ora, unita),
       oraFine: "",
       inizio: minutiDallOra(inserimento.ora),
       fine: null,
@@ -226,7 +230,8 @@ type ProprietaDettagli = {
 
 // I dettagli di un evento delle telecamere: cosa, dove, quanto è sicuro il modello e la foto di prova.
 function DettagliEvento({ demo, evento, personalizzazione }: ProprietaDettagli) {
-  const descrizione = descriviEvento(evento, personalizzazione);
+  const unita = useUnita();
+  const descrizione = descriviEvento(evento, personalizzazione, unita);
   return (
     <>
       {evento.tipo === "pasto" && <EtichettaPasto quanto={evento.valori.quanto_mangiato} />}
@@ -318,6 +323,7 @@ export default function LineaDelTempo(proprieta: ProprietaLinea) {
   const [riquadro, setRiquadro] = useState<Riquadro | null>(null);
   // Arrivando da un avviso la pagina scorre fino al dettaglio una volta sola, non a ogni cambio di misura.
   const giaScorsa = useRef(false);
+  const unita = useUnita();
 
   useEffect(() => {
     const elemento = binario.current;
@@ -340,7 +346,7 @@ export default function LineaDelTempo(proprieta: ProprietaLinea) {
     }
   }, [eventoScelto, larghezza]);
 
-  const voci = vociDelGiorno(eventi, inserimenti, personalizzazione, giorno);
+  const voci = vociDelGiorno(eventi, inserimenti, personalizzazione, giorno, unita);
   const pxPerMinuto = Math.max(larghezza - 2 * MARGINE, 1) / MINUTI_GIORNO;
   // Sul telefono le ore ogni 6, sullo schermo largo ogni 3.
   let passoOre = 3;
@@ -503,7 +509,7 @@ export default function LineaDelTempo(proprieta: ProprietaLinea) {
     if (ora % passoOre === 0) {
       ore.push(
         <span key={ora} className="linea-ora" style={{ left: posizione(minuto) }}>
-          {String(ora).padStart(2, "0")}:00
+          {oraTonda(ora, unita)}
         </span>,
       );
     }

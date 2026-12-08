@@ -2,9 +2,9 @@
 // sopra le dosi segnate a mano dalla famiglia (Marco, 03/12: "Log a dose"). Lo stato di una dose segnata a mano si
 // calcola come nel backend (API.md, D38): da 1 ora prima fino alla tolleranza dopo → in orario; fino a 2 ore dopo →
 // in ritardo; fuori da questa finestra la presa non conta per quella dose.
-import type { DoseFarmaco, Farmaco, StatoDose } from "./contratti";
+import type { DoseFarmaco, Farmaco, StatoDose, Unita } from "./contratti";
 import { dosiAMano, type DoseAMano, type InserimentoAMano } from "./inserimenti";
-import { minutiDallOrario, oraDellaCasa } from "./formato";
+import { minutiDallOrario, oraDellaCasa, orario } from "./formato";
 
 export const MINUTI_PRIMA = 60;
 export const MINUTI_DOPO = 120;
@@ -124,11 +124,11 @@ export function dosiDaSegnare(dosi: DoseDelGiorno[]): DoseDelGiorno[] {
   return libere;
 }
 
-// "Planned 08:00 · taken 08:30 · pill not recognised"
-export function testoOrariDose(dose: DoseDelGiorno): string {
-  let testo = "Planned " + dose.orario_previsto;
+// "Planned 08:00 · taken 08:30 · pill not recognised" (con le unità americane "Planned 8:00 AM...")
+export function testoOrariDose(dose: DoseDelGiorno, unita: Unita): string {
+  let testo = "Planned " + orario(dose.orario_previsto, unita);
   if (dose.ora_presa !== null) {
-    testo = testo + " · taken " + dose.ora_presa;
+    testo = testo + " · taken " + orario(dose.ora_presa, unita);
   }
   if (dose.farmaco_riconosciuto === false) {
     testo = testo + " · pill not recognised";
