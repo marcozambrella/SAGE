@@ -1,7 +1,7 @@
 // Un evento nella linea del tempo: ora, icona, cosa è successo e, se c'è, la foto di prova.
 import { useEffect, useRef } from "react";
 import type { Evento, Personalizzazione } from "../contratti";
-import { descriviEvento } from "../descrizioni";
+import { descriviEvento, testoConfidenza } from "../descrizioni";
 import { oraDaMostrare } from "../formato";
 import { useUnita } from "../unita";
 import EtichettaPasto from "./EtichettaPasto";
@@ -45,7 +45,7 @@ export default function RigaEvento({ demo, evento, personalizzazione, evidenziat
         {evento.tipo === "pasto" && <EtichettaPasto quanto={evento.valori.quanto_mangiato} />}
         {evento.tipo !== "pasto" && <p className="testo-secondario testo-piccolo">{descrizione.dettaglio}</p>}
         <p className="testo-secondario testo-piccolo">
-          {evento.stanza} · {Math.round(evento.confidenza * 100)}% confidence
+          {evento.stanza} · {testoConfidenza(evento.confidenza)}
         </p>
         <FotoEvento demo={demo} evento={evento} descrizione={descrizione.titolo} />
       </div>

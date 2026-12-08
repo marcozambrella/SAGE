@@ -2,7 +2,7 @@
 import type { NomeIcona } from "./componenti/Icona";
 import type { Evento, Personalizzazione, TipoContenitore, TipoEvento, Unita } from "./contratti";
 import type { QuantoMangiatoAMano } from "./inserimenti";
-import { durata, maiuscola, millilitri, oraDaMostrare } from "./formato";
+import { durata, maiuscola, millilitri, oraDaMostrare, quanti } from "./formato";
 
 export type Gravita = "critico" | "attenzione" | "buono" | "neutro";
 
@@ -91,6 +91,15 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
   if (evento.tipo === "bevuta") {
     const valori = evento.valori;
     const contenitore = NOMI_CONTENITORI[valori.contenitore];
+    // Livello non visibile ma stimato dai sorsi (Marco, 08/12: 20 ml a sorso, al massimo 100 ml): si dice "about".
+    if (valori.stimato) {
+      return {
+        icona: "goccia",
+        titolo: "Drank about " + millilitri(valori.ml, unita),
+        dettaglio: "Estimated from " + quanti(valori.sorsi, "sip", "sips"),
+        gravita: "buono",
+      };
+    }
     // Livello non visibile (tazza opaca): ha bevuto, ma quanto non si sa. Non è "0 ml".
     if (!valori.livello_visibile) {
       return {
@@ -110,16 +119,22 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
     };
   }
   if (evento.tipo === "farmaco") {
+    // Una bevuta subito dopo la pillola è una prova in più (Marco, 08/12): lo si dice.
+    let conBevuta = "";
+    if (evento.valori.bevuta_dopo) {
+      conBevuta = " · taken with a drink";
+    }
     if (evento.valori.farmaco_id === null) {
       return {
         icona: "pillola",
         titolo: "Took a pill",
-        dettaglio: "Gesture seen, but the medication was not recognised",
+        dettaglio: "Gesture seen, but the medication was not recognised" + conBevuta,
         gravita: "attenzione",
       };
     }
     const nome = nomeFarmaco(evento.valori.farmaco_id, personalizzazione);
-    return { icona: "pillola", titolo: "Took " + nome, dettaglio: "Pill box opened, hand to mouth", gravita: "buono" };
+    const dettaglioFarmaco = "Pill box opened, hand to mouth" + conBevuta;
+    return { icona: "pillola", titolo: "Took " + nome, dettaglio: dettaglioFarmaco, gravita: "buono" };
   }
   if (evento.tipo === "pasto") {
     const cibi = maiuscola(evento.valori.cibi.join(", "));
@@ -209,11 +224,27 @@ export function iconaCambiamento(cosa: string): NomeIcona {
 export function bevuteNonMisurate(eventi: Evento[]): number {
   let quante = 0;
   for (const evento of eventi) {
-    if (evento.tipo === "bevuta" && !evento.valori.livello_visibile) {
+    // Una bevuta stimata dai sorsi ha i suoi ml: non è "non misurata".
+    if (evento.tipo === "bevuta" && !evento.valori.livello_visibile && !evento.valori.stimato) {
       quante = quante + 1;
     }
   }
   return quante;
+}
+
+// La confidenza a parole, sempre con la percentuale (Marco, 08/12): "Likely (72%)".
+export function testoConfidenza(confidenza: number): string {
+  let parola = "Unsure";
+  if (confidenza >= 0.45) {
+    parola = "Possible";
+  }
+  if (confidenza >= 0.65) {
+    parola = "Likely";
+  }
+  if (confidenza >= 0.85) {
+    parola = "Very likely";
+  }
+  return parola + " (" + Math.round(confidenza * 100) + "%)";
 }
 
 // "+1 drink not measured", "+2 drinks not measured"; vuoto se non ce ne sono.
