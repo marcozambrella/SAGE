@@ -137,6 +137,10 @@ PESI_CADUTE = {
 }
 # Cambio di posa (Marco, 08/12): sopra tanti secondi di ritardo la n; si torna alla s a ritardo zero.
 SECONDI_PER_PASSARE_A_N = 30.0
+# Ritardo detto nella finestra (Marco, 08/12): oltre 2 minuti, poi ogni 10 minuti finché dura; "caught up" sotto 10 s.
+SECONDI_PER_DIRE_IL_RITARDO = 120.0
+SECONDI_TRA_AVVISI_DI_RITARDO = 600.0
+SECONDI_DI_RITARDO_RECUPERATO = 10.0
 
 
 @dataclass
@@ -223,6 +227,24 @@ class CambioPosa:
         if self.posa == "n" and code_vuote:
             return "s"
         return None
+
+
+class AvvisoRitardo:
+    """I messaggi del ritardo per la famiglia: niente numeri tecnici, minuti e la promessa che non si perde niente."""
+
+    def __init__(self):
+        self.ultimo_avviso = None   # time.monotonic() dell'ultimo "behind"; None se non è stato detto
+
+    def guarda(self, ritardo: float, adesso: float) -> None:
+        if ritardo > SECONDI_PER_DIRE_IL_RITARDO:
+            if self.ultimo_avviso is None or adesso - self.ultimo_avviso >= SECONDI_TRA_AVVISI_DI_RITARDO:
+                minuti = str(round(ritardo / 60))
+                print("SAGE Home is " + minuti + " minutes behind (a busy moment). Nothing is lost: events will "
+                      "appear a little late.")
+                self.ultimo_avviso = adesso
+        elif ritardo < SECONDI_DI_RITARDO_RECUPERATO and self.ultimo_avviso is not None:
+            print("SAGE Home has caught up.")
+            self.ultimo_avviso = None
 
 
 def una_caduta_in_corso(telecamere: list) -> bool:
@@ -860,6 +882,7 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
     for telecamera in telecamere:
         telecamera.tracker = percezione.nuovo_tracker()
     ultimo_lotto = time.monotonic()
+    avviso = AvvisoRitardo()
     while True:
         telecamera = prossima_telecamera(telecamere, registro, backend)
         if telecamera is None and tutte_finite(telecamere):
@@ -872,8 +895,10 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
             nuovo_fotogramma(telecamera, fotogramma, percezione, ora_inizio, registro, backend)
         if cambio is not None:
             controlla_la_posa(telecamere, percezione, cambio, ritardo, telecamera is None, registro, backend)
+        avviso.guarda(ritardo, time.monotonic())
         if backend is not None and time.monotonic() - ultimo_lotto >= SECONDI_TRA_LOTTI:
             invia_in_sospeso(registro, backend, False)
+            backend.invia_stato(ritardo)
             ultimo_lotto = time.monotonic()
         if controllo is not None and controllo.cambiate():
             invia_in_sospeso(registro, backend, False)

@@ -7,7 +7,7 @@ import numpy as np
 
 from casa.caduta import AnalizzatoreCaduta
 from casa.percezione import POSE, Osservazione
-from casa.principale import (SECONDI_PER_PASSARE_A_N, CambioPosa, Passo, Telecamera, controlla_la_posa,
+from casa.principale import (SECONDI_PER_PASSARE_A_N, AvvisoRitardo, CambioPosa, Passo, Telecamera, controlla_la_posa,
                              copia_dello_stato)
 from casa.registro import RegistroLocale
 from casa.segni import RilevatoreSegni
@@ -97,3 +97,23 @@ def test_niente_cambio_con_una_persona_a_terra(tmp_path):
     controlla_la_posa([telecamera], PercezioneConPose(), cambio, 500.0, False, registro, None)
     registro.chiudi()
     assert cambio.posa == "s"
+
+
+def test_messaggi_del_ritardo(capsys):
+    avviso = AvvisoRitardo()
+    avviso.guarda(30.0, 0.0)
+    avviso.guarda(119.0, 10.0)
+    assert capsys.readouterr().out == ""
+    # oltre 2 minuti: una volta, poi ogni 10 minuti finché dura
+    avviso.guarda(185.0, 20.0)
+    avviso.guarda(400.0, 300.0)
+    righe = capsys.readouterr().out.splitlines()
+    assert righe == ["SAGE Home is 3 minutes behind (a busy moment). Nothing is lost: events will appear a little late."]
+    avviso.guarda(700.0, 620.0)
+    assert "12 minutes behind" in capsys.readouterr().out
+    # recuperato: sotto 10 s, una volta sola
+    avviso.guarda(30.0, 700.0)
+    assert capsys.readouterr().out == ""
+    avviso.guarda(4.0, 710.0)
+    avviso.guarda(0.0, 720.0)
+    assert capsys.readouterr().out.splitlines() == ["SAGE Home has caught up."]

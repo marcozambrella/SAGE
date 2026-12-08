@@ -89,6 +89,14 @@ TABELLA_ESISTE_SQLITE = "SELECT name FROM sqlite_master WHERE type = 'table' AND
 TABELLA_ESISTE_POSTGRES = (
     "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?"
 )
+# Dal 08/12 l'abitazione tiene anche il ritardo dell'analisi del programma di casa (Marco: fotogrammi su disco,
+# analizzati in ordine): le colonne si aggiungono ai database creati prima (aggiungi_colonne_ritardo).
+COLONNE_RITARDO = [("ritardo_secondi", "REAL"), ("ritardo_utc", "TEXT")]
+COLONNA_ESISTE_SQLITE = "SELECT name FROM pragma_table_info(?) WHERE name = ?"
+COLONNA_ESISTE_POSTGRES = (
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? "
+    "AND column_name = ?"
+)
 
 LEGGI_PERSONALIZZAZIONE = "SELECT dati FROM personalizzazioni WHERE casa_id = ?"
 SCRIVI_PERSONALIZZAZIONE = (
@@ -115,7 +123,8 @@ NUOVO_ALLARME = (
 
 COLONNE_UTENTE = "SELECT id, email, nome, password, google_sub, casa_id FROM utenti"
 NUOVO_UTENTE = "INSERT INTO utenti (email, nome, password, google_sub) VALUES (?, ?, ?, ?) RETURNING id"
-COLONNE_CASA = "SELECT id, codice_invito, impronta_token, ultimo_contatto_utc FROM abitazioni"
+COLONNE_CASA = ("SELECT id, codice_invito, impronta_token, ultimo_contatto_utc, ritardo_secondi, ritardo_utc "
+                "FROM abitazioni")
 NUOVA_CASA = "INSERT INTO abitazioni (codice_invito) VALUES (?) RETURNING id"
 
 SALVA_FOTO_FARMACO = (
@@ -163,6 +172,8 @@ class RigaCasa:
     codice_invito: str | None
     impronta_token: str | None
     ultimo_contatto: datetime.datetime | None
+    ritardo_secondi: float | None = None
+    ritardo_aggiornato: datetime.datetime | None = None
 
 
 def riga_utente(riga: tuple) -> RigaUtente:
@@ -173,7 +184,11 @@ def riga_casa(riga: tuple) -> RigaCasa:
     ultimo_contatto = None
     if riga[3] is not None:
         ultimo_contatto = momento_da_testo_utc(riga[3])
-    return RigaCasa(id=riga[0], codice_invito=riga[1], impronta_token=riga[2], ultimo_contatto=ultimo_contatto)
+    ritardo_aggiornato = None
+    if riga[5] is not None:
+        ritardo_aggiornato = momento_da_testo_utc(riga[5])
+    return RigaCasa(id=riga[0], codice_invito=riga[1], impronta_token=riga[2], ultimo_contatto=ultimo_contatto,
+                    ritardo_secondi=riga[4], ritardo_aggiornato=ritardo_aggiornato)
 
 
 class ArchivioDatabase:
@@ -184,6 +199,7 @@ class ArchivioDatabase:
         self.postgres = e_postgres(indirizzo)
         self.crea_tabelle()
         self.migra_tabelle_vecchie()
+        self.aggiungi_colonne_ritardo()
         self.esegui(CREA_CASA_DEMO, ())
 
     # --- accesso al database ---
@@ -268,6 +284,14 @@ class ArchivioDatabase:
         for sql in MIGRAZIONE:
             istruzioni.append((sql, ()))
         self.esegui_tutte(istruzioni)
+
+    def aggiungi_colonne_ritardo(self) -> None:
+        sql = COLONNA_ESISTE_SQLITE
+        if self.postgres:
+            sql = COLONNA_ESISTE_POSTGRES
+        for colonna, tipo in COLONNE_RITARDO:
+            if len(self.leggi(sql, ("abitazioni", colonna))) == 0:
+                self.esegui("ALTER TABLE abitazioni ADD COLUMN " + colonna + " " + tipo, ())
 
     # --- personalizzazione ---
 
@@ -463,6 +487,11 @@ class ArchivioDatabase:
     def segna_contatto(self, casa_id: int, momento: datetime.datetime) -> None:
         """L'ultima volta che il programma di casa ha mandato eventi: la web app dice se è collegato."""
         self.esegui("UPDATE abitazioni SET ultimo_contatto_utc = ? WHERE id = ?", (testo_utc(momento), casa_id))
+
+    def segna_ritardo(self, casa_id: int, ritardo_secondi: float, momento: datetime.datetime) -> None:
+        """Quanto è indietro l'analisi del programma di casa (lo manda ogni minuto): vale anche come contatto."""
+        self.esegui("UPDATE abitazioni SET ritardo_secondi = ?, ritardo_utc = ?, ultimo_contatto_utc = ? WHERE id = ?",
+                    (ritardo_secondi, testo_utc(momento), testo_utc(momento), casa_id))
 
     def cancella_casa(self, casa_id: int) -> None:
         """Cancella la casa con tutti i suoi dati (quando se ne va l'ultimo familiare). Mai la casa demo."""

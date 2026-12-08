@@ -1,6 +1,8 @@
 """Test di account, sessioni, case dei clienti e token del programma di casa (D74, Marco 06/12), con il client di
 test di FastAPI. L'accesso con Google si prova senza rete: la risposta di Google è finta."""
 
+import sqlite3
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -214,6 +216,36 @@ def casa_con_token(client: TestClient) -> tuple[dict, dict]:
     client.post("/casa", headers=sessione)
     token = client.post("/casa/token-programma", headers=sessione).json()["token"]
     return sessione, {"Authorization": "Bearer " + token}
+
+
+def test_ritardo_del_programma_nella_casa(client, tmp_path):
+    sessione, programma = casa_con_token(client)
+    casa = client.get("/casa", headers=sessione).json()
+    assert casa["ritardo_secondi"] is None
+    assert casa["ritardo_aggiornato"] is None
+    risposta = client.post("/programma-casa/stato", json={"ritardo_secondi": 154.5}, headers=programma)
+    assert risposta.status_code == 204
+    casa = client.get("/casa", headers=sessione).json()
+    assert casa["ritardo_secondi"] == 154.5
+    assert casa["ritardo_aggiornato"] is not None
+    assert casa["ultimo_contatto"] is not None
+    assert client.post("/programma-casa/stato", json={"ritardo_secondi": -1}, headers=programma).status_code == 422
+    assert client.post("/programma-casa/stato", json={"ritardo_secondi": 1}).status_code == 401
+
+
+def test_database_di_prima_del_ritardo(tmp_path):
+    # un database creato prima del 08/12: le colonne del ritardo si aggiungono all'avvio, i dati restano
+    percorso = str(tmp_path / "vecchio.sqlite3")
+    connessione = sqlite3.connect(percorso)
+    connessione.execute("CREATE TABLE abitazioni (id INTEGER PRIMARY KEY, codice_invito TEXT UNIQUE, "
+                        "impronta_token TEXT UNIQUE, ultimo_contatto_utc TEXT)")
+    connessione.execute("INSERT INTO abitazioni (id, codice_invito) VALUES (5, 'ABC')")
+    connessione.commit()
+    connessione.close()
+    archivio = ArchivioDatabase(percorso)
+    assert archivio.casa(5).codice_invito == "ABC"
+    assert archivio.casa(5).ritardo_secondi is None
+    ArchivioDatabase(percorso)  # la seconda volta le colonne ci sono già
 
 
 def test_personalizzazione_dalla_web_app_al_programma(client):
