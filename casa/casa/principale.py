@@ -49,12 +49,13 @@ from casa.impostazioni import (CARTELLA_FOTO_SCARICATE, ControlloImpostazioni, a
 from casa.inattivita import AnalizzatoreInattivita
 from casa.invio import SECONDI_TRA_LOTTI, Backend, invia_in_sospeso
 from casa.pasto import AnalizzatorePasto, ModelloPiatto
-from casa.percezione import POSA_PREDEFINITA, RILEVATORE_PREDEFINITO, Osservazione, Percezione
+from casa.percezione import POSE, RILEVATORE_PREDEFINITO, Osservazione, Percezione
 from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
 from casa.segni import RilevatoreSegni
 from casa.sonno import AnalizzatoreSonno, RilevatoreLetti
-from casa.sorgenti import Fotogramma, VideoConCopiaPiccola, apri_sorgente, cancella_avanzi, e_dal_vivo, immagine_di
+from casa.sorgenti import (Fotogramma, FlussoDalVivo, VideoConCopiaPiccola, apri_sorgente, cancella_avanzi, e_dal_vivo,
+                           immagine_di)
 from casa.standby import ControlloPixel
 from casa.uscita import AnalizzatoreUscita, ModelloPorta
 from casa.zone import zone_del_tipo
@@ -134,6 +135,8 @@ PESI_CADUTE = {
     "pesi/yolo26n-pose.pt": PesiCadute("pesi/cadute_n_5fps_2s.pt", 0.94, 3, 0.995, 2),
     "pesi/yolo26s-pose.pt": PesiCadute("pesi/cadute_s_5fps_2s.pt", 0.94, 3, 0.995, 6),
 }
+# Cambio di posa (Marco, 08/12): sopra tanti secondi di ritardo la n; si torna alla s a ritardo zero.
+SECONDI_PER_PASSARE_A_N = 30.0
 
 
 @dataclass
@@ -180,19 +183,77 @@ def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str) -> Special
         else:
             print("detector weights missing (" + RILEVATORE_PREDEFINITO + "): the bed is the bed zone")
     if "caduta" in nomi:
-        pesi = PESI_CADUTE.get(posa)
-        if pesi is None:
-            print("no fall classifier for the pose " + posa + ": geometric rule only")
-        elif Path(pesi.percorso).exists():
-            classificatore = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila, pesi.soglia_sicura,
-                                                  pesi.finestre_sicure)
-            if classificatore.posa == Path(posa).stem:
-                specialisti.cadute = classificatore
-            else:
-                print("fall classifier trained on another pose: geometric rule only")
-        else:
-            print("fall classifier missing (" + pesi.percorso + "): geometric rule only")
+        specialisti.cadute = classificatore_cadute(posa)
     return specialisti
+
+
+def classificatore_cadute(posa: str) -> ClassificatoreCadute | None:
+    """Il classificatore delle cadute allenato sugli scheletri della posa; None (solo la regola geometrica) se manca."""
+    pesi = PESI_CADUTE.get(posa)
+    if pesi is None:
+        print("no fall classifier for the pose " + posa + ": geometric rule only")
+        return None
+    if not Path(pesi.percorso).exists():
+        print("fall classifier missing (" + pesi.percorso + "): geometric rule only")
+        return None
+    classificatore = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila, pesi.soglia_sicura,
+                                          pesi.finestre_sicure)
+    if classificatore.posa != Path(posa).stem:
+        print("fall classifier trained on another pose: geometric rule only")
+        return None
+    return classificatore
+
+
+class CambioPosa:
+    """La posa in uso (Marco, 08/12): la s finché l'analisi sta al passo; sopra SECONDI_PER_PASSARE_A_N di ritardo la
+    n (quasi metà del tempo), se nessuna caduta è in corso; di nuovo la s solo quando tutte le code sono vuote (ritardo
+    tornato a zero), e anche qui mai a metà di una caduta. Con --posa s o n, e con i video registrati, non cambia."""
+
+    def __init__(self, posa: str, automatico: bool, classificatori: dict):
+        self.posa = posa                       # "s" o "n"
+        self.automatico = automatico
+        self.classificatori = classificatori   # "s" / "n" → ClassificatoreCadute, o None senza pesi
+
+    def da_cambiare(self, ritardo: float, code_vuote: bool, caduta: bool) -> str | None:
+        """La posa a cui passare adesso, o None se si resta."""
+        if not self.automatico or caduta:
+            return None
+        if self.posa == "s" and ritardo > SECONDI_PER_PASSARE_A_N:
+            return "n"
+        if self.posa == "n" and code_vuote:
+            return "s"
+        return None
+
+
+def una_caduta_in_corso(telecamere: list) -> bool:
+    for telecamera in telecamere:
+        if caduta_in_corso(telecamera):
+            return True
+    return False
+
+
+def controlla_la_posa(telecamere: list, percezione, cambio: CambioPosa, ritardo: float, code_vuote: bool,
+                      registro: RegistroLocale, backend: Backend | None) -> None:
+    """Dopo ogni fotogramma: se va cambiata, la posa cambia per tutte le telecamere. I passi dell'ultimo secondo
+    partono (non si torna indietro a prima del cambio) e i classificatori delle cadute ricominciano le loro finestre
+    con quello della posa nuova; inseguimento e stato a terra / in piedi restano."""
+    nuova = cambio.da_cambiare(ritardo, code_vuote, una_caduta_in_corso(telecamere))
+    if nuova is None:
+        return
+    for telecamera in telecamere:
+        for passo in telecamera.passi:
+            registra(passo.eventi, registro, backend)
+        telecamera.passi.clear()
+        for analizzatore in telecamera.analizzatori:
+            if isinstance(analizzatore, AnalizzatoreCaduta):
+                analizzatore.cambia_classificatore(cambio.classificatori[nuova])
+    percezione.usa_posa(POSE[nuova])
+    cambio.posa = nuova
+    if nuova == "n":
+        print("SAGE Home is " + str(round(ritardo)) + " seconds behind: it uses its faster recognition until it "
+              "catches up.")
+    else:
+        print("SAGE Home is back to its most accurate recognition.")
 
 
 @dataclass
@@ -782,11 +843,20 @@ def tutte_finite(telecamere: list) -> bool:
     return True
 
 
+def ritardo_del_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma) -> float:
+    """Quanto è indietro l'analisi: adesso meno l'ora di cattura del fotogramma (dal vivo; 0 per i file video)."""
+    if isinstance(telecamera.sorgente, FlussoDalVivo):
+        return telecamera.sorgente.ritardo(fotogramma)
+    return 0.0
+
+
 def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Backend | None,
-            ora_inizio: datetime.datetime, controllo: ControlloImpostazioni | None = None) -> bool:
+            ora_inizio: datetime.datetime, controllo: ControlloImpostazioni | None = None,
+            cambio: CambioPosa | None = None) -> bool:
     """Ciclo principale: a ogni giro il fotogramma in attesa più vecchio tra tutte le telecamere, finché tutte le
     sorgenti sono finite. True se si è fermato perché le impostazioni sono cambiate nella web app (controllo, solo per
-    le case dei clienti): allora il programma riparte."""
+    le case dei clienti): allora il programma riparte. Con cambio la posa passa da s a n e ritorno secondo il ritardo
+    (Marco, 08/12)."""
     for telecamera in telecamere:
         telecamera.tracker = percezione.nuovo_tracker()
     ultimo_lotto = time.monotonic()
@@ -794,9 +864,14 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
         telecamera = prossima_telecamera(telecamere, registro, backend)
         if telecamera is None and tutte_finite(telecamere):
             break
+        # il fotogramma preso è il più vecchio in attesa: il suo ritardo è quello dell'analisi; a code vuote è zero
+        ritardo = 0.0
         if telecamera is not None:
             fotogramma = telecamera.sorgente.leggi()
+            ritardo = ritardo_del_fotogramma(telecamera, fotogramma)
             nuovo_fotogramma(telecamera, fotogramma, percezione, ora_inizio, registro, backend)
+        if cambio is not None:
+            controlla_la_posa(telecamere, percezione, cambio, ritardo, telecamera is None, registro, backend)
         if backend is not None and time.monotonic() - ultimo_lotto >= SECONDI_TRA_LOTTI:
             invia_in_sospeso(registro, backend, False)
             ultimo_lotto = time.monotonic()
@@ -853,8 +928,9 @@ def main(argomenti: list | None = None) -> None:
                          help="fotogrammi letti al secondo per telecamera (se ne analizzano 5, 10 durante gli eventi)")
     lettore.add_argument("--registro", default="data/registro_casa.sqlite3", help="registro locale degli eventi")
     lettore.add_argument("--env", default=".env", help="file con INDIRIZZO_BACKEND e TOKEN_CASA")
-    lettore.add_argument("--posa", default=POSA_PREDEFINITA,
-                         help="pesi della posa: la media (s) di base, pesi/yolo26n-pose.pt per il tempo reale")
+    lettore.add_argument("--posa", default="auto", choices=["auto", "s", "n"],
+                         help="posa: auto (dal vivo s, n quando l'analisi resta indietro; video registrati s), "
+                              "oppure sempre s o sempre n")
     lettore.add_argument("--senza-risparmio", action="store_true",
                          help="niente standby a scena ferma né un fotogramma ogni 3 s di notte (per confronto)")
     lettore.add_argument("--zone", default="zone.json", help="zone disegnate con casa.collega, se ci sono")
@@ -933,20 +1009,36 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
 
     print("Loading the recognition models for " + configurazione.personalizzazione.anziano.nome
           + "'s home (up to a minute)...")
-    specialisti = carica_specialisti(configurazione, scelte.posa)
+    # posa (Marco, 08/12): dal vivo la s, e la n quando l'analisi resta indietro; i video registrati sempre la s
+    posa = "s"
+    if scelte.posa == "n":
+        posa = "n"
+    automatico = scelte.posa == "auto" and not video_registrati and Path(POSE["n"]).exists()
+    specialisti = carica_specialisti(configurazione, POSE[posa])
+    classificatori = {posa: specialisti.cadute}
+    if automatico:
+        # caricate tutte e due all'avvio: il cambio è immediato
+        classificatori["n"] = None
+        if specialisti.cadute is not None:
+            classificatori["n"] = classificatore_cadute(POSE["n"])
+    cambio = CambioPosa(posa, automatico, classificatori)
     cancella_avanzi()
-    telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio, inizio)
-    serve_rilevatore = False
-    for telecamera in telecamere:
-        if telecamera.usa_oggetti:
-            serve_rilevatore = True
-    percorso_rilevatore = None
-    if serve_rilevatore:
-        percorso_rilevatore = RILEVATORE_PREDEFINITO
-    percezione = Percezione(scelte.posa, percorso_rilevatore)
-    print("SAGE Home is running. Leave this window open and the computer on: events appear here and in the web app.")
+    telecamere = []
     try:
-        cambiate = elabora(telecamere, percezione, registro, backend, ora_inizio, controllo)
+        telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio, inizio)
+        serve_rilevatore = False
+        for telecamera in telecamere:
+            if telecamera.usa_oggetti:
+                serve_rilevatore = True
+        percorso_rilevatore = None
+        if serve_rilevatore:
+            percorso_rilevatore = RILEVATORE_PREDEFINITO
+        percezione = Percezione(POSE[posa], percorso_rilevatore)
+        if automatico:
+            percezione.carica_posa(POSE["n"])
+        print("SAGE Home is running. Leave this window open and the computer on: events appear here and in the web "
+              "app.")
+        cambiate = elabora(telecamere, percezione, registro, backend, ora_inizio, controllo, cambio)
     finally:
         # anche con Ctrl+C o un errore: si fermano i thread di lettura, che chiudono file e telecamere
         for telecamera in telecamere:

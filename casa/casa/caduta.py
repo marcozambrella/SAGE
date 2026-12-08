@@ -118,6 +118,18 @@ class AnalizzatoreCaduta:
         self.fotogrammi = []  # ScheletriDelFotogramma degli ultimi secondi, per le finestre del classificatore
         self.persone = {}     # id traccia → StatoPersona
 
+    def cambia_classificatore(self, classificatore: ClassificatoreCadute | None) -> None:
+        """Cambio di posa (Marco, 08/12): il classificatore allenato sugli scheletri della posa nuova. Le finestre e le
+        probabilità di quella vecchia si buttano (mai due pose nella stessa finestra); restano lo stato a terra / in
+        piedi di ogni persona e gli ultimi allarmi."""
+        self.classificatore = classificatore
+        self.fotogrammi = []
+        for stato in self.persone.values():
+            stato.valutata = None
+            stato.probabilita_recenti = []
+            stato.probabilita_sicure = []
+            stato.confermata = None
+
     def ricorda_fotogramma(self, osservazione: Osservazione) -> None:
         scheletri = {}
         for persona in osservazione.persone:

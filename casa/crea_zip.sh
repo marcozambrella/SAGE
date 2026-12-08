@@ -9,9 +9,11 @@
 #       gh release create home-v0.1.0 runs/sage-home-*.zip --title "SAGE Home 0.1.0" --notes "..."
 set -euo pipefail
 
-# I pesi che il programma usa di base (casa/casa/percezione.py e principale.py): posa s, oggetti n, cadute della
-# posa s, porta, cibo, farmaci. Le altre varianti servono solo alle prove.
-PESI=(yolo26s-pose.pt yolo26n.pt cadute_s_5fps_2s.pt porta_yolo26n.pt cibo_yolo26n.pt farmaci_yolo26n.pt)
+# I pesi che il programma usa di base (casa/casa/percezione.py e principale.py): posa s e n (Marco, 08/12: la n quando
+# l'analisi resta indietro), oggetti n, cadute delle due pose, porta, cibo, farmaci. Le altre varianti servono solo
+# alle prove.
+PESI=(yolo26s-pose.pt yolo26n-pose.pt yolo26n.pt cadute_s_5fps_2s.pt cadute_n_5fps_2s.pt porta_yolo26n.pt cibo_yolo26n.pt
+      farmaci_yolo26n.pt)
 # Nella cartella sage-home (Marco, 07/12: semplice per la famiglia) ci sono solo i due doppi clic, il README e la
 # licenza; il resto sta in program/ (codice, pesi, librerie e, dopo la prima volta, uv e Python).
 DOPPI_CLIC=("Start SAGE Home" "Connect cameras")
