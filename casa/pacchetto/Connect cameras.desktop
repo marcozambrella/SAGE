@@ -1,0 +1,10 @@
+[Desktop Entry]
+# SAGE Home su Linux, a doppio clic (Marco, 08/12). %k è il percorso di questo file: da lì si trova la cartella
+# sage-home. Virgolette, $ e % sono scritti con le regole dei file .desktop (\\" \\$ %%). Alla fine si aspetta Invio,
+# così chi legge vede l'ultimo messaggio prima che la finestra si chiuda (come pause nel .bat di Windows).
+Type=Application
+Name=Connect cameras
+Comment=Connect the cameras and draw their zones
+Icon=camera-web
+Exec=bash -c "bash \\"\\${0%%/*}/program/sage.sh\\" casa.collega --configurazione ../configurazione.json --zone ../zone.json --env ../sage.env; echo; read -r -p 'Press Enter to close this window. ' risposta" %k
+Terminal=true

@@ -2,7 +2,8 @@
 # Preparazione comune degli script di SAGE Home su macOS e Linux (Marco, 07/12: niente passi tecnici per la famiglia).
 # Controlla che il computer sia tra quelli per cui ci sono le librerie, installa uv la prima volta e scarica Python e
 # librerie: tutto dentro la cartella program (per togliere SAGE Home basta cancellare la cartella sage-home).
-# Argomenti: il modulo da avviare e le sue opzioni. Lo chiamano "Start SAGE Home.command" e "Connect cameras.command".
+# Argomenti: il modulo da avviare e le sue opzioni. Lo chiamano i doppi clic "Start SAGE Home" e "Connect cameras"
+# (.command su macOS, .desktop su Linux).
 set -u
 cd "$(dirname "$0")"
 GUIDA="https://marcozambrella.github.io/SAGE/download.html"
@@ -34,6 +35,18 @@ else
       exit 1
       ;;
   esac
+fi
+
+# OpenCV su Linux ha bisogno di libGL, che c'è in quasi tutti i desktop: senza, Python si fermerebbe con un errore
+# tecnico. Si controlla solo se ldconfig risponde, per non bloccare chi ce l'ha in un posto diverso.
+if [ "$(uname -s)" = "Linux" ]; then
+  librerie="$(ldconfig -p 2> /dev/null || /sbin/ldconfig -p 2> /dev/null)"
+  if [ -n "$librerie" ] && ! echo "$librerie" | grep -q "libGL.so.1"; then
+    echo "SAGE Home needs a graphics library that is missing on this computer."
+    echo "Ubuntu or Debian: sudo apt install libgl1    Fedora: sudo dnf install mesa-libGL"
+    echo "Help: $GUIDA#problem-linux"
+    exit 1
+  fi
 fi
 
 # uv la prima volta, con l'installatore ufficiale, dentro program/uv (a seconda della versione può finire in bin/)

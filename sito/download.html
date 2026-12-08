@@ -2,7 +2,8 @@
 <!--
   Guida passo passo per scaricare e avviare SAGE Home (Marco, 06/12): pagina statica come index.html, pubblicata su
   gh-pages da sito/pubblica.sh. Lo zip non sta sui nostri server: lo scarica dalle Release di GitHub
-  (releases/latest/download/sage-home.zip, sempre l'ultima versione; lo crea casa/crea_zip.sh).
+  (releases/latest/download/sage-home-<sistema>.zip, sempre l'ultima versione; li crea casa/crea_zip.sh). Uno zip per
+  sistema (Marco, 08/12): i link con data-scarica puntano a quello di chi legge (script in fondo), Windows di base.
   La web app la apre dalla pagina Cameras; anche il README del repo punta qui.
   - Web app: come in index.html, il segnaposto WEB_APP tra doppi trattini bassi lo sostituisce pubblica.sh; le righe
     con data-web-app spariscono finché l'indirizzo non c'è.
@@ -85,12 +86,17 @@
           family's page in the SAGE web app. The video never leaves the house.
         </p>
         <div class="pulsanti">
-          <a class="pulsante pulsante-principale" href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home.zip">
-            <svg class="icona"><use href="#scarica" /></svg> Download sage-home.zip
+          <a class="pulsante pulsante-principale" data-scarica href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-windows.zip">
+            <svg class="icona"><use href="#scarica" /></svg> <span>Download SAGE Home for Windows</span>
           </a>
           <a class="pulsante pulsante-secondario" href="#passi">Read the steps first</a>
         </div>
-        <p class="nota-fonte">About 50 MB: the program, the recognition models and the start files. Free, for non-commercial use.</p>
+        <p class="nota-fonte">
+          For <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-windows.zip">Windows</a>,
+          <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-mac.zip">Mac</a> and
+          <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-linux.zip">Linux</a>. About 45 MB: the program, the recognition models and
+          the start files. Free, for non-commercial use.
+        </p>
       </section>
 
       <section class="sezione" id="serve" aria-labelledby="titolo-serve">
@@ -103,8 +109,9 @@
             ></span>
             <h3>A computer that stays on</h3>
             <p>
-              A Windows 10 or 11 PC with an Intel or AMD processor, or a Mac with an Apple chip (M1 or later) and macOS
-              15 or later. 8 GB of memory and 5 GB of free space. A recent laptop is enough for one or two cameras.
+              A Windows 10 or 11 PC with an Intel or AMD processor, a Mac with an Apple chip (M1 or later) and macOS
+              15 or later, or a 64-bit Linux PC with a desktop (Ubuntu 22.04 or later, Fedora, Mint and similar). 8 GB of
+              memory and 5 GB of free space. A recent laptop is enough for one or two cameras.
             </p>
             <p>
               Not supported: Macs with an Intel processor, Windows PCs with an ARM processor (such as Snapdragon),
@@ -169,8 +176,9 @@
               <a href="#cameras-not-working">cameras that don't work</a>.
             </p>
             <p>
-              <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home.zip">Download sage-home.zip</a>
-              and unzip it in a folder where it can stay.
+              <a data-scarica href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-windows.zip"><span>Download SAGE Home for Windows</span></a>
+              (also for <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-mac.zip">Mac</a> and
+              <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-linux.zip">Linux</a>) and unzip it in a folder where it can stay.
             </p>
             <ul class="lista-guida">
               <li>
@@ -179,6 +187,10 @@
                 Documents or Desktop: SAGE Home downloads about 1 GB of files there.
               </li>
               <li><strong>Mac:</strong> double-click the zip in Downloads and move the <code>sage-home</code> folder to your home folder.</li>
+              <li>
+                <strong>Linux:</strong> right-click the zip, choose <strong>Extract Here</strong> and move the
+                <code>sage-home</code> folder to your home folder.
+              </li>
             </ul>
           </li>
           <li class="scheda guida-passo">
@@ -197,14 +209,12 @@
           <li class="scheda guida-passo">
             <span class="passo-numero">3</span>
             <h3>Start SAGE Home and connect the cameras</h3>
-            <p>
-              <strong>Windows:</strong> double-click <code>Start SAGE Home.bat</code>. <strong>Mac:</strong>
-              double-click <code>Start SAGE Home.command</code>.
-            </p>
+            <p>In the <code>sage-home</code> folder, double-click <strong>Start SAGE Home</strong>.</p>
             <p>
               The first time, the computer may ask whether you trust the file: see
-              <a href="#problem-security-windows">Windows</a> or <a href="#problem-security-mac">Mac</a>. Then SAGE
-              Home downloads what it needs: about 1 GB, 5 to 20 minutes, only the first time.
+              <a href="#problem-security-windows">Windows</a>, <a href="#problem-security-mac">Mac</a> or
+              <a href="#problem-linux">Linux</a>. Then SAGE Home downloads what it needs: about 1 GB, 5 to 20 minutes,
+              only the first time.
             </p>
             <p>A page opens in the browser with the cameras you added in the web app. For each one:</p>
             <ul class="lista-guida">
@@ -252,7 +262,7 @@ SAGE Home is running. Leave this window open and the computer on.
           <article class="scheda">
             <h3>Keep the computer on</h3>
             <p>
-              While SAGE Home runs, Windows and Mac don't go to sleep (the screen can turn off). Don't close the
+              While SAGE Home runs, the computer doesn't go to sleep (the screen can turn off). Don't close the
               laptop lid and keep it plugged in.
             </p>
             <p>
@@ -317,12 +327,30 @@ SAGE Home is running. Leave this window open and the computer on.
               <strong>Allow</strong>: SAGE Home looks for your key in Downloads and may use the webcam.
             </p>
           </article>
+          <article class="scheda problema" id="problem-linux">
+            <h4>Linux: Start SAGE Home opens a text editor, nothing happens, or "a graphics library is missing"</h4>
+            <ul class="lista-guida">
+              <li>
+                The first time, right-click <strong>Start SAGE Home</strong> and choose <strong>Allow Launching</strong>
+                (GNOME), or confirm <strong>Launch anyway</strong> or <strong>Execute</strong> (Cinnamon, KDE). If
+                that option is missing, open the file's Properties and allow executing it as a program.
+              </li>
+              <li>
+                If double-clicking still doesn't work, open a terminal in the <code>sage-home</code> folder and run:
+                <code>bash program/sage.sh casa --configurazione ../configurazione.json --zone ../zone.json --env ../sage.env</code>
+              </li>
+              <li>
+                "A graphics library is missing": install it and start again. Ubuntu or Debian:
+                <code>sudo apt install libgl1</code>. Fedora: <code>sudo dnf install mesa-libGL</code>.
+              </li>
+            </ul>
+          </article>
           <article class="scheda problema" id="problem-computer">
             <h4>"This computer can't run SAGE Home" or "This Mac can't run SAGE Home"</h4>
             <p>
-              The recognition models need a Windows PC with an Intel or AMD processor, or a Mac with an Apple chip (M1
-              or later) and macOS 15 or later. On a Mac, check in Apple menu, About This Mac; update macOS if the chip
-              is Apple but the version is older. Otherwise use another computer in the house.
+              The recognition models need a Windows PC with an Intel or AMD processor, a Mac with an Apple chip (M1
+              or later) and macOS 15 or later, or a 64-bit Linux PC. On a Mac, check in Apple menu, About This Mac;
+              update macOS if the chip is Apple but the version is older. Otherwise use another computer in the house.
             </p>
           </article>
           <article class="scheda problema" id="problem-install">
@@ -464,6 +492,24 @@ SAGE Home is running. Leave this window open and the computer on.
       <p>SAGE is a hackathon prototype, not a medical device. It does not replace care, supervision or a doctor.</p>
     </footer>
     <script>
+      // I link "Download SAGE Home" (data-scarica) puntano allo zip del sistema di chi legge: Windows se non si capisce,
+      // per esempio da un telefono. Gli altri sistemi restano nella riga sotto il pulsante.
+      const ZIP = "https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-";
+      const agente = navigator.userAgent;
+      let sistema = "windows";
+      let nomeSistema = "Windows";
+      if (agente.includes("Macintosh")) {
+        sistema = "mac";
+        nomeSistema = "Mac";
+      } else if (agente.includes("Linux") && !agente.includes("Android")) {
+        sistema = "linux";
+        nomeSistema = "Linux";
+      }
+      for (const collegamento of document.querySelectorAll("[data-scarica]")) {
+        collegamento.href = ZIP + sistema + ".zip";
+        collegamento.querySelector("span").textContent = "Download SAGE Home for " + nomeSistema;
+      }
+
       // Arrivando da un link "Help" di SAGE Home (download.html#problem-...): il browser scorre alla scheda prima che
       // arrivino i caratteri, che poi accorciano il testo sopra e la spostano; a caratteri pronti la si rimette in vista.
       if (location.hash !== "") {

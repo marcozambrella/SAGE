@@ -8,8 +8,9 @@ import time
 
 import pytest
 
+import casa.aiuto
 import casa.impostazioni
-from casa.aiuto import esegui_con_aiuto, trova_chiave, un_solo_sage
+from casa.aiuto import esegui_con_aiuto, tieni_sveglio, trova_chiave, un_solo_sage
 from casa.impostazioni import ControlloImpostazioni
 from casa.invio import Backend
 from contratti.configurazione import Personalizzazione
@@ -63,6 +64,25 @@ def test_chiave_nella_cartella_piu_nuova_resta(tmp_path, download):
     scrivi(download / "sage.env", CHIAVE, 1000)
     trova_chiave(str(tmp_path / "sage.env"))
     assert "TOKEN_CASA=attuale" in (tmp_path / "sage.env").read_text()
+
+
+def test_linux_tenuto_sveglio_finche_sage_gira(monkeypatch):
+    # su Linux il blocco della sospensione dura quanto il processo di SAGE Home (tail --pid)
+    lanciati = []
+
+    def finto_popen(comando, **opzioni):
+        lanciati.append(comando)
+
+    def trova_programma(nome):
+        return "/usr/bin/" + nome
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(casa.aiuto.shutil, "which", trova_programma)
+    monkeypatch.setattr(casa.aiuto.subprocess, "Popen", finto_popen)
+    tieni_sveglio()
+    assert lanciati[0][0] == "systemd-inhibit"
+    assert "--what=sleep" in lanciati[0]
+    assert "--pid=" + str(os.getpid()) in lanciati[0]
 
 
 def test_un_solo_sage():

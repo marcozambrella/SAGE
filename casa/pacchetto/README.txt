@@ -6,15 +6,19 @@ recognises falls, exits, drinks, medications, meals and nights, and sends only t
 The video never leaves the house.
 
 How to start
-1. On the Cameras page of the web app, download sage.env (your home's key). You can leave it in Downloads:
-   SAGE Home finds it there.
-2. Double-click "Start SAGE Home" (Windows: Start SAGE Home.bat, Mac: Start SAGE Home.command).
+1. On the Cameras page of the web app, download sage.env (your home's key). You can leave it in your Downloads
+   folder: SAGE Home finds it there.
+2. Double-click "Start SAGE Home".
    The first time it downloads what it needs (about 1 GB, 5 to 20 minutes). Then a page opens in the browser:
    connect each camera, draw its zones and press Save. SAGE Home then starts by itself.
 3. Leave the window open and the computer on.
 
 To change the cameras later, double-click "Connect cameras": SAGE Home picks up the changes by itself.
-On Linux, run the .command files from a terminal, for example: ./"Start SAGE Home.command"
+
+The first time, the computer may ask whether you trust the file:
+- Windows: click More info, then Run anyway.
+- Mac: open System Settings, Privacy & Security, and click Open Anyway.
+- Linux: right-click the file and choose Allow Launching (or confirm Launch anyway).
 
 Step-by-step guide, and what every message means: https://marcozambrella.github.io/SAGE/download.html
 To remove SAGE Home, delete this folder.

@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# Crea lo zip di SAGE Home per i clienti (Marco, 06/12): programma di casa, contratti, pesi di base e script di avvio.
-# Lo zip va nelle Release di GitHub (non sui nostri server) e la guida sito/download.html lo scarica da lì.
+# Crea gli zip di SAGE Home per i clienti (Marco, 06/12): programma di casa, contratti, pesi di base e script di avvio.
+# Gli zip vanno nelle Release di GitHub (non sui nostri server) e la guida sito/download.html li scarica da lì.
+# Uno zip per sistema (Marco, 08/12: doppio clic anche su Linux): in cima solo i due doppi clic di quel sistema, così
+# nessuno vede file che sul suo computer non si aprono (Windows nasconde le estensioni). program/ è uguale nei tre.
 #
-# Uso:  casa/crea_zip.sh    →  runs/sage-home.zip (runs/ è fuori da git)
+# Uso:  casa/crea_zip.sh    →  runs/sage-home-windows.zip, runs/sage-home-mac.zip, runs/sage-home-linux.zip
 # Pubblicare la Release solo dopo l'ok di Marco (i pesi diventano pubblici):
-#       gh release create home-v0.1.0 runs/sage-home.zip --title "SAGE Home 0.1.0" --notes "..."
+#       gh release create home-v0.1.0 runs/sage-home-*.zip --title "SAGE Home 0.1.0" --notes "..."
 set -euo pipefail
 
 # I pesi che il programma usa di base (casa/casa/percezione.py e principale.py): posa s, oggetti n, cadute della
 # posa s, porta, cibo, farmaci. Le altre varianti servono solo alle prove.
 PESI=(yolo26s-pose.pt yolo26n.pt cadute_s_5fps_2s.pt porta_yolo26n.pt cibo_yolo26n.pt farmaci_yolo26n.pt)
-# Nella cartella sage-home (Marco, 07/12: semplice per la famiglia) ci sono solo i due doppi clic per Windows e Mac,
-# il README e la licenza; il resto sta in program/ (codice, pesi, librerie e, dopo la prima volta, uv e Python).
-FILE_IN_CIMA=("Start SAGE Home.bat" "Connect cameras.bat" "Start SAGE Home.command" "Connect cameras.command" README.txt)
+# Nella cartella sage-home (Marco, 07/12: semplice per la famiglia) ci sono solo i due doppi clic, il README e la
+# licenza; il resto sta in program/ (codice, pesi, librerie e, dopo la prima volta, uv e Python).
+DOPPI_CLIC=("Start SAGE Home" "Connect cameras")
 FILE_IN_PROGRAM=(pyproject.toml sage.bat sage.sh)
 
 radice_repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -32,10 +34,8 @@ for pacchetto in contratti casa; do
 done
 cp "$radice_repo/LICENSE" "$copia/"
 
-# 2. i doppi clic, il README, il pyproject ridotto e la preparazione comune (i permessi di esecuzione restano)
-for file in "${FILE_IN_CIMA[@]}"; do
-  cp -p "$radice_repo/casa/pacchetto/$file" "$copia/"
-done
+# 2. il README, il pyproject ridotto e la preparazione comune (i permessi di esecuzione restano)
+cp "$radice_repo/casa/pacchetto/README.txt" "$copia/"
 for file in "${FILE_IN_PROGRAM[@]}"; do
   cp -p "$radice_repo/casa/pacchetto/$file" "$programma/"
 done
@@ -54,8 +54,25 @@ done
 echo "3.12" > "$programma/.python-version"
 (cd "$programma" && uv lock -q)
 
-# 5. lo zip
+# 5. uno zip per sistema, con i suoi due doppi clic: .bat su Windows, .command su Mac, .desktop su Linux
 mkdir -p "$radice_repo/runs"
 rm -f "$radice_repo/runs/sage-home.zip"
-(cd "$cartella_lavoro" && zip -qr "$radice_repo/runs/sage-home.zip" sage-home)
-echo "creato runs/sage-home.zip ($(du -h "$radice_repo/runs/sage-home.zip" | cut -f1))"
+for sistema in windows mac linux; do
+  estensione="bat"
+  if [ "$sistema" = "mac" ]; then
+    estensione="command"
+  fi
+  if [ "$sistema" = "linux" ]; then
+    estensione="desktop"
+  fi
+  for nome in "${DOPPI_CLIC[@]}"; do
+    cp -p "$radice_repo/casa/pacchetto/$nome.$estensione" "$copia/"
+  done
+  zip_sistema="$radice_repo/runs/sage-home-$sistema.zip"
+  rm -f "$zip_sistema"
+  (cd "$cartella_lavoro" && zip -qr "$zip_sistema" sage-home)
+  for nome in "${DOPPI_CLIC[@]}"; do
+    rm "$copia/$nome.$estensione"
+  done
+  echo "creato runs/sage-home-$sistema.zip ($(du -h "$zip_sistema" | cut -f1))"
+done

@@ -88,11 +88,17 @@ def trova_chiave(percorso_env: str) -> None:
 
 def tieni_sveglio() -> None:
     """Il PC non va in sospensione finché SAGE Home gira (lo schermo può spegnersi). Windows: SetThreadExecutionState
-    dal thread principale, che resta vivo; macOS: caffeinate finché c'è questo processo. Linux: lo spiega la guida."""
+    dal thread principale, che resta vivo; macOS: caffeinate finché c'è questo processo; Linux (Marco, 08/12):
+    systemd-inhibit tiene il blocco finché tail aspetta la fine di questo processo. Senza systemd non si fa niente."""
+    pid = str(os.getpid())
     if sys.platform == "win32":
         ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
     elif sys.platform == "darwin":
-        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+        subprocess.Popen(["caffeinate", "-i", "-w", pid])
+    elif shutil.which("systemd-inhibit") is not None:
+        comando = ["systemd-inhibit", "--what=sleep", "--who=SAGE Home", "--why=Watching the cameras", "--mode=block",
+                   "tail", "--pid=" + pid, "-f", "/dev/null"]
+        subprocess.Popen(comando, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def un_solo_sage() -> socket.socket | None:

@@ -128,9 +128,9 @@ function TelecamereCasaCliente() {
       <Scheda titolo="1. Download SAGE Home" icona="freccia">
         <div className="pila">
           <p className="testo-secondario">
-            SAGE Home runs the recognition models on a computer at home, which stays on: Windows 10 or 11, or a Mac with
-            an Apple chip. The videos never leave the house: only the events reach this app. The guide walks you through
-            it step by step.
+            SAGE Home runs the recognition models on a computer at home, which stays on: Windows 10 or 11, a Mac with an
+            Apple chip, or Linux. The videos never leave the house: only the events reach this app. The guide walks you
+            through it step by step.
           </p>
           <a className="pulsante pulsante-principale" href={INDIRIZZO_GUIDA} target="_blank" rel="noreferrer">
             Open the download guide <Icona nome="freccia" />
