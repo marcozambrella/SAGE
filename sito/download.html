@@ -11,6 +11,8 @@
   - Problemi (Marco, 07/12: "una guida comprendendo anche gli errori"): una scheda per ogni messaggio del programma,
     con l'id a cui portano i link "Help: ...#problem-..." di casa/casa/aiuto.py, collega.py e program/sage.*.
     Se si cambia un messaggio o un id lì, va cambiato anche qui.
+  - Telecamere (Marco, 08/12: "metti solo quelle non compatibili, penso siano di meno"): un solo elenco con id
+    cameras-not-working, richiamato dove si scarica, dove si collegano le telecamere e dalla pagina collega.html.
 -->
 <html lang="en">
   <head>
@@ -115,10 +117,10 @@
             ></span>
             <h3>Cameras or a phone</h3>
             <p>
-              IP cameras that offer RTSP (most Tapo, Reolink, Ezviz, Hikvision, Dahua and Imou models), an old phone
-              with an IP camera app, or the computer's own webcam. On the same home Wi-Fi as the computer.
+              Almost any Wi-Fi camera with a power cable, an old phone with an IP camera app, or the computer's own
+              webcam. On the same home Wi-Fi as the computer.
             </p>
-            <p>Cameras that work only through their own cloud (Ring, Nest, Arlo, Blink) can't be used.</p>
+            <p>Some cameras can't be used: <a href="#cameras-not-working">check the list below</a>.</p>
           </article>
           <article class="scheda">
             <span class="bolla"
@@ -127,6 +129,29 @@
             <h3>Your SAGE account</h3>
             <p>
               Sign in to the web app, set up the home and add the cameras in Settings, choosing what each one watches.
+            </p>
+          </article>
+        </div>
+        <div class="problemi">
+          <article class="scheda problema" id="cameras-not-working">
+            <h3>Cameras that don't work</h3>
+            <p>SAGE Home needs the video all the time, from inside the house. These cameras don't give it:</p>
+            <ul class="lista-guida">
+              <li>
+                <strong>Battery cameras</strong>, the ones without a power cable: they sleep and wake up only when
+                something moves. For example Tapo C400, C410, C420, C425 and the Tapo D230 doorbell.
+              </li>
+              <li><strong>Ring, Google Nest, Arlo and Blink</strong>: they send the video only to their company's servers.</li>
+              <li><strong>Most Xiaomi cameras</strong> (Xiaomi Home app), for example the Xiaomi Smart Camera C300.</li>
+              <li>
+                <strong>Most cheap cameras that use the Smart Life or Tuya app</strong>, unless the app has a
+                <em>Local RTSP</em> or <em>ONVIF</em> switch.
+              </li>
+            </ul>
+            <p>
+              Not sure about yours? Look for <strong>RTSP</strong> or <strong>ONVIF</strong> in the camera's app or
+              manual: if it's there (sometimes it has to be switched on), the camera works. If not, use an old phone with
+              an IP camera app in its place: it costs nothing.
             </p>
           </article>
         </div>
@@ -139,6 +164,10 @@
           <li class="scheda guida-passo">
             <span class="passo-numero">1</span>
             <h3>Download and unzip SAGE Home</h3>
+            <p>
+              Before you download, check that your cameras are not among the
+              <a href="#cameras-not-working">cameras that don't work</a>.
+            </p>
             <p>
               <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home.zip">Download sage-home.zip</a>
               and unzip it in a folder where it can stay.
@@ -184,6 +213,8 @@
                 click one under the camera. For an IP camera, write its user name and password and press
                 <strong>Find the address</strong>. For a phone, install an IP camera app (for example IP Webcam on
                 Android) and start it. For the computer's webcam, click <strong>This computer's webcam</strong>.
+                The <a href="#cameras-not-working">cameras that don't work</a> never appear in the search and can't
+                be connected: put an old phone with an IP camera app in their place.
               </li>
               <li><strong>Check the picture:</strong> the camera appears live on the page.</li>
               <li>
@@ -340,7 +371,8 @@ SAGE Home is running. Leave this window open and the computer on.
             <h4>"Nothing found on the home network"</h4>
             <p>
               Check that the cameras are on and connected to the same Wi-Fi as the computer (not a guest network). For a
-              phone, start the server in the IP camera app. You can always write the address by hand.
+              phone, start the server in the IP camera app. You can always write the address by hand. The
+              <a href="#cameras-not-working">cameras that don't work</a> never appear here.
             </p>
           </article>
           <article class="scheda problema" id="problem-camera">
@@ -353,7 +385,7 @@ SAGE Home is running. Leave this window open and the computer on.
                 sticker. Reolink, Hikvision, Dahua: the admin user. Some cameras need RTSP turned on in their app.
               </li>
               <li>
-                Cameras that work only through their own cloud (Ring, Nest, Arlo, Blink) can't be used.
+                Check that the camera is not among the <a href="#cameras-not-working">cameras that don't work</a>.
               </li>
               <li>
                 You can try an address in VLC (Media, Open Network Stream). If VLC can't play it either, the address,
