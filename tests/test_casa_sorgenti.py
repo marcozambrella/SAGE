@@ -9,10 +9,10 @@ import cv2
 import numpy as np
 import pytest
 
-from contratti.configurazione import FasciaOraria
+from contratti.configurazione import FasciaOraria, TelecameraLocale
 from casa import sorgenti
 from casa.configurazione import dentro_fascia, leggi_configurazione
-from casa.sorgenti import FlussoDalVivo, VideoRegistrato, apri_sorgente, e_dal_vivo, prossima_attesa
+from casa.sorgenti import FlussoDalVivo, VideoRegistrato, apri_sorgente, e_dal_vivo, immagine_di, prossima_attesa
 
 
 
@@ -200,26 +200,39 @@ def test_sorgente_non_apribile_senza_indirizzo_nel_messaggio(tmp_path):
     assert percorso not in str(errore.value)
 
 
+
+
 class CatturaFinta:
     """Telecamera finta al posto di cv2.VideoCapture: dà `quanti` fotogrammi 4×4 (il pixel vale base + numero del
-    fotogramma) e poi cade. Con aperta=False è una riapertura non riuscita."""
+    fotogramma) e poi cade. Con aperta=False è una riapertura non riuscita. Il PTS è passo_ms × numero del fotogramma
+    (con passo_ms 0 non vale niente, come quello di certe webcam); i fotogrammi arrivano a gruppi di `gruppo`, come
+    dalla rete, con l'attesa giusta per il loro PTS."""
 
-    def __init__(self, base: int, quanti: int, aperta: bool = True):
+    def __init__(self, base: int, quanti: int, aperta: bool = True, passo_ms: float = 0.0, gruppo: int = 1):
         self.base = base
         self.quanti = quanti
         self.letti = 0
         self.aperta = aperta
+        self.passo_ms = passo_ms
+        self.gruppo = gruppo
 
     def isOpened(self) -> bool:
         return self.aperta
 
-    def read(self):
+    def grab(self) -> bool:
         if not self.aperta or self.letti >= self.quanti:
-            return False, None
-        immagine = np.full((4, 4, 3), self.base + self.letti, np.uint8)
+            return False
+        if self.letti % self.gruppo == 0:
+            # come una telecamera vera: un fotogramma (o un gruppo) alla volta
+            time.sleep(max(0.002, self.passo_ms * self.gruppo / 1000))
         self.letti = self.letti + 1
-        time.sleep(0.002)  # come una telecamera vera: un fotogramma alla volta
-        return True, immagine
+        return True
+
+    def get(self, proprieta) -> float:
+        return (self.letti - 1) * self.passo_ms
+
+    def retrieve(self):
+        return True, np.full((4, 4, 3), self.base + self.letti - 1, np.uint8)
 
     def release(self) -> None:
         self.aperta = False
@@ -240,9 +253,16 @@ class AperturaFinta:
 
 @pytest.fixture
 def attese_brevi(monkeypatch):
-    # nei test la riconnessione aspetta millisecondi invece di secondi
+    # nei test la riconnessione aspetta millisecondi invece di secondi; i fotogrammi si salvano anche in una /tmp
+    # piccola (sotto i 10 GB liberi il programma vero smette di salvare)
     monkeypatch.setattr(sorgenti, "ATTESA_MINIMA_SECONDI", 0.01)
     monkeypatch.setattr(sorgenti, "ATTESA_MASSIMA_SECONDI", 0.04)
+    monkeypatch.setattr(sorgenti, "GB_LIBERI_MINIMI", 0)
+
+
+def valore(fotogramma) -> int:
+    """Il pixel del fotogramma salvato in JPEG (un'immagine tutta uguale torna uguale a meno di un paio di livelli)."""
+    return int(immagine_di(fotogramma)[0, 0, 0])
 
 
 def aspetta_fotogramma(flusso: FlussoDalVivo, valore_minimo: int):
@@ -250,39 +270,101 @@ def aspetta_fotogramma(flusso: FlussoDalVivo, valore_minimo: int):
     scadenza = time.monotonic() + 5
     while time.monotonic() < scadenza:
         fotogramma = flusso.leggi()
-        if fotogramma is not None and int(fotogramma.immagine[0, 0, 0]) >= valore_minimo:
+        if fotogramma is not None and valore(fotogramma) >= valore_minimo:
             return fotogramma
         time.sleep(0.005)
     return None
 
 
-def test_flusso_dal_vivo_da_l_ultimo_fotogramma_e_rispetta_il_turno(monkeypatch, attese_brevi):
-    apertura = AperturaFinta([CatturaFinta(0, 20), CatturaFinta(0, 0, aperta=False)])
-    monkeypatch.setattr(sorgenti, "nuova_cattura", apertura.apri)
-    flusso = FlussoDalVivo("rtsp://telecamera-finta", 10, "prova")
-    time.sleep(0.3)  # la telecamera finta manda i suoi 20 fotogrammi più veloce di quanto li leggiamo
-    fotogramma = flusso.leggi()
-    # resta solo l'ultimo fotogramma
-    assert int(fotogramma.immagine[0, 0, 0]) == 19
-    # subito dopo non è il suo turno
+def aspetta_che_cada(flusso: FlussoDalVivo) -> None:
+    scadenza = time.monotonic() + 5
+    while not flusso.persa and time.monotonic() < scadenza:
+        time.sleep(0.005)
+
+
+def test_flusso_dal_vivo_salva_tutti_i_fotogrammi_in_ordine_con_l_ora_del_pts(monkeypatch, attese_brevi, tmp_path):
+    # 50 al secondo per 1,2 s, arrivati a gruppi di 6: si tengono quelli a 0,1 s di distanza secondo il PTS (non
+    # secondo quando arrivano), tutti, in ordine, ognuno nel suo file
+    catture = [CatturaFinta(0, 60, passo_ms=20, gruppo=6), CatturaFinta(0, 0, aperta=False)]
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
+    flusso = FlussoDalVivo("rtsp://telecamera-finta", 10, "prova", tmp_path / "prova", time.monotonic())
+    aspetta_che_cada(flusso)
+    fotogrammi = []
+    while flusso.prossimi_secondi() is not None:
+        fotogrammi.append(flusso.leggi())
     assert flusso.leggi() is None
-    time.sleep(0.15)
-    # turno arrivato ma nessun fotogramma nuovo (telecamera caduta): niente, ma il flusso non è finito
-    assert flusso.leggi() is None
-    assert not flusso.finita
+    assert len(fotogrammi) == 12
+    for indice in range(12):
+        assert abs(valore(fotogrammi[indice]) - 5 * indice) <= 2
+        assert Path(fotogrammi[indice].percorso).exists()
+        assert Path(fotogrammi[indice].percorso).name.startswith(str(indice).zfill(8) + "_")
+        assert fotogrammi[indice].immagine is None
+    for indice in range(1, 12):
+        assert fotogrammi[indice].secondi - fotogrammi[indice - 1].secondi == pytest.approx(0.1, abs=0.0015)
+    # il controllo dei pixel l'ha fatto il thread: il primo fotogramma è sempre cambiato
+    assert fotogrammi[0].cambiata
+    flusso.lascia(fotogrammi[0])
+    assert not Path(fotogrammi[0].percorso).exists()
     flusso.ferma()
+    assert not flusso.finita
 
 
-def test_flusso_caduto_si_ricollega(monkeypatch, capsys, attese_brevi):
+def test_flusso_fermato_lascia_i_fotogrammi_in_attesa(monkeypatch, attese_brevi, tmp_path):
+    catture = [CatturaFinta(0, 20, passo_ms=10), CatturaFinta(0, 0, aperta=False)]
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
+    cartella = tmp_path / "prova"
+    cartella.mkdir()
+    (cartella / "00000007_700.jpg").write_bytes(b"avanzo di un giro finito male")
+    flusso = FlussoDalVivo("rtsp://telecamera-finta", 10, "prova", cartella, time.monotonic())
+    assert not (cartella / "00000007_700.jpg").exists()
+    aspetta_che_cada(flusso)
+    assert len(list(cartella.iterdir())) > 0
+    flusso.ferma()
+    assert list(cartella.iterdir()) == []
+
+
+def test_ora_dall_orologio_se_il_pts_non_vale(monkeypatch, attese_brevi, tmp_path):
+    # PTS sempre 0: l'ora viene dall'orologio del PC, comunque sempre in avanti
+    catture = [CatturaFinta(0, 30, passo_ms=0), CatturaFinta(0, 0, aperta=False)]
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
+    flusso = FlussoDalVivo("rtsp://telecamera-finta", 1000, "prova", tmp_path / "prova", time.monotonic())
+    aspetta_che_cada(flusso)
+    secondi = []
+    while flusso.prossimi_secondi() is not None:
+        secondi.append(flusso.leggi().secondi)
+    flusso.ferma()
+    assert len(secondi) == 30
+    for indice in range(1, 30):
+        assert secondi[indice] >= secondi[indice - 1]
+    assert secondi[-1] - secondi[0] > 0.03
+
+
+def test_disco_pieno_niente_salvataggi_e_un_messaggio(monkeypatch, attese_brevi, tmp_path, capsys):
+    catture = [CatturaFinta(0, 20, passo_ms=10), CatturaFinta(0, 0, aperta=False)]
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
+    monkeypatch.setattr(sorgenti, "GB_LIBERI_MINIMI", 10 ** 9)
+    flusso = FlussoDalVivo("rtsp://telecamera-finta", 1000, "Kitchen camera", tmp_path / "prova", time.monotonic())
+    aspetta_che_cada(flusso)
+    assert flusso.leggi() is None
+    statistiche = flusso.statistiche_del_minuto()
+    flusso.ferma()
+    assert statistiche["salvati"] == 0
+    assert statistiche["saltati"] == 20
+    assert capsys.readouterr().out.count("disk of this computer is almost full") == 1
+
+
+def test_flusso_caduto_si_ricollega(monkeypatch, capsys, attese_brevi, tmp_path):
     # cade dopo 3 fotogrammi, la prima riapertura non riesce, la seconda sì
     catture = [CatturaFinta(0, 3), CatturaFinta(0, 0, aperta=False), CatturaFinta(100, 100)]
     apertura = AperturaFinta(catture)
     monkeypatch.setattr(sorgenti, "nuova_cattura", apertura.apri)
-    flusso = FlussoDalVivo("rtsp://telecamera-finta", 1000, "ingresso")
-    fotogramma = aspetta_fotogramma(flusso, 100)
+    flusso = FlussoDalVivo("rtsp://telecamera-finta", 1000, "ingresso", tmp_path / "ingresso", time.monotonic())
+    fotogramma = aspetta_fotogramma(flusso, 95)
+    statistiche = flusso.statistiche_del_minuto()
     flusso.ferma()
     assert fotogramma is not None
     assert apertura.aperture >= 3
+    assert statistiche["riconnessioni"] >= 2
     assert not flusso.finita
     registro = capsys.readouterr().out
     assert "ingresso: connected." in registro
@@ -293,14 +375,22 @@ def test_flusso_caduto_si_ricollega(monkeypatch, capsys, attese_brevi):
     assert "rtsp://" not in registro
 
 
-def test_telecamera_spenta_all_avvio_non_ferma_il_programma(monkeypatch, attese_brevi):
+def telecamera_locale(sorgente: str) -> TelecameraLocale:
+    return TelecameraLocale(id="cucina", nome="Kitchen camera", stanza="kitchen", sorgente=sorgente,
+                            analizzatori=["caduta"])
+
+
+def test_telecamera_spenta_all_avvio_non_ferma_il_programma(monkeypatch, attese_brevi, tmp_path):
     # apri_sorgente apre i flussi dal vivo nel thread: niente errore se all'inizio la telecamera non risponde
     catture = [CatturaFinta(0, 0, aperta=False), CatturaFinta(50, 100)]
     monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
-    flusso = apri_sorgente("rtsp://telecamera-finta", 1000, "Kitchen camera")
-    fotogramma = aspetta_fotogramma(flusso, 50)
+    monkeypatch.setattr(sorgenti, "CARTELLA_FOTOGRAMMI", tmp_path / "fotogrammi")
+    flusso = apri_sorgente(telecamera_locale("rtsp://telecamera-finta"), 1000, None, time.monotonic())
+    fotogramma = aspetta_fotogramma(flusso, 45)
     flusso.ferma()
     assert fotogramma is not None
+    # la cartella è quella dell'id della telecamera
+    assert Path(fotogramma.percorso).parent == tmp_path / "fotogrammi" / "cucina"
 
 
 def test_attesa_crescente_con_tetto():
@@ -313,4 +403,22 @@ def test_attesa_crescente_con_tetto():
 def test_apri_sorgente_sceglie_il_tipo(tmp_path):
     percorso = tmp_path / "prova.mp4"
     scrivi_video(percorso, 5, 25)
-    assert isinstance(apri_sorgente(str(percorso), 5, "prova"), VideoRegistrato)
+    video = apri_sorgente(telecamera_locale(str(percorso)), 5, None, time.monotonic())
+    assert isinstance(video, VideoRegistrato)
+    video.ferma()
+
+
+def test_video_registrato_dice_i_secondi_del_prossimo_senza_perderlo(tmp_path):
+    percorso = tmp_path / "prova.mp4"
+    scrivi_video(percorso, 10, 10)
+    video = VideoRegistrato(str(percorso), 10, "prova")
+    assert video.prossimi_secondi() == pytest.approx(0.0)
+    assert video.prossimi_secondi() == pytest.approx(0.0)
+    assert video.leggi().secondi == pytest.approx(0.0)
+    assert video.prossimi_secondi() == pytest.approx(0.1)
+    numero = 1
+    while video.leggi() is not None:
+        numero = numero + 1
+    assert numero == 10
+    assert video.prossimi_secondi() is None
+    assert video.finita

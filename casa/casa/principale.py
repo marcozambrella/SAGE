@@ -54,7 +54,7 @@ from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
 from casa.segni import RilevatoreSegni
 from casa.sonno import AnalizzatoreSonno, RilevatoreLetti
-from casa.sorgenti import Fotogramma, FlussoConPiccolo, VideoConCopiaPiccola, apri_sorgente, e_dal_vivo
+from casa.sorgenti import Fotogramma, VideoConCopiaPiccola, apri_sorgente, cancella_avanzi, e_dal_vivo, immagine_di
 from casa.standby import ControlloPixel
 from casa.uscita import AnalizzatoreUscita, ModelloPorta
 from casa.zone import zone_del_tipo
@@ -76,8 +76,9 @@ SECONDI_DOPO_IL_SEGNO = 5.0        # si resta a 10 al secondo fino a tanto dopo 
 # - standby: la scena è ferma da qualche secondo (standby.py) e nessun analizzatore aspetta che passi del tempo
 #   (in_corso: mai con una persona a terra dopo una caduta). Niente modelli, solo il controllo dei pixel; gli
 #   analizzatori restano com'erano, quindi chi non si vede in standby non è sparito. Appena i pixel cambiano si
-#   rianalizza da un secondo prima. Con sorgente_piccola (Marco, 03/12) in standby si legge il flusso piccolo, che
-#   costa un decimo, e al risveglio si torna al grande (sorgenti.py);
+#   rianalizza da un secondo prima. Per le telecamere dal vivo il controllo dei pixel lo fa il thread che salva i
+#   fotogrammi (Marco, 08/12), e al risveglio il secondo prima si rilegge dal disco. Per i file della demo con
+#   sorgente_piccola (Marco, 03/12) in standby si legge la copia piccola e al risveglio si torna al grande;
 # - di notte (orari_notte), a scena non ferma, un fotogramma ogni 3 s. Se tra due analizzati qualcuno compare o
 #   sparisce, il momento si cerca per bisezione nei fotogrammi in memoria e si rianalizza a ritmo pieno da un secondo
 #   prima; con qualcuno a terra fuori dal letto si rianalizza a ritmo pieno tutto l'intervallo (il classificatore
@@ -302,7 +303,11 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
 
 
 def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialisti: Specialisti,
-                       risparmio: bool) -> list:
+                       risparmio: bool, inizio: float | None = None) -> list:
+    """inizio: time.monotonic() dell'ora di inizio (ora_di_inizio), da cui contano i secondi delle telecamere dal
+    vivo; None: adesso."""
+    if inizio is None:
+        inizio = time.monotonic()
     # inattività: basta che una telecamera la chieda; conta chi è visto da qualunque telecamera
     inattivita = None
     # livello della bottiglia dalle 21 alle 21 (Marco, 04/12): sulla prima telecamera con le bevute
@@ -320,12 +325,12 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         for analizzatore in analizzatori:
             if analizzatore.usa_oggetti:
                 usa_oggetti = True
-        # il flusso piccolo serve solo allo standby: senza risparmio si legge sempre il grande
+        # il flusso piccolo serve solo allo standby: senza risparmio si legge sempre il grande (dal vivo sempre il
+        # grande, sorgenti.py)
         sorgente_piccola = None
         if risparmio:
             sorgente_piccola = telecamera_locale.sorgente_piccola
-        # nei messaggi delle sorgenti il nome della telecamera: è quello che la famiglia conosce (Marco, 07/12)
-        sorgente = apri_sorgente(telecamera_locale.sorgente, fps, telecamera_locale.nome, sorgente_piccola)
+        sorgente = apri_sorgente(telecamera_locale, fps, sorgente_piccola, inizio)
         segni = RilevatoreSegni(telecamera_locale, configurazione.personalizzazione.regole.portone_zona_id)
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
                                 segni)
@@ -420,7 +425,7 @@ def controlla_le_telecamere_in_standby(inattivita: AnalizzatoreInattivita, ora: 
     for telecamera in inattivita.telecamere:
         if not telecamera.in_standby:
             continue
-        immagine = telecamera.letti[-1].fotogramma.immagine
+        immagine = immagine_di(telecamera.letti[-1].fotogramma)
         persone = percezione.persone_senza_tracker(immagine)
         if len(persone) > 0:
             osservazione = Osservazione(telecamera.id, telecamera.stanza, ora, immagine, persone, [])
@@ -434,7 +439,7 @@ def analizza(telecamera: Telecamera, letto: Letto, percezione, ora_inizio: datet
     stato_prima = copia_dello_stato(telecamera)
     fotogramma = letto.fotogramma
     ora = ora_del_letto(letto, ora_inizio)
-    osservazione = percezione.osserva(fotogramma.immagine, telecamera.tracker, telecamera.usa_oggetti,
+    osservazione = percezione.osserva(immagine_di(fotogramma), telecamera.tracker, telecamera.usa_oggetti,
                                       telecamera.id, telecamera.stanza, ora)
     eventi = []
     for analizzatore in telecamera.analizzatori:
@@ -553,7 +558,7 @@ def momento_del_cambiamento(telecamera: Telecamera, numero_prima: int, numero_ad
     alto = len(candidati)
     while alto - basso > 1:
         mezzo = (basso + alto) // 2
-        viste = len(percezione.persone_senza_tracker(candidati[mezzo].fotogramma.immagine))
+        viste = len(percezione.persone_senza_tracker(immagine_di(candidati[mezzo].fotogramma)))
         if viste == viste_prima:
             basso = mezzo
         else:
@@ -666,13 +671,13 @@ def entra_in_standby(telecamera: Telecamera, registro: RegistroLocale, backend: 
 
 
 def ha_il_flusso_piccolo(telecamera: Telecamera) -> bool:
-    """In standby si legge il flusso piccolo (sorgente_piccola della configurazione)?"""
-    return isinstance(telecamera.sorgente, (VideoConCopiaPiccola, FlussoConPiccolo))
+    """In standby si legge la copia piccola del file (sorgente_piccola della configurazione)?"""
+    return isinstance(telecamera.sorgente, VideoConCopiaPiccola)
 
 
 def torna_al_flusso_grande(telecamera: Telecamera) -> None:
-    """Risveglio con il flusso piccolo: i fotogrammi in memoria diventano quelli grandi degli stessi istanti (dal file
-    grande; dal vivo i piccoli ingranditi), così il ritorno indietro lavora come senza flusso piccolo."""
+    """Risveglio con la copia piccola: i fotogrammi in memoria diventano quelli grandi degli stessi istanti, così il
+    ritorno indietro lavora come senza copia piccola."""
     piccoli = []
     for letto in telecamera.letti:
         piccoli.append(letto.fotogramma)
@@ -682,8 +687,12 @@ def torna_al_flusso_grande(telecamera: Telecamera) -> None:
 
 
 def tieni_in_memoria(telecamera: Telecamera, quanti: int) -> None:
+    """I fotogrammi più vecchi escono dalla memoria: non ci si torna più, quindi il file su disco delle telecamere
+    dal vivo non serve più (Marco, 08/12)."""
     while len(telecamera.letti) > quanti:
-        telecamera.letti.popleft()
+        uscito = telecamera.letti.popleft()
+        if uscito.fotogramma.percorso is not None:
+            telecamera.sorgente.lascia(uscito.fotogramma)
 
 
 def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.datetime, percezione,
@@ -703,7 +712,7 @@ def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.
         controlla_le_telecamere_in_standby(inattivita, ora, percezione, registro, backend)
         if inattivita.scade(ora):
             # nessuno nemmeno con la posa di controllo: l'allarme parte da qui
-            immagine = telecamera.letti[-1].fotogramma.immagine
+            immagine = immagine_di(telecamera.letti[-1].fotogramma)
             osservazione = Osservazione(telecamera.id, telecamera.stanza, ora, immagine, [], [])
             registra(inattivita.elabora(osservazione), registro, backend)
 
@@ -717,8 +726,12 @@ def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione,
     if telecamera.bottiglia is not None:
         registra(telecamera.bottiglia.passa_il_tempo(ora), registro, backend)
     cambiata = False
-    if telecamera.risparmio:
-        cambiata = telecamera.pixel.guarda(fotogramma.immagine, fotogramma.secondi)
+    if telecamera.risparmio and fotogramma.cambiata is not None:
+        # dal vivo il confronto dei pixel l'ha già fatto il thread che salva i fotogrammi (sorgenti.py)
+        cambiata = fotogramma.cambiata
+        telecamera.pixel.segna(cambiata, fotogramma.secondi)
+    elif telecamera.risparmio:
+        cambiata = telecamera.pixel.guarda(immagine_di(fotogramma), fotogramma.secondi)
     if telecamera.in_standby:
         fotogramma_in_standby(telecamera, cambiata, ora, percezione, ora_inizio, registro, backend)
         return
@@ -742,37 +755,55 @@ def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione,
         entra_in_standby(telecamera, registro, backend)
 
 
+def prossima_telecamera(telecamere: list, registro: RegistroLocale, backend: Backend | None) -> Telecamera | None:
+    """La telecamera con il fotogramma in attesa più vecchio (Marco, 08/12): tutte avanzano insieme nel tempo, e gli
+    analizzatori condivisi (inattività, bottiglia) vedono le ore in ordine anche quando l'analisi è indietro. None se
+    nessuna ha un fotogramma pronto. Le sorgenti appena finite (fine del video) chiudono qui."""
+    scelta = None
+    secondi_scelta = None
+    for telecamera in telecamere:
+        if telecamera.sorgente.finita:
+            continue
+        secondi = telecamera.sorgente.prossimi_secondi()
+        if secondi is None:
+            if telecamera.sorgente.finita:
+                fine_sorgente(telecamera, registro, backend)
+            continue
+        if scelta is None or secondi < secondi_scelta:
+            scelta = telecamera
+            secondi_scelta = secondi
+    return scelta
+
+
+def tutte_finite(telecamere: list) -> bool:
+    for telecamera in telecamere:
+        if not telecamera.sorgente.finita:
+            return False
+    return True
+
+
 def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Backend | None,
             ora_inizio: datetime.datetime, controllo: ControlloImpostazioni | None = None) -> bool:
-    """Ciclo principale: un fotogramma per telecamera a turno, finché tutte le sorgenti sono finite.
-    Con i file video le telecamere avanzano insieme nel tempo del video. True se si è fermato perché le impostazioni
-    sono cambiate nella web app (controllo, solo per le case dei clienti): allora il programma riparte."""
+    """Ciclo principale: a ogni giro il fotogramma in attesa più vecchio tra tutte le telecamere, finché tutte le
+    sorgenti sono finite. True se si è fermato perché le impostazioni sono cambiate nella web app (controllo, solo per
+    le case dei clienti): allora il programma riparte."""
     for telecamera in telecamere:
         telecamera.tracker = percezione.nuovo_tracker()
     ultimo_lotto = time.monotonic()
     while True:
-        tutte_finite = True
-        elaborato_qualcosa = False
-        for telecamera in telecamere:
-            if telecamera.sorgente.finita:
-                continue
-            tutte_finite = False
-            fotogramma = telecamera.sorgente.leggi()
-            if fotogramma is None:
-                if telecamera.sorgente.finita:
-                    fine_sorgente(telecamera, registro, backend)
-                continue
-            elaborato_qualcosa = True
-            nuovo_fotogramma(telecamera, fotogramma, percezione, ora_inizio, registro, backend)
-        if tutte_finite:
+        telecamera = prossima_telecamera(telecamere, registro, backend)
+        if telecamera is None and tutte_finite(telecamere):
             break
+        if telecamera is not None:
+            fotogramma = telecamera.sorgente.leggi()
+            nuovo_fotogramma(telecamera, fotogramma, percezione, ora_inizio, registro, backend)
         if backend is not None and time.monotonic() - ultimo_lotto >= SECONDI_TRA_LOTTI:
             invia_in_sospeso(registro, backend, False)
             ultimo_lotto = time.monotonic()
         if controllo is not None and controllo.cambiate():
             invia_in_sospeso(registro, backend, False)
             return True
-        if not elaborato_qualcosa:
+        if telecamera is None:
             time.sleep(0.01)  # telecamere dal vivo: nessun fotogramma pronto, si aspetta un attimo
     # video finiti: le 24 ore della bottiglia che aspettavano la lettura delle 21 si chiudono con quello che c'è
     if len(telecamere) > 0 and telecamere[0].bottiglia is not None:
@@ -780,6 +811,16 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
     if backend is not None:
         invia_in_sospeso(registro, backend, False)
     return False
+
+
+def lascia_i_fotogrammi(telecamere: list) -> None:
+    """Fine di un giro: i file dei fotogrammi ancora in memoria non servono più (dopo uno stop il disco resta
+    vuoto)."""
+    for telecamera in telecamere:
+        for letto in telecamera.letti:
+            if letto.fotogramma.percorso is not None:
+                telecamera.sorgente.lascia(letto.fotogramma)
+        telecamera.letti.clear()
 
 
 def leggi_backend(percorso_env: str) -> Backend | None:
@@ -883,6 +924,9 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
     if scelte.ora_inizio is None and video_registrati:
         print("no --ora-inizio: recorded videos start at the current time")
     ora_inizio = ora_di_inizio(scelte.ora_inizio, fuso)
+    # lo stesso istante sull'orologio del PC: i secondi delle telecamere dal vivo contano da qui, così l'ora degli
+    # eventi resta quella vera anche se i modelli ci mettono un minuto a caricarsi
+    inizio = time.monotonic()
     registro = RegistroLocale(scelte.registro)
     if backend is not None:
         invia_in_sospeso(registro, backend, False)  # quelli rimasti indietro dall'ultima volta
@@ -890,7 +934,8 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
     print("Loading the recognition models for " + configurazione.personalizzazione.anziano.nome
           + "'s home (up to a minute)...")
     specialisti = carica_specialisti(configurazione, scelte.posa)
-    telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio)
+    cancella_avanzi()
+    telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio, inizio)
     serve_rilevatore = False
     for telecamera in telecamere:
         if telecamera.usa_oggetti:
@@ -906,5 +951,6 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
         # anche con Ctrl+C o un errore: si fermano i thread di lettura, che chiudono file e telecamere
         for telecamera in telecamere:
             telecamera.sorgente.ferma()
+        lascia_i_fotogrammi(telecamere)
         registro.chiudi()
     return cambiate

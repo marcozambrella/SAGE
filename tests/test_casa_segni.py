@@ -94,6 +94,12 @@ class VideoFinto:
         self.numero = 0
         self.finita = False
 
+    def prossimi_secondi(self) -> float | None:
+        if self.numero >= 120:
+            self.finita = True
+            return None
+        return self.numero / 10
+
     def leggi(self) -> Fotogramma | None:
         if self.numero >= 120:
             self.finita = True

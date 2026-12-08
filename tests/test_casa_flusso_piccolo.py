@@ -1,18 +1,15 @@
-"""Test del flusso piccolo per lo standby (Marco, 03/12): copia piccola dei file, lettura da un istante del file,
-passaggi tra grande e piccolo per i file e per le telecamere dal vivo, ciclo vero con la copia piccola."""
-
-import time
+"""Test della copia piccola per lo standby (Marco, 03/12; dal 08/12 solo per i file della demo): copia piccola dei
+file, lettura da un istante del file, passaggi tra grande e piccolo, ciclo vero con la copia piccola."""
 
 import cv2
 import numpy as np
 
 from contratti.configurazione import ConfigurazioneCasa
 
-from casa import sorgenti
 from casa.caduta import AnalizzatoreCaduta
 from casa.copia_piccola import fai_la_copia, misura_della_copia, percorso_della_copia
 from casa.principale import Specialisti, fine_sorgente, nuovo_fotogramma, prepara_telecamere
-from casa.sorgenti import FlussoConPiccolo, VideoConCopiaPiccola, VideoRegistrato
+from casa.sorgenti import VideoConCopiaPiccola, VideoRegistrato
 from casa.uscita import AnalizzatoreUscita
 from test_casa_sorgenti import scrivi_video
 from test_casa_standby import (GIORNO, SOGGIORNO, PercezioneScritta, Scena, disegna, persona_in, registro_in,
@@ -103,79 +100,6 @@ def test_video_con_copia_piccola_passa_dall_uno_all_altro(tmp_path):
     assert leggi_tutti(video) == da_capo[25:]
     assert video.finita
     video.ferma()
-
-
-class TelecameraFinta:
-    """Telecamera dal vivo finta: fotogrammi senza fine della misura data, con il pixel uguale a `valore`."""
-
-    def __init__(self, larghezza: int, altezza: int, valore: int):
-        self.larghezza = larghezza
-        self.altezza = altezza
-        self.valore = valore
-        self.aperta = True
-
-    def isOpened(self) -> bool:
-        return self.aperta
-
-    def read(self):
-        if not self.aperta:
-            return False, None
-        time.sleep(0.002)
-        return True, np.full((self.altezza, self.larghezza, 3), self.valore, np.uint8)
-
-    def release(self) -> None:
-        self.aperta = False
-
-
-class AperturePerIndirizzo:
-    """Al posto di sorgenti.nuova_cattura: per ogni indirizzo le catture finte nell'ordine in cui si aprono."""
-
-    def __init__(self, catture: dict):
-        self.catture = catture
-
-    def apri(self, sorgente: str) -> TelecameraFinta:
-        return self.catture[sorgente].pop(0)
-
-
-def aspetta(flusso, quanti: int) -> list:
-    """I prossimi `quanti` fotogrammi del flusso (entro 5 s)."""
-    fotogrammi = []
-    scadenza = time.monotonic() + 5
-    while len(fotogrammi) < quanti and time.monotonic() < scadenza:
-        fotogramma = flusso.leggi()
-        if fotogramma is not None:
-            fotogrammi.append(fotogramma)
-        time.sleep(0.003)
-    return fotogrammi
-
-
-def test_flusso_dal_vivo_con_piccolo(monkeypatch):
-    grande_riaperta = TelecameraFinta(80, 60, 200)
-    aperture = AperturePerIndirizzo({"rtsp://grande": [TelecameraFinta(80, 60, 100), grande_riaperta],
-                                     "rtsp://piccolo": [TelecameraFinta(40, 30, 50)]})
-    monkeypatch.setattr(sorgenti, "nuova_cattura", aperture.apri)
-    flusso = FlussoConPiccolo("rtsp://grande", "rtsp://piccolo", 100, "prova")
-    tutti = aspetta(flusso, 3)
-    assert int(tutti[-1].immagine[0, 0, 0]) == 100
-    # standby: il grande si chiude, si legge il piccolo
-    flusso.passa_alla_piccola(tutti[-1].secondi)
-    piccoli = aspetta(flusso, 5)
-    assert piccoli[-1].immagine.shape == (30, 40, 3)
-    tutti = tutti + piccoli
-    # risveglio: il secondo prima sono i piccoli ingranditi alla misura del grande
-    for fotogramma in flusso.passa_alla_grande(piccoli):
-        assert fotogramma.immagine.shape == (60, 80, 3)
-    # finché il grande riaperto non arriva i piccoli ingranditi, poi il grande
-    dopo = aspetta(flusso, 40)
-    tutti = tutti + dopo
-    for fotogramma in dopo:
-        assert fotogramma.immagine.shape == (60, 80, 3)
-    assert int(dopo[-1].immagine[0, 0, 0]) == 200
-    # un solo tempo per i due flussi: i secondi non tornano mai indietro
-    for indice in range(1, len(tutti)):
-        assert tutti[indice].secondi >= tutti[indice - 1].secondi
-    flusso.ferma()
-    assert not grande_riaperta.aperta
 
 
 class PercezioneCheMisura(PercezioneScritta):

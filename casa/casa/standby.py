@@ -72,6 +72,12 @@ class ControlloPixel:
             self.ferma_da = secondi
         return cambiata
 
+    def segna(self, cambiata: bool, secondi: float) -> None:
+        """Il confronto l'ha già fatto il thread della telecamera dal vivo (sorgenti.py, Marco 08/12): qui si tiene
+        solo da quando la scena è ferma."""
+        if cambiata:
+            self.ferma_da = secondi
+
     def ferma_da_abbastanza(self, secondi: float) -> bool:
         if self.ferma_da is None:
             return False
