@@ -41,7 +41,16 @@ def silenzia_avvisi() -> None:
 
 
 def cartella_download() -> Path:
-    return Path.home() / "Downloads"
+    """Windows e Mac la chiamano sempre Downloads sul disco (tradotta solo a video). Su Linux il nome cambia con la
+    lingua (su quello di Marco è ~/Scaricati) e sta in ~/.config/user-dirs.dirs."""
+    casa = Path.home()
+    impostazioni = casa / ".config" / "user-dirs.dirs"
+    if sys.platform.startswith("linux") and impostazioni.exists():
+        for riga in impostazioni.read_text(encoding="utf-8", errors="replace").splitlines():
+            if riga.startswith("XDG_DOWNLOAD_DIR="):
+                valore = riga.split("=", 1)[1].strip().strip('"')
+                return Path(valore.replace("$HOME", str(casa)))
+    return casa / "Downloads"
 
 
 def e_una_chiave(percorso: Path) -> bool:

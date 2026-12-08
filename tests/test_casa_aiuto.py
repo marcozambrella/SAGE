@@ -3,6 +3,7 @@ dalla cartella Download, un solo SAGE Home, errori spiegati, messaggi sul server
 quando la pagina salva le telecamere."""
 
 import os
+import sys
 import time
 
 import pytest
@@ -41,6 +42,20 @@ def test_chiave_presa_da_download(tmp_path, download, capsys):
     trova_chiave(str(casa_sage / "sage.env"))
     assert "TOKEN_CASA=nuova" in (casa_sage / "sage.env").read_text()
     assert "Found your home's key" in capsys.readouterr().out
+
+
+def test_chiave_nella_cartella_download_tradotta_di_linux(tmp_path, monkeypatch):
+    # su Linux in italiano la cartella è ~/Scaricati (scritta in ~/.config/user-dirs.dirs)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "platform", "linux")
+    (tmp_path / ".config").mkdir()
+    (tmp_path / ".config" / "user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Scaricati"\n', encoding="utf-8")
+    (tmp_path / "Scaricati").mkdir()
+    scrivi(tmp_path / "Scaricati" / "sage.env", CHIAVE, 10)
+    casa_sage = tmp_path / "sage-home"
+    casa_sage.mkdir()
+    trova_chiave(str(casa_sage / "sage.env"))
+    assert "TOKEN_CASA=prova" in (casa_sage / "sage.env").read_text()
 
 
 def test_chiave_nella_cartella_piu_nuova_resta(tmp_path, download):

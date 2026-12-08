@@ -42,7 +42,12 @@ export const USA_DATI_SVILUPPO = INDIRIZZO_API === "";
 export const PAGINA_ACCESSO = "/sign-in";
 
 // La guida passo passo per scaricare SAGE Home (Marco, 06/12): pagina statica sul sito, lo zip nelle Release di GitHub.
-export const INDIRIZZO_GUIDA = "https://marcozambrella.github.io/SAGE/download.html";
+// VITE_INDIRIZZO_GUIDA solo per provare tutto in locale, con la guida e lo zip serviti dal PC (Marco, 08/12).
+let guida = "https://marcozambrella.github.io/SAGE/download.html";
+if (import.meta.env.VITE_INDIRIZZO_GUIDA) {
+  guida = import.meta.env.VITE_INDIRIZZO_GUIDA.trim();
+}
+export const INDIRIZZO_GUIDA = guida;
 
 // Una chiamata al backend. Con la sessione si manda il suo token; se il server risponde 401 la sessione è scaduta:
 // si dimentica e si torna alla pagina di accesso.
