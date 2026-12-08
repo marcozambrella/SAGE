@@ -132,16 +132,22 @@ def test_telecamere_analizzate_in_ordine_di_tempo(tmp_path):
 
 
 class SorgenteViva(SorgenteScritta):
-    """Come una telecamera dal vivo: finiti i fotogrammi pronti non è finita, aspetta; ricorda se è stata fermata."""
+    """Come una telecamera dal vivo: i fotogrammi hanno un file (finto: l'immagine è già in memoria), finiti quelli
+    pronti non è finita ma aspetta; ricorda se è stata fermata."""
 
     def __init__(self, secondi: list):
         super().__init__(secondi)
+        for fotogramma in self.fotogrammi:
+            fotogramma.percorso = "finto_" + str(fotogramma.secondi) + ".jpg"
         self.fermata = False
 
     def prossimi_secondi(self) -> float | None:
         if len(self.fotogrammi) == 0:
             return None
         return self.fotogrammi[0].secondi
+
+    def lascia(self, fotogramma: Fotogramma) -> None:
+        return
 
     def ferma(self) -> None:
         self.fermata = True

@@ -923,7 +923,8 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
             print("Settings or cameras changed: SAGE Home restarts with the new ones as soon as it has caught up.")
             riavvio_da = time.monotonic()
         if riavvio_da is not None:
-            finita_la_coda = telecamera is None
+            # la coda da finire è quella dei fotogrammi salvati su disco: un file video non ha arretrato
+            finita_la_coda = telecamera is None or fotogramma.percorso is None
             if finita_la_coda or time.monotonic() - riavvio_da >= SECONDI_MASSIMI_PER_FINIRE:
                 for telecamera_da_fermare in telecamere:
                     telecamera_da_fermare.sorgente.ferma()
