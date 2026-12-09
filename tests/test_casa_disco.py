@@ -12,7 +12,7 @@ import pytest
 
 from contratti.configurazione import ConfigurazioneCasa, Personalizzazione
 
-from casa import sorgenti
+from casa import diagnostica, sorgenti
 from casa.configurazione import aggiungi_zone, leggi_configurazione
 from casa.impostazioni import ControlloImpostazioni
 from casa.percezione import Osservazione
@@ -260,6 +260,7 @@ def test_ricarica_vera_tiene_coda_e_tracker_e_cambia_le_zone(monkeypatch, attese
     registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
     nuove = []
     ancora = []
+    diagnostica.diario = diagnostica.Diario(tmp_path / "prova", False)
     try:
         # la famiglia disegna il letto: stessa telecamera, stessa coda e stesso tracker, zone nuove
         letto = {"id": "letto", "tipo": "letto", "punti": [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]}
@@ -271,6 +272,15 @@ def test_ricarica_vera_tiene_coda_e_tracker_e_cambia_le_zone(monkeypatch, attese
         assert not nuove[0].sorgente.fermo.is_set()
         assert nuove[0].tracker == "tracker di prima"
         assert len(nuove[0].analizzatori[0].letti) == 1
+        # modalità prova (coordinatore, 09/12): una riga con quando sono state salvate, quando applicate e le zone
+        righe = (tmp_path / "prova" / "ricariche.jsonl").read_text().splitlines()
+        assert len(righe) == 1
+        riga = json.loads(righe[0])
+        salvate = datetime.datetime.fromisoformat(riga["ora_del_cambio"])
+        applicate = datetime.datetime.fromisoformat(riga["ora_applicata"])
+        assert (applicate - salvate).total_seconds() == pytest.approx(2, abs=0.5)
+        assert riga["secondi"] >= 0
+        assert riga["zone"]["soggiorno"] == [letto]
         # indirizzo cambiato: la telecamera si riapre e la vecchia si ferma
         scrivi_le_impostazioni(tmp_path, "rtsp://telecamera-finta/stream2", [letto])
         ancora = ricarica.applica(nuove, PercezioneLenta(GIORNO, 0.0), None, registro, None)
@@ -279,6 +289,7 @@ def test_ricarica_vera_tiene_coda_e_tracker_e_cambia_le_zone(monkeypatch, attese
         assert ancora[0].tracker is None   # PercezioneLenta: tracker nuovo (None)
         assert "New settings in use." in capsys.readouterr().out
     finally:
+        diagnostica.diario = None
         for telecamera in telecamere + nuove + ancora:
             telecamera.sorgente.ferma()
         registro.chiudi()

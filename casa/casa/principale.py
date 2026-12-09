@@ -1180,6 +1180,22 @@ class Ricarica:
         fa = time.time() - self.controllo.ora_del_cambio
         return time.monotonic() - self.inizio - fa
 
+    def riga_del_diario(self, configurazione: ConfigurazioneCasa) -> dict:
+        """Per la modalità prova: quando sono state salvate le impostazioni, quando si applicano (anche sull'orologio
+        dei fotogrammi) e le zone nuove di ogni telecamera."""
+        salvate = None
+        if self.controllo.ora_del_cambio is not None:
+            ora = datetime.datetime.fromtimestamp(self.controllo.ora_del_cambio).astimezone()
+            salvate = ora.isoformat(timespec="milliseconds")
+        zone = {}
+        for telecamera in configurazione.telecamere:
+            zone[telecamera.id] = []
+            for zona in telecamera.zone:
+                zone[telecamera.id].append(zona.model_dump(mode="json"))
+        return {"ora_del_cambio": salvate,
+                "ora_applicata": datetime.datetime.now().astimezone().isoformat(timespec="milliseconds"),
+                "secondi": round(time.monotonic() - self.inizio, 3), "zone": zone}
+
     def applica(self, telecamere: list, percezione, cambio: CambioPosa | None, registro: RegistroLocale,
                 backend: Backend | None) -> list:
         """Le telecamere con le impostazioni nuove."""
@@ -1222,6 +1238,8 @@ class Ricarica:
                 telecamera.sorgente.ferma()
         self.configurazione = configurazione
         self.specialisti = specialisti
+        if diagnostica.diario is not None:
+            diagnostica.diario.ricarica(self.riga_del_diario(configurazione))
         file_locali = [self.scelte.configurazione, self.scelte.zone]
         self.controllo = ControlloImpostazioni(self.controllo.backend, configurazione.personalizzazione, file_locali)
         print("New settings in use.")

@@ -5,7 +5,9 @@ soglie o allenare modelli (quelle vengono solo dai dati pubblici, BENCHMARKS.md)
   identici byte per byte, invece di cancellarli), prova.json (telecamere senza password, zone, impostazioni, posa),
   fotogrammi.jsonl (una riga per fotogramma preso dalla coda e per ogni rianalisi: posa, modo, tempi, ritardo, persone,
   oggetti, stato degli analizzatori), cattura.jsonl (ogni minuto per telecamera), eventi.jsonl con le foto in eventi/,
-  scartati.jsonl (eventi iniziati e non mandati, con il perché), README.txt. Sotto GB_LIBERI_PER_TENERE si smette di tenere i fotogrammi (il registro continua).
+  scartati.jsonl (eventi iniziati e non mandati, con il perché), ricariche.jsonl (impostazioni o zone nuove mentre
+  gira: quando salvate, quando applicate, le zone nuove), README.txt. Sotto GB_LIBERI_PER_TENERE si smette di tenere i
+  fotogrammi (il registro continua).
 - --diagnostica: lo stesso registro, senza fotogrammi.
 Con `python -m casa.rivedi <cartella>` si rifà l'analisi offline sugli stessi fotogrammi (rivedi.py).
 """
@@ -43,6 +45,8 @@ cattura.jsonl     every minute, for each camera: frames saved (and per second) a
 eventi.jsonl      the events, with their photos in eventi/
 scartati.jsonl    what SAGE Home started to see but did not report, and why (e.g. a pill box opened but no hand
                   to the mouth within 2 minutes)
+ricariche.jsonl   each time new settings or zones were used while running: when they were saved, when they were
+                  applied (on the clock of the frames, "secondi"), and the new zones of every camera
 
 Replay with the same or newer code:  python -m casa.rivedi <this folder> [--posa registrata|s|n]
 """
@@ -175,6 +179,7 @@ class Diario:
         self.file_cattura = open(cartella / "cattura.jsonl", "a", encoding="utf-8")
         self.file_eventi = open(cartella / "eventi.jsonl", "a", encoding="utf-8")
         self.file_scartati = open(cartella / "scartati.jsonl", "a", encoding="utf-8")
+        self.file_ricariche = open(cartella / "ricariche.jsonl", "a", encoding="utf-8")
         self.ultimo_controllo_disco = None
         self.spazio_finito = False
         # il contesto del fotogramma che si sta analizzando (lo aggiorna principale.py)
@@ -207,6 +212,10 @@ class Diario:
     def scartato(self, dati: dict) -> None:
         """Un evento iniziato e non mandato, con il perché (es. presa dal portapillole senza la mano alla bocca)."""
         self.scrivi_riga(self.file_scartati, dati)
+
+    def ricarica(self, dati: dict) -> None:
+        """Impostazioni o zone nuove applicate mentre gira (coordinatore, 09/12)."""
+        self.scrivi_riga(self.file_ricariche, dati)
 
     def tiene(self, percorso: Path) -> bool:
         """Sposta il fotogramma nella cartella della prova (stesso disco: identico byte per byte). False se non lo
@@ -243,6 +252,7 @@ class Diario:
         self.file_cattura.close()
         self.file_eventi.close()
         self.file_scartati.close()
+        self.file_ricariche.close()
 
 
 def nuova_cartella(base: Path) -> Path:
