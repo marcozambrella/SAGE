@@ -10,6 +10,7 @@ spenta: le telecamere di casa sono fisse e in ARGO costava ~11 ms a fotogramma.
 import base64
 from dataclasses import dataclass, field
 import datetime
+from pathlib import Path
 import time
 
 import cv2
@@ -23,7 +24,9 @@ from casa import diagnostica
 POSE = {"s": "pesi/yolo26s-pose.pt", "n": "pesi/yolo26n-pose.pt"}
 POSA_PREDEFINITA = POSE["s"]
 RILEVATORE_PREDEFINITO = "pesi/yolo26n.pt"
-TRACKER_PREDEFINITO = "tracktrack.yaml"  # il default di `.track` in Ultralytics 8.4, come in ARGO
+# TrackTrack (il default di `.track` in Ultralytics 8.4, come in ARGO) con le tracce che nascono e restano più
+# facilmente, per non cambiare id nelle cadute: i valori e il perché sono nel file (coordinatore, 09/12)
+TRACKER_PREDEFINITO = str(Path(__file__).parent / "tracker_casa.yaml")
 
 # cibi che il rilevatore pre-allenato (COCO) conosce: i nomi sono già in inglese come vuole la web app (D13)
 CIBI_COCO = ("banana", "apple", "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake")

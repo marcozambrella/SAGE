@@ -1,0 +1,33 @@
+# Tracker di SAGE Home (coordinatore, 09/12): TrackTrack di Ultralytics 8.4 (tracktrack.yaml) con due valori cambiati,
+# per non perdere la persona mentre cade (con un id nuovo la caduta non si vede: in piedi era un'altra traccia).
+# Tutto il resto è il default di Ultralytics. La compensazione del movimento (gmc_method) la spegne percezione.py.
+
+tracker_type: tracktrack
+track_high_thresh: 0.6
+track_low_thresh: 0.25
+# 0,6 invece di 0,7: una persona vista con confidenza 0,6-0,7 (a terra, tagliata dal bordo, al buio) adesso fa partire
+# una traccia. Sotto 0,6 non cambierebbe niente: le tracce nuove nascono solo dalle persone sopra track_high_thresh
+new_track_thresh: 0.6
+# fotogrammi analizzati in cui una traccia persa resta in attesa di ritrovare la sua persona: 50 invece di 30, cioè
+# 10 s ai 5 fotogrammi al secondo di casa (6 s con 30): chi è a terra e per qualche secondo la posa non vede
+# riprende la stessa traccia, con il suo "in piedi" e il suo "a terra da"
+track_buffer: 50
+match_thresh: 0.7
+lost_match_thr: 0.0
+
+iou_weight: 0.5
+reid_weight: 0.5
+conf_weight: 0.1
+angle_weight: 0.05
+
+penalty_p: 0.2
+penalty_q: 0.4
+reduce_step: 0.05
+
+tai_thr: 0.55
+min_track_len: 3
+
+gmc_method: sparseOptFlow
+
+with_reid: False
+model: auto

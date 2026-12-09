@@ -29,7 +29,7 @@ trap 'rm -rf "$cartella_lavoro"' EXIT
 mkdir -p "$programma"
 for pacchetto in contratti casa; do
   for file in $(git -C "$radice_repo" ls-files "$pacchetto/pyproject.toml" "$pacchetto/$pacchetto/*.py" \
-                "$pacchetto/$pacchetto/*.html"); do
+                "$pacchetto/$pacchetto/*.html" "$pacchetto/$pacchetto/*.yaml"); do
     mkdir -p "$programma/$(dirname "$file")"
     cp "$radice_repo/$file" "$programma/$file"
   done
