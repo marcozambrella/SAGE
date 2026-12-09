@@ -160,6 +160,19 @@ def test_acqua_poca_senza_la_bottiglia_delle_21():
     assert trovati[0].testo == "Drank 500 ml of 1500 ml today: remind Anna to drink"
 
 
+def test_testi_nelle_unita_americane():
+    # coordinatore, 09/12: once liquide e orologio di 12 ore nelle case con unita "usa", come la web app
+    letti = []
+    for dati in [bevuta("b1", "2026-12-01T09:00:00+01:00", 250), bevuta("b2", "2026-12-01T13:00:00+01:00", 250)]:
+        letti.append(leggi_evento(dati))
+    personalizzazione = crea_personalizzazione([DONEPEZIL], {"promemoria_acqua_attivo": True})
+    personalizzazione = personalizzazione.model_copy(update={"unita": "usa"})
+    testi = []
+    for avviso in avvisi_del_giorno(GIORNO, coordina(letti), [], personalizzazione, alle("16:00")):
+        testi.append(avviso.testo)
+    assert testi == ["Donepezil 8:00 AM was not taken", "Drank 17 fl oz of 51 fl oz today: remind Anna to drink"]
+
+
 def test_avvisi_in_ordine_di_ora():
     caduta = leggi_evento(evento("c1", "caduta", "2026-12-01T12:00:00+01:00", {}))
     eventi = [leggi_evento(ATTIVA), caduta]

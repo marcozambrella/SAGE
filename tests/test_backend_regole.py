@@ -16,7 +16,8 @@ from backend.regole import (
     stato_delle_dosi,
     uscita_in_orario_vietato,
 )
-from backend.report import calcola_report_giornaliero, calcola_report_periodo, giorni_del_mese
+from backend.report import (acqua_in_parole, calcola_report_giornaliero, calcola_report_periodo, giorni_del_mese,
+                            ora_scritta)
 from contratti.configurazione import FasciaOraria, Personalizzazione, TelecameraPrevista
 from contratti.eventi import leggi_evento
 
@@ -607,6 +608,11 @@ def test_cambiamenti_veri_con_le_frasi():
         ("acqua", "Drinks 33% less water than usual (800 ml instead of 1200 ml a day)."),
         ("agitazione", "Agitated (pacing) more than usual (30 minutes a day instead of 5)."),
     ]
+    # nelle case con le unità americane: orologio di 12 ore e once liquide (coordinatore, 09/12)
+    americana = crea_personalizzazione().model_copy(update={"unita": "usa"})
+    testi = dict(cambiamenti(eventi, americana))
+    assert testi["sveglia"] == "Gets up about 1.5 hours later than usual (8:00 AM instead of 6:30 AM)."
+    assert testi["acqua"] == "Drinks 33% less water than usual (27 fl oz instead of 41 fl oz a day)."
 
 
 def test_piccole_differenze_non_sono_cambiamenti():
@@ -763,6 +769,20 @@ def test_testi_degli_avvisi_con_ora_locale():
     assert frase_avviso_urgente(caduta, personalizzazione_uscite()) == "Possible fall in the kitchen at 10:05"
     testo = frase_avviso_urgente(USCITA_DI_NOTTE, personalizzazione_uscite())
     assert testo == "Left home at 23:00 (not allowed at this time)"
+    # nelle case con le unità americane l'orologio di 12 ore, come la web app (coordinatore, 09/12)
+    americana = personalizzazione_uscite().model_copy(update={"unita": "usa"})
+    assert frase_avviso_urgente(caduta, americana) == "Possible fall in the kitchen at 10:05 AM"
+    assert frase_avviso_urgente(USCITA_DI_NOTTE, americana) == "Left home at 11:00 PM (not allowed at this time)"
+
+
+def test_ore_e_acqua_nelle_unita_della_casa():
+    assert ora_scritta(datetime.time(0, 5), "usa") == "12:05 AM"
+    assert ora_scritta(datetime.time(12, 0), "usa") == "12:00 PM"
+    assert ora_scritta(datetime.time(15, 20), "usa") == "3:20 PM"
+    assert ora_scritta(datetime.time(6, 30), "metrico") == "06:30"
+    # once liquide intere: 1 fl oz = 29,5735 ml
+    assert acqua_in_parole(1200, "usa") == "41 fl oz"
+    assert acqua_in_parole(800.4, "metrico") == "800 ml"
 
 
 def test_testo_di_inattivita_con_la_stanza_dell_ultima_telecamera():

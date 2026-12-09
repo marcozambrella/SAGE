@@ -27,6 +27,7 @@ from backend.regole import (
 # Cambi di routine (API.md, Marco 25/11): il periodo si confronta con le 4 settimane prima. Contano solo i giorni già
 # finiti e con almeno un evento (un giorno senza eventi è una casa spenta, non un giorno a zero). Per sapere com'è "di
 # solito" servono almeno due settimane di giorni prima (con una sola il caso pesa troppo); nel periodo bastano 3 giorni.
+ML_PER_FL_OZ = 29.5735          # oncia liquida americana: le frasi nelle case con personalizzazione.unita "usa"
 SETTIMANE_DI_CONFRONTO = 4
 MINIMO_GIORNI_DI_PRIMA = 14
 MINIMO_GIORNI_DEL_PERIODO = 3
@@ -366,11 +367,31 @@ def durata_in_parole(minuti: float) -> str:
     return un_decimale(ore) + " hours"
 
 
-def ora_in_parole(minuti_dalla_mezzanotte: float) -> str:
-    """405 → "06:45"."""
+def ora_scritta(ora: datetime.time, unita: str) -> str:
+    """15:20 → "15:20"; nelle case con le unità americane "3:20 PM" (coordinatore, 09/12: come la web app)."""
+    if unita != "usa":
+        return ora.strftime("%H:%M")
+    suffisso = "AM"
+    if ora.hour >= 12:
+        suffisso = "PM"
+    ora_12 = ora.hour % 12
+    if ora_12 == 0:
+        ora_12 = 12
+    return str(ora_12) + ":" + str(ora.minute).zfill(2) + " " + suffisso
+
+
+def acqua_in_parole(ml: float, unita: str) -> str:
+    """333 → "333 ml"; nelle case con le unità americane "11 fl oz" (once liquide intere, coordinatore 09/12)."""
+    if unita == "usa":
+        return str(round(ml / ML_PER_FL_OZ)) + " fl oz"
+    return str(round(ml)) + " ml"
+
+
+def ora_in_parole(minuti_dalla_mezzanotte: float, unita: str) -> str:
+    """405 → "06:45" (o "6:45 AM")."""
     minuti = round(minuti_dalla_mezzanotte)
     ora = datetime.time((minuti // 60) % 24, minuti % 60)
-    return ora.strftime("%H:%M")
+    return ora_scritta(ora, unita)
 
 
 def piu_o_meno(prima: float, dopo: float) -> str:
@@ -447,8 +468,9 @@ def cambiamenti_di_routine(
         if ora["sveglia"] > prima["sveglia"]:
             verso = "later"
         durata = durata_in_parole(abs(ora["sveglia"] - prima["sveglia"]))
-        testo = ("Gets up about " + durata + " " + verso + " than usual (" + ora_in_parole(ora["sveglia"])
-                 + " instead of " + ora_in_parole(prima["sveglia"]) + ").")
+        testo = ("Gets up about " + durata + " " + verso + " than usual ("
+                 + ora_in_parole(ora["sveglia"], personalizzazione.unita) + " instead of "
+                 + ora_in_parole(prima["sveglia"], personalizzazione.unita) + ").")
         cambiamenti.append(CambiamentoRoutine(cosa="sveglia", testo=testo))
     if cambiato(prima["sonno"], ora["sonno"], SOGLIA_SONNO_MINUTI, 0):
         durata = durata_in_parole(abs(ora["sonno"] - prima["sonno"]))
@@ -460,8 +482,8 @@ def cambiamenti_di_routine(
     if cambiato(prima["acqua"], ora["acqua"], SOGLIA_ACQUA_ML, SOGLIA_ACQUA_PERCENTUALE):
         percentuale = round(abs(ora["acqua"] - prima["acqua"]) / prima["acqua"] * 100)
         testo = ("Drinks " + str(percentuale) + "% " + piu_o_meno(prima["acqua"], ora["acqua"])
-                 + " water than usual (" + str(round(ora["acqua"])) + " ml instead of " + str(round(prima["acqua"]))
-                 + " ml a day).")
+                 + " water than usual (" + acqua_in_parole(ora["acqua"], personalizzazione.unita) + " instead of "
+                 + acqua_in_parole(prima["acqua"], personalizzazione.unita) + " a day).")
         cambiamenti.append(CambiamentoRoutine(cosa="acqua", testo=testo))
     if cambiato(prima["pasti"], ora["pasti"], SOGLIA_PASTI_AL_GIORNO, 0):
         testo = ("Leaves more than half of the plate " + piu_o_meno(prima["pasti"], ora["pasti"])

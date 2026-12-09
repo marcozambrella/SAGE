@@ -24,7 +24,7 @@ from backend.regole import (
     stato_delle_dosi,
     uscita_in_orario_vietato,
 )
-from backend.report import calcola_report_giornaliero
+from backend.report import acqua_in_parole, calcola_report_giornaliero, ora_scritta
 
 # I promemoria valgono solo se il programma di casa ha mandato eventi veri (non simulati) nelle ORE_CASA_ATTIVA ore
 # prima (Marco, 26/11): senza, la casa demo (che riceve eventi solo quando Marco elabora i video) avrebbe ogni giorno
@@ -69,11 +69,13 @@ def stanza_della_telecamera(personalizzazione: Personalizzazione | None, evento:
 
 
 def frase_avviso_urgente(evento: EventoBase, personalizzazione: Personalizzazione | None) -> str:
-    """La frase dell'avviso, con l'ora locale della casa."""
+    """La frase dell'avviso, con l'ora locale della casa (scritta come nelle sue unità)."""
     fuso_orario = FUSO_ORARIO_PREDEFINITO
+    unita = "metrico"
     if personalizzazione is not None:
         fuso_orario = personalizzazione.fuso_orario
-    ora = ora_locale(evento.inizio, fuso_orario).strftime("%H:%M")
+        unita = personalizzazione.unita
+    ora = ora_scritta(ora_locale(evento.inizio, fuso_orario), unita)
     if evento.tipo == "caduta":
         return "Possible fall in the " + evento.stanza + " at " + ora
     if evento.tipo == "inattivita":
@@ -171,7 +173,8 @@ def avvisi_farmaci_saltati(
                 tipo="farmaco_saltato",
                 urgente=False,
                 ora=fine,
-                testo=farmaco.nome + " " + dose.orario_previsto + " was not taken",
+                testo=(farmaco.nome + " " + ora_scritta(leggi_ora(dose.orario_previsto), personalizzazione.unita)
+                       + " was not taken"),
             )
             avvisi.append(avviso)
     return avvisi
@@ -207,7 +210,8 @@ def avvisi_acqua_poca(
         tipo="acqua_poca",
         urgente=False,
         ora=alle_16,
-        testo=("Drank " + str(round(report.acqua_ml)) + " ml of " + str(obiettivo) + " ml today: remind "
+        testo=("Drank " + acqua_in_parole(report.acqua_ml, personalizzazione.unita) + " of "
+               + acqua_in_parole(obiettivo, personalizzazione.unita) + " today: remind "
                + personalizzazione.anziano.nome + " to drink"),
     )
     return [avviso]
