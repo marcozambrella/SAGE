@@ -48,9 +48,19 @@ CARTELLA_FOTOGRAMMI = Path("data/fotogrammi")
 # JPEG a piena risoluzione, qualità 85: su questo PC (Ryzen 5 3500U) ~7 ms per un 1080p, ~100-250 KB (circa 7 GB
 # all'ora a 10 al secondo); i modelli vedono quasi gli stessi pixel del flusso
 QUALITA_JPEG = 85
-# Ora di cattura dal PTS dello stream, agganciata all'orologio del PC alla connessione. Se il PTS manca, torna indietro
-# o si allontana dall'orologio più di così, si riaggancia all'orologio (il PTS di alcune webcam non vale niente).
-SCARTO_MASSIMO_PTS = 2.0
+# Ora di cattura dal PTS dello stream, agganciata all'orologio del PC al primo fotogramma. Quando il PC è occupato
+# questo thread resta indietro e i fotogrammi arrivano tardi e a gruppi: il PTS dice lo stesso l'intervallo vero, e
+# l'ora dal PTS può restare indietro sull'orologio fino a PTS_INDIETRO_MASSIMO (prova a casa del 09/12: con 2 s di
+# limite il PTS si lasciava, l'ora veniva dall'arrivo a gruppi e si salvavano meno fotogrammi). Più indietro di così
+# il PTS non segue il tempo vero: vale l'orologio fino alla prossima connessione. Avanti sull'orologio va quando
+# l'aggancio è avvenuto con il thread in ritardo: fino a PTS_AVANTI_MASSIMO va bene (l'ora ha solo uno scarto fisso),
+# oltre si riaggancia. Se il PTS manca (sempre 0, certe webcam) o torna indietro, si riaggancia.
+PTS_INDIETRO_MASSIMO = 30.0
+PTS_AVANTI_MASSIMO = 5.0
+# Gli stream MJPEG via HTTP (le app che fanno del telefono una telecamera) non hanno PTS: ffmpeg suppone 25 fotogrammi
+# al secondo, e a 15 al secondo l'ora andava al 60% dell'orologio, cioè 6 fotogrammi salvati al secondo invece di 10
+# (prova a mano del 09/12). Per loro vale l'orologio.
+PREFISSI_SENZA_PTS = ("http://", "https://")
 # Limiti del disco: sotto tanti GB liberi o sopra tanti GB di arretrato non si salva più (un buco nel video, detto
 # una volta sola) finché non torna lo spazio
 GB_LIBERI_MINIMI = 10
@@ -228,7 +238,7 @@ class FlussoDalVivo:
         self.ancora_secondi = 0.0
         self.ultimo_pts = None
         self.ultimi_secondi = 0.0
-        self.pts_buono = True            # False dopo uno scarto dall'orologio, fino alla prossima connessione
+        self.pts_buono = usa_il_pts(sorgente)   # False se il PTS non segue l'orologio, fino alla prossima connessione
         self.pixel = ControlloPixel()
         self.numero = 0                  # fotogrammi salvati: il numero nel nome del file
         self.arrivati = 0                # fotogrammi letti dalla telecamera
@@ -270,7 +280,7 @@ class FlussoDalVivo:
             self.cattura = nuova_cattura(self.sorgente)
             # dopo una riconnessione il PTS riparte da capo: il tempo si riaggancia all'orologio
             self.ancora_pts = None
-            self.pts_buono = True
+            self.pts_buono = usa_il_pts(self.sorgente)
             with self.serratura:
                 self.statistiche["riconnessioni"] = self.statistiche["riconnessioni"] + 1
         self.cattura.release()
@@ -285,18 +295,17 @@ class FlussoDalVivo:
         dal_pts = False
         if self.pts_buono and self.ancora_pts is not None and pts > self.ultimo_pts:
             secondi_pts = self.ancora_secondi + pts - self.ancora_pts
-            if abs(secondi_pts - adesso) <= SCARTO_MASSIMO_PTS:
+            if adesso - secondi_pts > PTS_INDIETRO_MASSIMO:
+                self.pts_buono = False
+            elif secondi_pts - adesso <= PTS_AVANTI_MASSIMO:
                 secondi = secondi_pts
                 dal_pts = True
-            else:
-                # il PTS non segue l'orologio: negli stream MJPEG via HTTP non c'è e ffmpeg suppone 25 fotogrammi al
-                # secondo (prova a mano del 09/12: ora indietro fino a 2 s, poi un salto, ogni 5 s). Riagganciarlo
-                # non serve: fino alla prossima connessione vale l'orologio
-                self.pts_buono = False
-        if dal_pts:
-            with self.serratura:
+        with self.serratura:
+            self.statistiche["ore"] = self.statistiche["ore"] + 1
+            if dal_pts:
+                self.statistiche["dal_pts"] = self.statistiche["dal_pts"] + 1
                 self.statistiche["intervalli_pts"].append(pts - self.ultimo_pts)
-        else:
+        if not dal_pts:
             self.ancora_pts = pts
             self.ancora_secondi = adesso
         self.ultimo_pts = pts
@@ -406,9 +415,15 @@ class FlussoDalVivo:
         if secondi > 0:
             fps_telecamera = round((self.arrivati - statistiche["arrivati_prima"]) / secondi, 1)
         salvati = statistiche["salvati"]
+        # salvati al secondo e quante ore vengono dal PTS: per capire se si salva meno di fps (prova a casa del 09/12)
         riassunto = {"fps_telecamera": fps_telecamera, "salvati": salvati, "saltati": statistiche["saltati"],
                      "in_attesa": len(self.in_attesa), "riconnessioni": statistiche["riconnessioni"],
-                     "ms_codifica": 0.0, "ms_scrittura": 0.0, "scarto_pts_ms": 0.0}
+                     "ms_codifica": 0.0, "ms_scrittura": 0.0, "scarto_pts_ms": 0.0, "salvati_al_secondo": 0.0,
+                     "ora_dal_pts_percento": 0.0}
+        if secondi > 0:
+            riassunto["salvati_al_secondo"] = round(salvati / secondi, 1)
+        if statistiche["ore"] > 0:
+            riassunto["ora_dal_pts_percento"] = round(statistiche["dal_pts"] / statistiche["ore"] * 100, 1)
         if salvati > 0:
             riassunto["ms_codifica"] = round(statistiche["ms_codifica"] / salvati, 1)
             riassunto["ms_scrittura"] = round(statistiche["ms_scrittura"] / salvati, 1)
@@ -431,7 +446,11 @@ class FlussoDalVivo:
 
 def nuove_statistiche(arrivati: int = 0) -> dict:
     return {"da": time.monotonic(), "arrivati_prima": arrivati, "salvati": 0, "saltati": 0, "riconnessioni": 0,
-            "ms_codifica": 0.0, "ms_scrittura": 0.0, "intervalli_pts": []}
+            "ms_codifica": 0.0, "ms_scrittura": 0.0, "intervalli_pts": [], "ore": 0, "dal_pts": 0}
+
+
+def usa_il_pts(sorgente: str) -> bool:
+    return not sorgente.lower().startswith(PREFISSI_SENZA_PTS)
 
 
 def ingrandito(fotogramma: Fotogramma, larghezza: int, altezza: int) -> Fotogramma:

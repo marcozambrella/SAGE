@@ -38,7 +38,8 @@ prova.json        the cameras (without passwords), zones, settings and pose sett
 fotogrammi/       the video frames that were analysed (JPEG, one file per frame: <number>_<milliseconds>.jpg)
 fotogrammi.jsonl  one line per frame taken from the queue, and one per re-analysis: pose, mode, times, delay,
                   people, objects and the state of the analysers
-cattura.jsonl     every minute, for each camera: frames saved and skipped, encode and write times, reconnections
+cattura.jsonl     every minute, for each camera: frames saved (and per second) and skipped, encode and write times,
+                  reconnections, share of capture times from the stream clock (PTS)
 eventi.jsonl      the events, with their photos in eventi/
 scartati.jsonl    what SAGE Home started to see but did not report, and why (e.g. a pill box opened but no hand
                   to the mouth within 2 minutes)
