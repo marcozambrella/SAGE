@@ -247,6 +247,15 @@ export function testoConfidenza(confidenza: number): string {
   return parola + " (" + Math.round(confidenza * 100) + "%)";
 }
 
+// Stanza e confidenza sotto un evento: "Living room · Likely (72%)". Le bevute stimate dai sorsi non hanno la parola
+// di confidenza (Marco, 09/12): basta "Estimated from K sips" nel dettaglio.
+export function stanzaEConfidenza(evento: Evento): string {
+  if (evento.tipo === "bevuta" && evento.valori.stimato) {
+    return evento.stanza;
+  }
+  return evento.stanza + " · " + testoConfidenza(evento.confidenza);
+}
+
 // "+1 drink not measured", "+2 drinks not measured"; vuoto se non ce ne sono.
 export function testoNonMisurate(quante: number): string {
   if (quante === 0) {

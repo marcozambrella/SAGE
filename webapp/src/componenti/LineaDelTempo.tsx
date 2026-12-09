@@ -14,7 +14,7 @@ import {
   CATEGORIE,
   descriviEvento,
   etichettaDelTipo,
-  testoConfidenza,
+  stanzaEConfidenza,
   testoQuantoMangiato,
   type Categoria,
   type TipoVoce,
@@ -238,7 +238,7 @@ function DettagliEvento({ demo, evento, personalizzazione }: ProprietaDettagli) 
       {evento.tipo === "pasto" && <EtichettaPasto quanto={evento.valori.quanto_mangiato} />}
       {evento.tipo !== "pasto" && <p className="testo-secondario">{descrizione.dettaglio}</p>}
       <p className="testo-secondario testo-piccolo">
-        {evento.stanza} · {testoConfidenza(evento.confidenza)} {evento.simulato && <EtichettaSimulato />}
+        {stanzaEConfidenza(evento)} {evento.simulato && <EtichettaSimulato />}
       </p>
       <FotoEvento demo={demo} evento={evento} descrizione={descrizione.titolo} />
     </>
