@@ -238,6 +238,48 @@ re-anchors), and `http://` cameras use the arrival time. In a test with a 2.5 s 
 rule kept 28 frames of 40, the new one 40. The test-mode capture log now also has frames saved per second and the
 share of capture times taken from the PTS.
 
+### ONNX Runtime instead of PyTorch (9 December 2026)
+
+The YOLO models (pose s and n, objects n, door, food, medication) now run as ONNX files with ONNX Runtime 1.32 on the
+CPU. They are the same weights exported by Ultralytics 8.4 (`export(format="onnx", imgsz=640, dynamic=True)`):
+with `dynamic=True` the image is resized exactly as before (long side 640, short side to a multiple of 32, no
+square padding). The fall classifier (ST-GCN) stays PyTorch.
+
+Same outputs, on 160 frames from four public videos (`cq6iFxy0G0M` at 1080p and the Intel `one-by-one-person-detection`,
+`bottle-detection` and `store-aisle-detection`), each detection of one paired with the other (same class, box overlap
+above 0.5), largest differences:
+
+| Model | Pairs | Box | Keypoints | Confidence | Detections in only one |
+|---|---|---|---|---|---|
+| pose s | 236 | 0.0004 px | 0.0011 px | < 0.0001 | 0 |
+| pose n | 232 | 0.0009 px | 0.0015 px | < 0.0001 | 0 |
+| objects n | 1,524 | 0.0008 px | — | < 0.0001 | 0 |
+| door (on the frame centre) | 12 | 0.0001 px | — | < 0.0001 | 0 |
+| medication (on the frame centre) | 5,603 | 0.0009 px | — | < 0.0001 | 0 |
+| food segmentation (on the frame centre) | 433 | 0.0004 px | — | < 0.0001 | 0; masks differ in at most 0.01% of the pixels |
+
+The whole home program (all analyzers, table, pill box, door and bed zones) on three public videos (Le2i
+`Coffee_room_01` video 1, `cq6iFxy0G0M` at 1080p, Intel `bottle-detection`), with pose n and with pose s: the same
+565 analyzed frames, the same track ids in every frame, tracked boxes within 0.0006 px, keypoints within 0.0032 px,
+person confidence within 0.000003, objects within 0.0011 px, and the same events (a fall and a medication event in the
+Le2i video, with the same times and values; the medication confidence differs by 0.0000001).
+
+Milliseconds per 1080p frame (median, 55 frames, two rounds; this PC was not idle and the PyTorch times moved by up
+to ±20% between rounds):
+
+| Model | PyTorch | ONNX Runtime |
+|---|---|---|
+| pose s | 165-184 | 117-125 |
+| pose n | 77-81 | 44-49 |
+| objects n | 64-68 | 35-37 |
+| home perception, pose s + tracker + objects in parallel | 234-327 | 175-186 |
+| home perception, pose n + tracker + objects in parallel | 130-203 | 99-102 |
+
+Whole program, wall clock for the three videos above: pose n 85.8 s → 64.8 s, pose s 146.6 s → 123.1 s. Running the
+objects after the pose instead of in parallel was not faster with ONNX Runtime either (pose n 106-117 ms in a row,
+99-102 in parallel), so the parallel thread stays. The ONNX files are bigger than the .pt files (pose s 42 MB
+instead of 23 MB), so the home zip goes from 52 MB to 82 MB.
+
 ## Never-moving people (9 December 2026)
 
 In the home test a dress hanging on the wall was a "person" at about 75% for more than 15 minutes. A track that has
