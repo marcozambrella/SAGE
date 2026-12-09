@@ -108,7 +108,8 @@ def test_messaggi_del_ritardo(capsys):
     avviso.guarda(185.0, 20.0)
     avviso.guarda(400.0, 300.0)
     righe = capsys.readouterr().out.splitlines()
-    assert righe == ["SAGE Home is 3 minutes behind (a busy moment). Nothing is lost: events will appear a little late."]
+    assert righe == ["SAGE Home is 3 minutes behind (a busy moment). Nothing is lost: events will appear a little late. "
+                     "Help: https://marcozambrella.github.io/SAGE/download.html#problem-behind"]
     avviso.guarda(700.0, 620.0)
     assert "12 minutes behind" in capsys.readouterr().out
     # recuperato: sotto 10 s, una volta sola

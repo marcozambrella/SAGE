@@ -259,7 +259,7 @@ class AvvisoRitardo:
             if self.ultimo_avviso is None or adesso - self.ultimo_avviso >= SECONDI_TRA_AVVISI_DI_RITARDO:
                 minuti = str(round(ritardo / 60))
                 print("SAGE Home is " + minuti + " minutes behind (a busy moment). Nothing is lost: events will "
-                      "appear a little late.")
+                      "appear a little late. " + aiuto("problem-behind"))
                 self.ultimo_avviso = adesso
         elif ritardo < SECONDI_DI_RITARDO_RECUPERATO and self.ultimo_avviso is not None:
             print("SAGE Home has caught up.")
