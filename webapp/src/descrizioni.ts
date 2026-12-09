@@ -124,12 +124,14 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
     if (evento.valori.bevuta_dopo) {
       conBevuta = " · taken with a drink";
     }
+    // Quale farmaco fosse di solito non si riconosce (Marco, 09/12: "non lo riconoscerà mai"): niente "not
+    // recognised", è una pillola presa come le altre.
     if (evento.valori.farmaco_id === null) {
       return {
         icona: "pillola",
         titolo: "Took a pill",
-        dettaglio: "Gesture seen, but the medication was not recognised" + conBevuta,
-        gravita: "attenzione",
+        dettaglio: "Hand to the pill box, then to the mouth" + conBevuta,
+        gravita: "buono",
       };
     }
     const nome = nomeFarmaco(evento.valori.farmaco_id, personalizzazione);

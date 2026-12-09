@@ -124,14 +124,12 @@ export function dosiDaSegnare(dosi: DoseDelGiorno[]): DoseDelGiorno[] {
   return libere;
 }
 
-// "Planned 08:00 · taken 08:30 · pill not recognised" (con le unità americane "Planned 8:00 AM...")
+// "Planned 08:00 · taken 08:30" (con le unità americane "Planned 8:00 AM..."). Niente "pill not recognised" (Marco,
+// 09/12): quale farmaco fosse di solito non si riconosce.
 export function testoOrariDose(dose: DoseDelGiorno, unita: Unita): string {
   let testo = "Planned " + orario(dose.orario_previsto, unita);
   if (dose.ora_presa !== null) {
     testo = testo + " · taken " + orario(dose.ora_presa, unita);
-  }
-  if (dose.farmaco_riconosciuto === false) {
-    testo = testo + " · pill not recognised";
   }
   return testo;
 }
