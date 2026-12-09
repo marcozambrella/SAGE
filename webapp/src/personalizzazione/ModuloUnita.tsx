@@ -11,7 +11,8 @@ export default function ModuloUnita({ valore, onCambia }: Proprieta) {
   return (
     <div className="pila" style={{ gap: 8 }}>
       <span className="campo-etichetta">Show amounts in</span>
-      <div className="segmenti" role="group" aria-label="Units">
+      {/* due scelte sole: non serve che il binario sia largo quanto la scheda */}
+      <div className="segmenti" role="group" aria-label="Units" style={{ maxWidth: 480 }}>
         <button
           type="button"
           className="segmento"
