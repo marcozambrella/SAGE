@@ -141,8 +141,12 @@ def test_video_letto_in_anticipo_senza_correre_avanti_ne_perdere_fotogrammi(monk
     apertura = AperturaFinta([finto])
     monkeypatch.setattr(sorgenti, "nuova_cattura", apertura.apri)
     video = VideoRegistrato("finto.mp4", 10, "prova")
-    time.sleep(0.2)
-    # il thread si ferma quando la coda è piena: al massimo quelli in coda più quello che sta per metterci
+    # il thread si ferma quando la coda è piena: al massimo quelli in coda più quello che sta per metterci. Si
+    # aspetta che la coda sia piena, non un tempo fisso (con il PC occupato il thread parte tardi)
+    scadenza = time.monotonic() + 10
+    while not video.coda.full() and time.monotonic() < scadenza:
+        time.sleep(0.005)
+    assert video.coda.full()
     assert finto.presi <= sorgenti.FOTOGRAMMI_IN_ANTICIPO + 1
     assert leggi_tutti(video) == list(range(1, 31))
     # fine del file: il thread finisce da solo e chiude il file
@@ -383,9 +387,12 @@ def test_ora_dall_orologio_se_il_pts_non_vale(monkeypatch, attese_brevi, tmp_pat
 def test_mjpeg_via_http_usa_l_orologio(monkeypatch, attese_brevi, tmp_path):
     # MJPEG via HTTP (prova a mano del 09/12): il PTS va a metà dell'orologio (ffmpeg suppone 25 al secondo); con il
     # PTS l'ora restava indietro e a 15 al secondo se ne salvavano 6 invece di 10. Per questi stream vale l'orologio
-    cattura = CatturaFinta(0, 40, passo_ms=40, velocita_pts=0.5)
+    # orologio finto: l'ora di arrivo e quella che legge sorgenti sono la stessa, anche con il PC occupato
+    orologio = OrologioFinto()
+    monkeypatch.setattr(sorgenti, "time", orologio)
+    cattura = CatturaFinta(0, 40, passo_ms=40, velocita_pts=0.5, orologio=orologio)
     monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta([cattura, CatturaFinta(0, 0, aperta=False)]).apri)
-    inizio = time.monotonic()
+    inizio = orologio.monotonic()
     flusso = FlussoDalVivo("http://telecamera-finta/video", 10, "prova", tmp_path / "prova", inizio)
     aspetta_che_cada(flusso)
     controllati = 0

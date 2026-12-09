@@ -21,7 +21,8 @@ from casa.principale import (FOTOGRAMMI_IN_MEMORIA, Ricarica, Specialisti, Telec
 from casa.registro import RegistroLocale
 from casa.segni import RilevatoreSegni
 from casa.sorgenti import Fotogramma
-from test_casa_sorgenti import AperturaFinta, CatturaFinta, attese_brevi  # noqa: F401 (fixture)
+from test_casa_sorgenti import (AperturaFinta, CatturaFinta, OrologioFinto, aspetta_che_cada,  # noqa: F401
+                                attese_brevi)
 from test_casa_standby import GIORNO, SOGGIORNO
 
 
@@ -51,14 +52,18 @@ def configurazione_dal_vivo() -> ConfigurazioneCasa:
 
 def test_analisi_lenta_non_perde_fotogrammi_e_cancella_i_file(monkeypatch, attese_brevi, tmp_path):  # noqa: F811
     # 2 s di video a 100 al secondo (arrivati a gruppi di 10): se ne salvano 20, a 0,1 s secondo il PTS. L'analisi
-    # di un fotogramma dura 0,3 s, più del doppio del ritmo: resta indietro ma li prende tutti, in ordine
-    catture = [CatturaFinta(0, 200, passo_ms=10, gruppo=10), CatturaFinta(0, 0, aperta=False)]
+    # resta indietro di tutto il video (la cattura finisce prima che cominci, con l'orologio finto: il test non
+    # dipende da quanto è veloce il PC) ma li prende tutti, in ordine
+    orologio = OrologioFinto()
+    monkeypatch.setattr(sorgenti, "time", orologio)
+    catture = [CatturaFinta(0, 200, passo_ms=10, gruppo=10, orologio=orologio), CatturaFinta(0, 0, aperta=False)]
     monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
     cartella = tmp_path / "fotogrammi"
     monkeypatch.setattr(sorgenti, "CARTELLA_FOTOGRAMMI", cartella)
-    telecamere = prepara_telecamere(configurazione_dal_vivo(), 10, Specialisti(), False)
+    telecamere = prepara_telecamere(configurazione_dal_vivo(), 10, Specialisti(), False, orologio.monotonic())
     telecamera = telecamere[0]
-    percezione = PercezioneLenta(GIORNO, 0.3)
+    aspetta_che_cada(telecamera.sorgente)
+    percezione = PercezioneLenta(GIORNO, 0.0)
     registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
     secondi_letti = []
     massimo_in_attesa = 0
