@@ -153,6 +153,23 @@ Charades (non-commercial license), official test split; thresholds chosen on 15%
 | hand to mouth (any gesture) | 572/721 (79%) | — | 116 | — |
 | drinking: hand to mouth + cup or bottle within 0.2 box heights of the nose, from 2 s before to 2 s after | 161/300 (54%) | 0.37 | 77 | 0.44 |
 
+**Seated behind a table (second home test, 9 December 2026).** The person box ends at the table, so it is about half
+as tall, and "0.25 box heights" shrinks with it: the pill taken with the head tilted back had the wrist 0.26-0.31 box
+heights from the nose and was not a hand to the mouth (the bites after the first three were missed the same way).
+Shoulders are not cut by the table. The rule is now "wrist within 0.25 box heights or within K shoulder widths of the
+nose" (without both shoulders, a quarter of the box: the same as before). Same script and data as the table above
+(`allenamento/tara_gesti.py`, wrist for 1 s), K chosen on validation up to the "at the mouth" limit of 1 shoulder width:
+
+| Rule | Validation F1 | Test: caught | Test: precision of segments | Test: segments without a gesture per hour | Test F1 |
+|---|---|---|---|---|---|
+| 0.25 box heights (before) | 0.609 | 570/721 (79%) | 0.55 | 116 | 0.651 |
+| ... or 0.7 shoulder widths | 0.621 | 601/721 (83%) | 0.56 | 119 | 0.671 |
+| ... or 0.8 shoulder widths | 0.635 | 607/721 (84%) | 0.55 | 123 | 0.669 |
+| **... or 1 shoulder width (now)** | **0.649** | **625/721 (87%)** | **0.54** | **134** | **0.668** |
+
+More gestures are caught and about 15% more segments have no gesture nearby; drinks still need a container, medication
+a grab from the pill box, meals new food or food that goes down.
+
 **These results are weak.** Charades labels are wide: a whole "drinking" interval while the cup sits in front of the
 person, not the moment it reaches the mouth. Drinking, eating and taking a pill are nearly the same movement for 17
 keypoints, and COCO barely sees a cup covered by the hand (confidence 0.05-0.16). Datasets filmed by fixed home cameras

@@ -38,6 +38,12 @@ FRAZIONE_SPALLE_MANO = 0.42
 # dell'agente di allenamento, tarate su Charades (25/11: sul test 161 bevute prese su 300, 77 falsi all'ora; nello
 # stesso fotogramma del gesto il contenitore non si vedeva quasi mai).
 FRAZIONE_ALTEZZA_POLSO_NASO = 0.25   # polso dal naso, in altezze del box della persona
+# ... o in larghezze di spalle (seconda prova a casa, 09/12: seduto dietro il tavolo il box finisce al tavolo, è alto
+# la metà, e la pillola alla bocca con la testa all'indietro aveva il polso a 0,26-0,31 altezze dal naso). Su Charades
+# (tara_gesti.py, polso per 1 s) "0,25 altezze o 1 larghezza di spalle" è la migliore sulla validazione tra 0,5 e 1
+# larghezza (F1 0,649 contro 0,609 del solo box); sul test gesti presi dal 79% all'87%, tratti giusti dal 55% al 54%,
+# tratti senza gesto da 116 a 134 all'ora. Una larghezza di spalle è il limite di "alla bocca" della taratura.
+FRAZIONE_SPALLE_POLSO_NASO = 1.0
 # dal primo all'ultimo fotogramma del gesto: 5 fotogrammi di fila a 5 al secondo (1 s nella taratura)
 SECONDI_GESTO = 0.8
 # Un buco di un fotogramma o due nel gesto (la posa perde il polso): a 5 al secondo sono 0,6 s tra due fotogrammi con
@@ -201,13 +207,15 @@ def dita(persona: Persona) -> list:
 
 
 def mano_alla_bocca(persona: Persona) -> bool:
-    """Un polso vicino al naso (la bocca non è tra i punti della posa; il naso è il più vicino)."""
+    """Un polso vicino al naso (la bocca non è tra i punti della posa; il naso è il più vicino): entro 0,25 altezze del
+    box o una larghezza di spalle (misura: senza spalle un quarto del box, cioè lo stesso)."""
     naso = punto(persona, NASO)
     if naso is None:
         return False
     altezza = float(persona.box[3] - persona.box[1])
+    vicino = max(FRAZIONE_ALTEZZA_POLSO_NASO * altezza, FRAZIONE_SPALLE_POLSO_NASO * misura(persona))
     for polso in polsi(persona):
-        if distanza(naso, polso) < FRAZIONE_ALTEZZA_POLSO_NASO * altezza:
+        if distanza(naso, polso) < vicino:
             return True
     return False
 
