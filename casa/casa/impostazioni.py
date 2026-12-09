@@ -94,6 +94,9 @@ class ControlloImpostazioni:
             self.file_locali = file_locali
         self.ore_dei_file = self.ore_di_modifica()
         self.ultimo_controllo_file = time.monotonic()
+        # dopo un cambio: quando (time.time(), per i file l'ora del salvataggio) e le impostazioni nuove del server
+        self.ora_del_cambio = None
+        self.scaricata = None
 
     def ore_di_modifica(self) -> list[float]:
         ore = []
@@ -107,7 +110,10 @@ class ControlloImpostazioni:
         che c'è."""
         if time.monotonic() - self.ultimo_controllo_file >= SECONDI_TRA_CONTROLLI_FILE:
             self.ultimo_controllo_file = time.monotonic()
-            if self.ore_di_modifica() != self.ore_dei_file:
+            ore = self.ore_di_modifica()
+            if ore != self.ore_dei_file:
+                # le zone nuove valgono dal momento del salvataggio (coordinatore, 09/12)
+                self.ora_del_cambio = max(ore)
                 return True
         if time.monotonic() - self.ultimo_controllo < SECONDI_TRA_CONTROLLI:
             return False
@@ -116,4 +122,8 @@ class ControlloImpostazioni:
         if codice != 200:
             return False
         nuova = Personalizzazione.model_validate_json(contenuto)
-        return parte_per_il_programma(nuova) != self.attuale
+        if parte_per_il_programma(nuova) == self.attuale:
+            return False
+        self.ora_del_cambio = time.time()
+        self.scaricata = nuova
+        return True

@@ -2,18 +2,22 @@
 ordine, senza perderne nessuno"): telecamera dal vivo finta con il PTS e analisi lenta apposta; telecamere analizzate
 in ordine di tempo."""
 
+import argparse
 import datetime
+import json
 import time
 
 import numpy as np
 import pytest
 
-from contratti.configurazione import ConfigurazioneCasa
+from contratti.configurazione import ConfigurazioneCasa, Personalizzazione
 
-from casa import principale, sorgenti
+from casa import sorgenti
+from casa.configurazione import aggiungi_zone, leggi_configurazione
+from casa.impostazioni import ControlloImpostazioni
 from casa.percezione import Osservazione
-from casa.principale import (FOTOGRAMMI_IN_MEMORIA, Specialisti, Telecamera, elabora, lascia_i_fotogrammi,
-                             nuovo_fotogramma, prepara_telecamere, prossima_telecamera)
+from casa.principale import (FOTOGRAMMI_IN_MEMORIA, Ricarica, Specialisti, Telecamera, chiudi_gli_analizzatori,
+                             elabora, lascia_i_fotogrammi, nuovo_fotogramma, prepara_telecamere, prossima_telecamera)
 from casa.registro import RegistroLocale
 from casa.segni import RilevatoreSegni
 from casa.sorgenti import Fotogramma
@@ -132,19 +136,14 @@ def test_telecamere_analizzate_in_ordine_di_tempo(tmp_path):
 
 
 class SorgenteViva(SorgenteScritta):
-    """Come una telecamera dal vivo: i fotogrammi hanno un file (finto: l'immagine è già in memoria), finiti quelli
-    pronti non è finita ma aspetta; ricorda se è stata fermata."""
+    """Come una telecamera dal vivo: i fotogrammi hanno un file (finto: l'immagine è già in memoria); ricorda se è
+    stata fermata. Finiti i fotogrammi pronti finisce, così il giro del test si chiude."""
 
     def __init__(self, secondi: list):
         super().__init__(secondi)
         for fotogramma in self.fotogrammi:
             fotogramma.percorso = "finto_" + str(fotogramma.secondi) + ".jpg"
         self.fermata = False
-
-    def prossimi_secondi(self) -> float | None:
-        if len(self.fotogrammi) == 0:
-            return None
-        return self.fotogrammi[0].secondi
 
     def lascia(self, fotogramma: Fotogramma) -> None:
         return
@@ -154,7 +153,7 @@ class SorgenteViva(SorgenteScritta):
 
 
 class AnalizzatoreCheRicorda:
-    """Ricorda le ore viste e se fine() è stata chiamata."""
+    """Ricorda i secondi visti (dall'inizio del giorno di prova) e se fine() è stata chiamata."""
 
     usa_oggetti = False
 
@@ -163,7 +162,7 @@ class AnalizzatoreCheRicorda:
         self.chiuso = False
 
     def elabora(self, osservazione) -> list:
-        self.visti.append(osservazione.ora)
+        self.visti.append(round((osservazione.ora - GIORNO).total_seconds(), 3))
         return []
 
     def in_corso(self) -> bool:
@@ -174,41 +173,112 @@ class AnalizzatoreCheRicorda:
         return []
 
 
-class ControlloCambiato:
-    """Al posto di ControlloImpostazioni: le impostazioni cambiano alla prima domanda."""
+class RicaricaFinta:
+    """Al posto di Ricarica: le impostazioni cambiano alla prima domanda, con il cambio al secondo `secondi`; applica
+    chiude gli analizzatori e dà la stessa telecamera con un analizzatore nuovo."""
 
-    def __init__(self):
+    def __init__(self, secondi: float):
+        self.secondi = secondi
         self.domande = 0
+        self.nuovo = AnalizzatoreCheRicorda()
+        self.chiuso_prima = None   # il vecchio analizzatore era già chiuso quando si è applicato?
 
     def cambiate(self) -> bool:
         self.domande = self.domande + 1
-        return True
+        return self.domande == 1
+
+    def secondi_del_cambio(self) -> float:
+        return self.secondi
+
+    def applica(self, telecamere: list, percezione, cambio, registro, backend) -> list:
+        chiudi_gli_analizzatori(telecamere, registro, backend)
+        vecchia = telecamere[0]
+        self.chiuso_prima = vecchia.analizzatori[0].chiuso
+        return [Telecamera(vecchia.id, vecchia.stanza, vecchia.sorgente, [self.nuovo], False, vecchia.segni,
+                           vecchia.tracker)]
 
 
-def test_riavvio_finisce_la_coda_e_chiude_gli_analizzatori(tmp_path, capsys):
-    analizzatore = AnalizzatoreCheRicorda()
-    telecamera = Telecamera("cucina", "kitchen", SorgenteViva([0.0, 0.2, 0.4, 0.6, 0.8]), [analizzatore], False,
+def test_impostazioni_nuove_dal_momento_del_salvataggio(tmp_path, capsys):
+    # coordinatore, 09/12 (prova a casa: zone salvate alle 10:09 usate dalle 10:19, 1124 fotogrammi buttati): le
+    # impostazioni cambiano mentre la coda è indietro; i fotogrammi catturati prima del cambio (0,5 s) restano con le
+    # vecchie, quelli dopo vanno a quelle nuove, senza riavvio e senza perderne nessuno
+    vecchio = AnalizzatoreCheRicorda()
+    sorgente = SorgenteViva([0.0, 0.2, 0.4, 0.6, 0.8])
+    telecamera = Telecamera("cucina", "kitchen", sorgente, [vecchio], False, RilevatoreSegni(SOGGIORNO, None))
+    registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
+    ricarica = RicaricaFinta(0.5)
+    telecamere = [telecamera]
+    elabora(telecamere, PercezioneLenta(GIORNO, 0.0), registro, None, GIORNO, ricarica)
+    registro.chiudi()
+    assert vecchio.visti == [0.0, 0.2, 0.4]
+    assert ricarica.chiuso_prima
+    assert ricarica.nuovo.visti == [0.6, 0.8]
+    # la stessa coda, mai fermata; la lista di chi ha chiamato ha la telecamera nuova
+    assert not sorgente.fermata
+    assert telecamere[0].analizzatori == [ricarica.nuovo]
+    uscita = capsys.readouterr().out
+    assert "uses the new ones from the moment they were saved" in uscita
+
+
+def test_impostazioni_nuove_subito_a_coda_vuota(tmp_path):
+    # niente arretrato (code vuote) o un file video: le impostazioni nuove valgono dal fotogramma dopo
+    vecchio = AnalizzatoreCheRicorda()
+    telecamera = Telecamera("cucina", "kitchen", SorgenteScritta([0.0, 0.2, 0.4]), [vecchio], False,
                             RilevatoreSegni(SOGGIORNO, None))
     registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
-    controllo = ControlloCambiato()
-    assert elabora([telecamera], PercezioneLenta(GIORNO, 0.0), registro, None, GIORNO, controllo)
+    ricarica = RicaricaFinta(100.0)
+    elabora([telecamera], PercezioneLenta(GIORNO, 0.0), registro, None, GIORNO, ricarica)
     registro.chiudi()
-    # le impostazioni sono cambiate al primo fotogramma, ma si analizzano tutti quelli in coda
-    assert len(analizzatore.visti) == 5
-    assert controllo.domande == 1
-    assert telecamera.sorgente.fermata
-    assert analizzatore.chiuso
-    assert "restarts with the new ones as soon as it has caught up" in capsys.readouterr().out
+    assert vecchio.visti == [0.0]
+    assert ricarica.nuovo.visti == [0.2, 0.4]
 
 
-def test_riavvio_non_aspetta_piu_del_massimo(tmp_path, monkeypatch):
-    monkeypatch.setattr(principale, "SECONDI_MASSIMI_PER_FINIRE", 0.0)
-    analizzatore = AnalizzatoreCheRicorda()
-    telecamera = Telecamera("cucina", "kitchen", SorgenteViva([0.0, 0.2, 0.4]), [analizzatore], False,
-                            RilevatoreSegni(SOGGIORNO, None))
+def scrivi_le_impostazioni(cartella, sorgente: str, zone: list) -> None:
+    telecamera = {"id": "soggiorno", "nome": "Living room", "stanza": "living room", "sorgente": sorgente,
+                  "analizzatori": ["caduta"]}
+    (cartella / "configurazione.json").write_text(json.dumps({"telecamere": [telecamera]}))
+    (cartella / "zone.json").write_text(json.dumps({"soggiorno": zone}))
+
+
+def test_ricarica_vera_tiene_coda_e_tracker_e_cambia_le_zone(monkeypatch, attese_brevi, tmp_path,  # noqa: F811
+                                                           capsys):
+    catture = [CatturaFinta(0, 5000, passo_ms=20), CatturaFinta(0, 5000, passo_ms=20)]
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
+    monkeypatch.setattr(sorgenti, "CARTELLA_FOTOGRAMMI", tmp_path / "fotogrammi")
+    scrivi_le_impostazioni(tmp_path, "rtsp://telecamera-finta/stream1", [])
+    scelte = argparse.Namespace(configurazione=str(tmp_path / "configurazione.json"), zone=str(tmp_path / "zone.json"),
+                                fps=10, senza_risparmio=False)
+    prima = leggi_configurazione(scelte.configurazione)
+    aggiungi_zone(prima, scelte.zone)
+    prima.personalizzazione = Personalizzazione.model_validate({"anziano": {"nome": "Anna"}})
+    prima.cartella_foto_farmaci = str(tmp_path / "foto")
+    inizio = time.monotonic()
+    telecamere = prepara_telecamere(prima, 10, Specialisti(), True, inizio)
+    telecamere[0].tracker = "tracker di prima"
+    controllo = ControlloImpostazioni(None, prima.personalizzazione, [scelte.configurazione, scelte.zone])
+    ricarica = Ricarica(scelte, prima, Specialisti(), controllo, inizio)
     registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
-    assert elabora([telecamera], PercezioneLenta(GIORNO, 0.0), registro, None, GIORNO, ControlloCambiato())
-    registro.chiudi()
-    assert len(analizzatore.visti) == 1
-    assert telecamera.sorgente.fermata
-    assert analizzatore.chiuso
+    nuove = []
+    ancora = []
+    try:
+        # la famiglia disegna il letto: stessa telecamera, stessa coda e stesso tracker, zone nuove
+        letto = {"id": "letto", "tipo": "letto", "punti": [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]}
+        scrivi_le_impostazioni(tmp_path, "rtsp://telecamera-finta/stream1", [letto])
+        controllo.ora_del_cambio = time.time() - 2
+        assert abs(ricarica.secondi_del_cambio() - (time.monotonic() - inizio - 2)) < 0.1
+        nuove = ricarica.applica(telecamere, PercezioneLenta(GIORNO, 0.0), None, registro, None)
+        assert nuove[0].sorgente is telecamere[0].sorgente
+        assert not nuove[0].sorgente.fermo.is_set()
+        assert nuove[0].tracker == "tracker di prima"
+        assert len(nuove[0].analizzatori[0].letti) == 1
+        # indirizzo cambiato: la telecamera si riapre e la vecchia si ferma
+        scrivi_le_impostazioni(tmp_path, "rtsp://telecamera-finta/stream2", [letto])
+        ancora = ricarica.applica(nuove, PercezioneLenta(GIORNO, 0.0), None, registro, None)
+        assert ancora[0].sorgente is not nuove[0].sorgente
+        assert nuove[0].sorgente.fermo.is_set()
+        assert ancora[0].tracker is None   # PercezioneLenta: tracker nuovo (None)
+        assert "New settings in use." in capsys.readouterr().out
+    finally:
+        for telecamera in telecamere + nuove + ancora:
+            telecamera.sorgente.ferma()
+        registro.chiudi()

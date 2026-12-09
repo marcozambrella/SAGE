@@ -142,8 +142,6 @@ SECONDI_PER_PASSARE_A_N = 30.0
 SECONDI_PER_DIRE_IL_RITARDO = 120.0
 SECONDI_TRA_AVVISI_DI_RITARDO = 600.0
 SECONDI_DI_RITARDO_RECUPERATO = 10.0
-# Riavvio per impostazioni o zone nuove (Marco, 08/12): prima si finisce la coda, ma al massimo per tanto.
-SECONDI_MASSIMI_PER_FINIRE = 600.0
 SECONDI_TRA_RIGHE_DI_CATTURA = 60.0   # modalità prova: cattura.jsonl ogni minuto
 
 
@@ -159,39 +157,58 @@ class Specialisti:
     letti: RilevatoreLetti | None = None
 
 
-def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str) -> Specialisti:
+def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str, gia_caricati: Specialisti | None = None,
+                       stessi_farmaci: bool = False) -> Specialisti:
     """Carica una volta sola i modelli che servono alle telecamere della configurazione; il classificatore delle
-    cadute è quello allenato sugli scheletri della posa usata."""
+    cadute è quello allenato sugli scheletri della posa usata. gia_caricati: impostazioni cambiate mentre SAGE Home
+    gira (Ricarica): i modelli già caricati si tengono; il riconoscitore dei farmaci solo se i farmaci sono gli
+    stessi, perché ha dentro le loro foto."""
+    if gia_caricati is None:
+        gia_caricati = Specialisti()
     nomi = []
     for telecamera_locale in configurazione.telecamere:
         for nome in telecamera_locale.analizzatori:
             nomi.append(nome)
     specialisti = Specialisti()
     if "farmaco" in nomi:
-        specialisti.riconoscitore = crea_riconoscitore(configurazione.personalizzazione,
-                                                       configurazione.cartella_foto_farmaci)
-        if Path(PESI_FARMACI).exists():
+        if stessi_farmaci and gia_caricati.riconoscitore is not None:
+            specialisti.riconoscitore = gia_caricati.riconoscitore
+        else:
+            specialisti.riconoscitore = crea_riconoscitore(configurazione.personalizzazione,
+                                                           configurazione.cartella_foto_farmaci)
+        if gia_caricati.farmaci is not None:
+            specialisti.farmaci = gia_caricati.farmaci
+        elif Path(PESI_FARMACI).exists():
             specialisti.farmaci = ModelloFarmaci(PESI_FARMACI)
         else:
             print("medication weights missing (" + PESI_FARMACI + "): crops around the hand for recognition")
     if "uscita" in nomi:
-        if Path(PESI_PORTA).exists():
+        if gia_caricati.porta is not None:
+            specialisti.porta = gia_caricati.porta
+        elif Path(PESI_PORTA).exists():
             specialisti.porta = ModelloPorta(PESI_PORTA)
         else:
             print("door weights missing (" + PESI_PORTA + "): open door from the appearance rule")
     if "pasto" in nomi:
-        if Path(PESI_CIBO).exists():
+        if gia_caricati.piatto is not None:
+            specialisti.piatto = gia_caricati.piatto
+        elif Path(PESI_CIBO).exists():
             specialisti.piatto = ModelloPiatto(PESI_CIBO)
         else:
             print("food weights missing (" + PESI_CIBO + "): how much was eaten is not measured")
     if "sonno" in nomi:
         # il letto lo trova il rilevatore pre-allenato (COCO, "bed"), lo stesso degli oggetti
-        if Path(RILEVATORE_PREDEFINITO).exists():
+        if gia_caricati.letti is not None:
+            specialisti.letti = gia_caricati.letti
+        elif Path(RILEVATORE_PREDEFINITO).exists():
             specialisti.letti = RilevatoreLetti(RILEVATORE_PREDEFINITO)
         else:
             print("detector weights missing (" + RILEVATORE_PREDEFINITO + "): the bed is the bed zone")
     if "caduta" in nomi:
-        specialisti.cadute = classificatore_cadute(posa)
+        if gia_caricati.cadute is not None:
+            specialisti.cadute = gia_caricati.cadute
+        else:
+            specialisti.cadute = classificatore_cadute(posa)
     return specialisti
 
 
@@ -409,9 +426,12 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
 
 
 def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialisti: Specialisti,
-                       risparmio: bool, inizio: float | None = None) -> list:
+                       risparmio: bool, inizio: float | None = None, aperte: dict | None = None) -> list:
     """inizio: time.monotonic() dell'ora di inizio (ora_di_inizio), da cui contano i secondi delle telecamere dal
-    vivo; None: adesso."""
+    vivo; None: adesso. aperte: id → (TelecameraLocale, Telecamera) di prima (Ricarica): la telecamera con lo stesso
+    indirizzo tiene la sua sorgente, cioè la sua coda di fotogrammi, e il suo tracker."""
+    if aperte is None:
+        aperte = {}
     if inizio is None:
         inizio = time.monotonic()
     # inattività: basta che una telecamera la chieda; conta chi è visto da qualunque telecamera
@@ -436,10 +456,16 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         sorgente_piccola = None
         if risparmio:
             sorgente_piccola = telecamera_locale.sorgente_piccola
-        sorgente = apri_sorgente(telecamera_locale, fps, sorgente_piccola, inizio)
+        tracker = None
+        if stessa_sorgente(aperte, telecamera_locale):
+            vecchia = aperte[telecamera_locale.id][1]
+            sorgente = vecchia.sorgente
+            tracker = vecchia.tracker
+        else:
+            sorgente = apri_sorgente(telecamera_locale, fps, sorgente_piccola, inizio)
         segni = RilevatoreSegni(telecamera_locale, configurazione.personalizzazione.regole.portone_zona_id)
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
-                                segni)
+                                segni, tracker)
         telecamera.inattivita = inattivita
         telecamera.bottiglia = bottiglia
         telecamera.notte = configurazione.personalizzazione.regole.orari_notte
@@ -448,6 +474,16 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
     if inattivita is not None:
         inattivita.telecamere = telecamere  # per sapere se qualcuno dorme
     return telecamere
+
+
+def stessa_sorgente(aperte: dict, telecamera_locale: TelecameraLocale) -> bool:
+    """La telecamera c'era già, con lo stesso indirizzo (anche quello piccolo) e la sua sorgente ancora aperta."""
+    if telecamera_locale.id not in aperte:
+        return False
+    vecchia_locale = aperte[telecamera_locale.id][0]
+    if vecchia_locale.sorgente != telecamera_locale.sorgente:
+        return False
+    return vecchia_locale.sorgente_piccola == telecamera_locale.sorgente_piccola
 
 
 def registra(eventi: list, registro: RegistroLocale, backend: Backend | None) -> None:
@@ -979,19 +1015,97 @@ def ritardo_del_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma) -> fl
     return 0.0
 
 
+class Ricarica:
+    """Impostazioni o telecamere cambiate mentre SAGE Home gira (coordinatore, 09/12; prova a casa: le zone salvate
+    alle 10:09 sono arrivate alle 10:19, dopo l'arretrato, e il riavvio ha buttato 1124 fotogrammi mai analizzati).
+    Niente riavvio e la cattura non si ferma: la coda si analizza con le impostazioni vecchie fino al primo fotogramma
+    catturato dal momento del cambio; lì gli analizzatori chiudono quello che hanno in corso (fine) e si rifanno con
+    le impostazioni nuove, sulla stessa coda. Si riapre solo una telecamera nuova o con l'indirizzo cambiato; i modelli
+    già caricati restano (si carica solo quello che serve di nuovo)."""
+
+    def __init__(self, scelte: argparse.Namespace, configurazione: ConfigurazioneCasa, specialisti: Specialisti,
+                 controllo: ControlloImpostazioni, inizio: float):
+        self.scelte = scelte
+        self.configurazione = configurazione
+        self.specialisti = specialisti
+        self.controllo = controllo
+        self.inizio = inizio   # time.monotonic() da cui contano i secondi delle telecamere dal vivo
+
+    def cambiate(self) -> bool:
+        return self.controllo.cambiate()
+
+    def secondi_del_cambio(self) -> float:
+        """Il momento del cambio (per le zone l'ora del salvataggio) sull'orologio dei fotogrammi dal vivo."""
+        fa = time.time() - self.controllo.ora_del_cambio
+        return time.monotonic() - self.inizio - fa
+
+    def applica(self, telecamere: list, percezione, cambio: CambioPosa | None, registro: RegistroLocale,
+                backend: Backend | None) -> list:
+        """Le telecamere con le impostazioni nuove."""
+        chiudi_gli_analizzatori(telecamere, registro, backend)
+        lascia_i_fotogrammi(telecamere)
+        configurazione = leggi_configurazione(self.scelte.configurazione)
+        aggiungi_zone(configurazione, self.scelte.zone)
+        configurazione.personalizzazione = self.configurazione.personalizzazione
+        if self.controllo.scaricata is not None:
+            configurazione.personalizzazione = self.controllo.scaricata
+        configurazione.cartella_foto_farmaci = self.configurazione.cartella_foto_farmaci
+        stessi_farmaci = configurazione.personalizzazione.farmaci == self.configurazione.personalizzazione.farmaci
+        if not stessi_farmaci and backend is not None:
+            scarica_foto_farmaci(backend, configurazione.personalizzazione, configurazione.cartella_foto_farmaci)
+        posa = "s"
+        gia_caricati = copy.copy(self.specialisti)
+        if cambio is not None:
+            posa = cambio.posa
+            # il classificatore delle cadute della posa in uso adesso
+            gia_caricati.cadute = cambio.classificatori.get(cambio.posa)
+        specialisti = carica_specialisti(configurazione, POSE[posa], gia_caricati, stessi_farmaci)
+        if cambio is not None and cambio.classificatori.get(cambio.posa) is None:
+            cambio.classificatori[cambio.posa] = specialisti.cadute
+        aperte = {}
+        for telecamera_locale in self.configurazione.telecamere:
+            for telecamera in telecamere:
+                if telecamera.id == telecamera_locale.id:
+                    aperte[telecamera.id] = (telecamera_locale, telecamera)
+        nuove = prepara_telecamere(configurazione, self.scelte.fps, specialisti, not self.scelte.senza_risparmio,
+                                   self.inizio, aperte)
+        tenute = []
+        for telecamera in nuove:
+            tenute.append(telecamera.sorgente)
+            if telecamera.tracker is None:
+                telecamera.tracker = percezione.nuovo_tracker()
+            if telecamera.usa_oggetti and percezione.rilevatore is None:
+                percezione.carica_rilevatore(RILEVATORE_PREDEFINITO)
+        for telecamera in telecamere:
+            if telecamera.sorgente not in tenute:
+                telecamera.sorgente.ferma()
+        self.configurazione = configurazione
+        self.specialisti = specialisti
+        file_locali = [self.scelte.configurazione, self.scelte.zone]
+        self.controllo = ControlloImpostazioni(self.controllo.backend, configurazione.personalizzazione, file_locali)
+        print("New settings in use.")
+        return nuove
+
+
+def telecamera_della_sorgente(telecamere: list, sorgente) -> Telecamera | None:
+    for telecamera in telecamere:
+        if telecamera.sorgente is sorgente:
+            return telecamera
+    return None
+
+
 def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Backend | None,
-            ora_inizio: datetime.datetime, controllo: ControlloImpostazioni | None = None,
-            cambio: CambioPosa | None = None) -> bool:
+            ora_inizio: datetime.datetime, ricarica: Ricarica | None = None,
+            cambio: CambioPosa | None = None) -> None:
     """Ciclo principale: a ogni giro il fotogramma in attesa più vecchio tra tutte le telecamere, finché tutte le
-    sorgenti sono finite. True se si è fermato perché le impostazioni sono cambiate nella web app (controllo, solo per
-    le case dei clienti): allora il programma riparte, ma prima finisce la coda (al massimo SECONDI_MASSIMI_PER_FINIRE),
-    ferma le telecamere e chiude gli analizzatori, così niente di quello che è in corso si perde (Marco, 08/12). Con
-    cambio la posa passa da s a n e ritorno secondo il ritardo (Marco, 08/12)."""
+    sorgenti sono finite. Con ricarica (case dei clienti) le impostazioni cambiate nella web app o nella pagina delle
+    telecamere valgono dal momento del cambio, senza riavvio (Ricarica). Con cambio la posa passa da s a n e ritorno
+    secondo il ritardo (Marco, 08/12)."""
     for telecamera in telecamere:
         telecamera.tracker = percezione.nuovo_tracker()
     ultimo_lotto = time.monotonic()
     avviso = AvvisoRitardo()
-    riavvio_da = None   # time.monotonic() di quando le impostazioni sono cambiate
+    secondi_del_cambio = None   # impostazioni cambiate: valgono dal fotogramma catturato da questo secondo
     ultima_cattura = time.monotonic()
     while True:
         telecamera = prossima_telecamera(telecamere, registro, backend)
@@ -1005,6 +1119,21 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
             fotogramma = telecamera.sorgente.leggi()
             ritardo = ritardo_del_fotogramma(telecamera, fotogramma)
             telecamera_id = telecamera.id
+        if secondi_del_cambio is not None:
+            # il primo fotogramma catturato dal cambio in poi, a code vuote, o da un file video (niente arretrato)
+            arrivati = telecamera is None or fotogramma.percorso is None or fotogramma.secondi >= secondi_del_cambio
+            if arrivati:
+                vecchia = telecamera
+                nuove = ricarica.applica(telecamere, percezione, cambio, registro, backend)
+                # la stessa lista, cambiata dentro: chi ha chiamato elabora ferma le telecamere giuste (Ctrl+C)
+                telecamere.clear()
+                telecamere.extend(nuove)
+                secondi_del_cambio = None
+                if vecchia is not None:
+                    # la stessa sorgente continua nella telecamera nuova; se è stata tolta il fotogramma non serve più
+                    telecamera = telecamera_della_sorgente(telecamere, vecchia.sorgente)
+                    if telecamera is None and fotogramma.percorso is not None:
+                        vecchia.sorgente.lascia(fotogramma)
         # la posa si sceglie prima di analizzare: il fotogramma che ha superato i 30 s di ritardo è già della n
         if cambio is not None:
             controlla_la_posa(telecamere, percezione, cambio, ritardo, telecamera is None, registro, backend,
@@ -1023,19 +1152,9 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
             invia_in_sospeso(registro, backend, False)
             backend.invia_stato(ritardo)
             ultimo_lotto = time.monotonic()
-        if riavvio_da is None and controllo is not None and controllo.cambiate():
-            print("Settings or cameras changed: SAGE Home restarts with the new ones as soon as it has caught up.")
-            riavvio_da = time.monotonic()
-        if riavvio_da is not None:
-            # la coda da finire è quella dei fotogrammi salvati su disco: un file video non ha arretrato
-            finita_la_coda = telecamera is None or fotogramma.percorso is None
-            if finita_la_coda or time.monotonic() - riavvio_da >= SECONDI_MASSIMI_PER_FINIRE:
-                for telecamera_da_fermare in telecamere:
-                    telecamera_da_fermare.sorgente.ferma()
-                chiudi_gli_analizzatori(telecamere, registro, backend)
-                if backend is not None:
-                    invia_in_sospeso(registro, backend, False)
-                return True
+        if secondi_del_cambio is None and ricarica is not None and ricarica.cambiate():
+            print("Settings or cameras changed: SAGE Home uses the new ones from the moment they were saved.")
+            secondi_del_cambio = ricarica.secondi_del_cambio()
         if telecamera is None:
             time.sleep(0.01)  # telecamere dal vivo: nessun fotogramma pronto, si aspetta un attimo
     # video finiti: le 24 ore della bottiglia che aspettavano la lettura delle 21 si chiudono con quello che c'è
@@ -1043,7 +1162,6 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
         registra(telecamere[0].bottiglia.fine(), registro, backend)
     if backend is not None:
         invia_in_sospeso(registro, backend, False)
-    return False
 
 
 def lascia_i_fotogrammi(telecamere: list) -> None:
@@ -1132,16 +1250,12 @@ def avvia(scelte: argparse.Namespace, backend: Backend | None, pagina) -> None:
         aspetta_il_salvataggio(pagina, True)
     print("To change the cameras or their zones: " + indirizzo_della_pagina(PORTA_PAGINA))
     tieni_sveglio()
-    while True:
-        cambiate = esegui(scelte, backend)
-        if not cambiate:
-            break
-        print("SAGE Home restarts now.")
+    esegui(scelte, backend)
 
 
-def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
-    """Un giro del programma con la configurazione di adesso. True se si è fermato perché le impostazioni della casa
-    sono cambiate nella web app."""
+def esegui(scelte: argparse.Namespace, backend: Backend | None) -> None:
+    """Il programma con la configurazione di adesso, finché le sorgenti finiscono (video) o Ctrl+C. Le impostazioni
+    cambiate si applicano mentre gira (Ricarica)."""
     configurazione = leggi_configurazione(scelte.configurazione)
     aggiungi_zone(configurazione, scelte.zone)
     controllo = None
@@ -1209,7 +1323,10 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
             percezione.carica_posa(POSE["n"])
         print("SAGE Home is running. Leave this window open and the computer on: events appear here and in the web "
               "app.")
-        cambiate = elabora(telecamere, percezione, registro, backend, ora_inizio, controllo, cambio)
+        ricarica = None
+        if controllo is not None:
+            ricarica = Ricarica(scelte, configurazione, specialisti, controllo, inizio)
+        elabora(telecamere, percezione, registro, backend, ora_inizio, ricarica, cambio)
     except KeyboardInterrupt:
         # Ctrl+C (Marco, 08/12): senza finire la coda, ma quello che è in corso si chiude. Gli eventi restano nel
         # registro e partono al prossimo avvio: niente rete mentre la finestra si chiude
@@ -1226,7 +1343,6 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
         if diagnostica.diario is not None:
             diagnostica.diario.chiudi()
             diagnostica.diario = None
-    return cambiate
 
 
 def apri_il_diario(scelte: argparse.Namespace, configurazione: ConfigurazioneCasa, ora_inizio: datetime.datetime,

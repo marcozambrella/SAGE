@@ -104,6 +104,12 @@ class Percezione:
 
         self.pose[percorso_posa] = YOLO(percorso_posa)
 
+    def carica_rilevatore(self, percorso_rilevatore: str) -> None:
+        """Impostazioni cambiate mentre gira: una telecamera nuova vuole gli oggetti e prima nessuna li voleva."""
+        from ultralytics import YOLO
+
+        self.rilevatore = YOLO(percorso_rilevatore)
+
     def usa_posa(self, percorso_posa: str) -> None:
         self.posa = self.pose[percorso_posa]
         self.percorso_posa = percorso_posa

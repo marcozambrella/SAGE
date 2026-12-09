@@ -12,7 +12,8 @@ from contratti.configurazione import ConfigurazioneCasa
 
 from casa import diagnostica, sorgenti
 from casa.percezione import Osservazione
-from casa.principale import CambioPosa, Specialisti, elabora, lascia_i_fotogrammi, prepara_telecamere
+from casa.principale import (CambioPosa, Specialisti, chiudi_gli_analizzatori, elabora, lascia_i_fotogrammi,
+                             prepara_telecamere)
 from casa.registro import RegistroLocale
 from casa.rivedi import eventi_per_tipo, rivedi
 from test_casa_caduta import A_TERRA, IN_PIEDI
@@ -37,15 +38,26 @@ class PercezioneDellaCaduta:
         return Osservazione(telecamera_id, stanza, ora, immagine_piccola, [persona], [])
 
 
-class ControlloQuandoCade:
-    """Le impostazioni "cambiano" quando la telecamera finta ha dato tutti i suoi fotogrammi: il giro finisce come
-    in un riavvio (coda finita, analizzatori chiusi)."""
+class FineQuandoCade:
+    """Al posto di Ricarica: quando la telecamera finta ha dato tutti i suoi fotogrammi le impostazioni "cambiano" e
+    applica chiude il giro (analizzatori chiusi, sorgente finita), così il ciclo dal vivo finisce."""
 
     def __init__(self, telecamere: list):
         self.telecamere = telecamere
 
     def cambiate(self) -> bool:
-        return self.telecamere[0].sorgente.persa
+        sorgente = self.telecamere[0].sorgente
+        return sorgente.persa and sorgente.prossimi_secondi() is None
+
+    def secondi_del_cambio(self) -> float:
+        return 0.0
+
+    def applica(self, telecamere: list, percezione, cambio, registro, backend) -> list:
+        chiudi_gli_analizzatori(telecamere, registro, backend)
+        for telecamera in telecamere:
+            telecamera.sorgente.ferma()
+            telecamera.sorgente.finita = True
+        return list(telecamere)
 
 
 def configurazione() -> ConfigurazioneCasa:
@@ -70,7 +82,7 @@ def giro_in_prova(monkeypatch, attese_brevi, tmp_path):  # noqa: F811
     telecamere = prepara_telecamere(configurazione_dal_vivo, 10, Specialisti(), True, time.monotonic())
     registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
     try:
-        elabora(telecamere, PercezioneDellaCaduta(), registro, None, GIORNO, ControlloQuandoCade(telecamere),
+        elabora(telecamere, PercezioneDellaCaduta(), registro, None, GIORNO, FineQuandoCade(telecamere),
                 CambioPosa("s", False, {"s": None}))
     finally:
         lascia_i_fotogrammi(telecamere)

@@ -151,7 +151,9 @@ def scelte_di_prova(cartella, configurazione: str) -> argparse.Namespace:
                               prova=False, diagnostica=False)
 
 
-def test_casa_del_cliente_riparte_quando_cambiano_le_impostazioni(tmp_path, monkeypatch):
+def test_casa_del_cliente_cambia_le_impostazioni_senza_ripartire(tmp_path, monkeypatch, capsys):
+    # coordinatore, 09/12: impostazioni nuove mentre gira, senza riavvio (un file video non ha arretrato: valgono
+    # dal fotogramma dopo) e il video va avanti fino alla fine
     monkeypatch.setattr(casa.principale, "Percezione", PercezioneVuota)
     monkeypatch.setattr(casa.impostazioni, "SECONDI_TRA_CONTROLLI", 0)
     cambiata = dict(PERSONALIZZAZIONE)
@@ -159,9 +161,11 @@ def test_casa_del_cliente_riparte_quando_cambiano_le_impostazioni(tmp_path, monk
     server = ServerFinto({"/programma-casa/personalizzazione": [(200, come_json(PERSONALIZZAZIONE)),
                                                                 (200, come_json(cambiata))]})
     scelte = scelte_di_prova(tmp_path, configurazione_cliente(tmp_path))
-    assert esegui(scelte, server) is True
-    # al giro dopo le impostazioni non cambiano più: il video finisce e il programma si ferma
-    assert esegui(scelte, server) is False
+    assert esegui(scelte, server) is None
+    uscita = capsys.readouterr().out
+    assert "uses the new ones from the moment they were saved" in uscita
+    assert uscita.count("New settings in use.") == 1
+    assert "restarts" not in uscita
 
 
 def test_casa_del_cliente_senza_sage_env(tmp_path, monkeypatch):
