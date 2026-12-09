@@ -3,6 +3,7 @@ quando la famiglia le cambia, zone in un file a parte. Server e percezione sono 
 
 import argparse
 import json
+import socket
 
 import pytest
 
@@ -169,6 +170,11 @@ def test_casa_del_cliente_cambia_le_impostazioni_senza_ripartire(tmp_path, monke
 
 
 def test_casa_del_cliente_senza_sage_env(tmp_path, monkeypatch):
+    # una porta libera per la pagina: la 48731 può essere presa da un SAGE Home vero acceso su questo PC
+    presa = socket.socket()
+    presa.bind(("127.0.0.1", 0))
+    monkeypatch.setattr(casa.principale, "PORTA_PAGINA", presa.getsockname()[1])
+    presa.close()
     monkeypatch.delenv("INDIRIZZO_BACKEND", raising=False)
     monkeypatch.delenv("TOKEN_CASA", raising=False)
     configurazione = configurazione_cliente(tmp_path)
