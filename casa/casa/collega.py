@@ -43,6 +43,7 @@ from casa.aiuto import PORTA_PAGINA, aiuto, esegui_con_aiuto, silenzia_avvisi, t
 from casa.configurazione import leggi_configurazione, leggi_zone, salva_zone
 from casa.impostazioni import PERCORSO_PERSONALIZZAZIONE
 from casa.invio import Backend
+from casa.spostamento import percorso_riferimento, salva_riferimento
 
 PAGINA = Path(__file__).with_name("collega.html")
 # La zona che serve a ogni analizzatore, come nella web app (ModuloTelecamere.tsx).
@@ -418,6 +419,7 @@ class Stato:
         per_id = {}
         for scelta in scelte:
             per_id[scelta["id"]] = scelta
+        zone_prima = leggi_zone(self.percorso_zone)
         zone = leggi_zone(self.percorso_zone)
         telecamere = []
         senza_indirizzo = []
@@ -442,6 +444,7 @@ class Stato:
         testo = configurazione.model_dump_json(indent=2, exclude_none=True)
         Path(self.percorso_configurazione).write_text(testo, encoding="utf-8")
         salva_zone(self.percorso_zone, zone)
+        self.salva_le_foto(list(per_id), zone_prima, zone)
         if self.dentro_sage:
             # SAGE Home riparte con le telecamere salvate: le webcam aperte qui gli servono libere
             self.ferma()
@@ -449,12 +452,39 @@ class Stato:
         return {"errore": "", "salvate": len(telecamere), "senza_indirizzo": senza_indirizzo,
                 "prima_volta": self.prima_volta}
 
+    def salva_le_foto(self, telecamere_id: list, zone_prima: dict, zone: dict) -> None:
+        """La foto di ogni telecamera con il video aperto, accanto a zone.json: SAGE Home la confronta con quello che
+        vede per accorgersi se la telecamera è stata spostata (spostamento.py, coordinatore 09/12). Zone cambiate
+        senza video: la foto vecchia non vale più (SAGE Home ne prende una nuova all'avvio)."""
+        cartella = Path(self.percorso_zone).parent
+        for telecamera_id in telecamere_id:
+            with self.serratura:
+                anteprima = self.anteprime.get(telecamera_id)
+            if anteprima is not None:
+                with anteprima.serratura:
+                    immagine = anteprima.ultima
+                salva_riferimento(cartella, telecamera_id, immagine)
+                continue
+            if stesse_zone(zone_prima.get(telecamera_id, []), zone.get(telecamera_id, [])):
+                continue
+            percorso_riferimento(cartella, telecamera_id).unlink(missing_ok=True)
+
     def ferma(self) -> None:
         with self.serratura:
             anteprime = list(self.anteprime.values())
             self.anteprime = {}
         for anteprima in anteprime:
             anteprima.ferma()
+
+
+def stesse_zone(prima: list, dopo: list) -> bool:
+    righe_prima = []
+    for zona in prima:
+        righe_prima.append(zona.model_dump())
+    righe_dopo = []
+    for zona in dopo:
+        righe_dopo.append(zona.model_dump())
+    return righe_prima == righe_dopo
 
 
 class ServerPagina(ThreadingHTTPServer):

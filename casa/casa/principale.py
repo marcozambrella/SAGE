@@ -58,6 +58,8 @@ from casa.segni import RilevatoreSegni
 from casa.sonno import AnalizzatoreSonno, RilevatoreLetti
 from casa.sorgenti import (Fotogramma, FlussoDalVivo, VideoConCopiaPiccola, apri_sorgente, cancella_avanzi, e_dal_vivo,
                            immagine_di)
+from casa.spostamento import (SPOSTAMENTO_TRASCURABILE, ControlloSpostamento, differenza, leggi_riferimento,
+                              salva_riferimento, zone_spostate)
 from casa.standby import ControlloPixel
 from casa.uscita import AnalizzatoreUscita, ModelloPorta
 from casa.zone import zone_del_tipo
@@ -144,6 +146,10 @@ SECONDI_PER_DIRE_IL_RITARDO = 120.0
 SECONDI_TRA_AVVISI_DI_RITARDO = 600.0
 SECONDI_DI_RITARDO_RECUPERATO = 10.0
 SECONDI_TRA_RIGHE_DI_CATTURA = 60.0   # modalità prova: cattura.jsonl ogni minuto
+# Telecamera spostata (coordinatore, 09/12; spostamento.py): un controllo all'avvio, poi ogni minuto e all'uscita
+# dallo standby; dopo un esito dubbio di nuovo presto, per confermarlo
+SECONDI_TRA_CONTROLLI_SPOSTAMENTO = 60.0
+SECONDI_PER_CONFERMARE_LO_SPOSTAMENTO = 10.0
 
 
 @dataclass
@@ -374,9 +380,23 @@ class Telecamera:
     a_terra_ultimo_analizzato: bool = False          # di notte: qualcuno a terra fuori dal letto
     in_piedi_ultimo_analizzato: int = 0              # di notte: quante persone in piedi
     ferme: PersoneFerme = field(default_factory=PersoneFerme)   # persone mai mosse da quando sono comparse
+    # telecamera spostata: le zone com'erano, per rifare gli analizzatori con le zone spostate o senza quelli di zona
+    locale: TelecameraLocale | None = None
+    personalizzazione: Personalizzazione | None = None
+    specialisti: Specialisti | None = None
+    spostamento: ControlloSpostamento | None = None
+    cartella_riferimenti: Path | None = None     # dove salvare la foto di riferimento se manca
+    secondi_prossimo_controllo: float | None = None
+    omografia_delle_zone: object = None          # le zone sono spostate con questa (numpy 3×3), None: come disegnate
+    zone_ferme: bool = False                     # spostata di molto: analizzatori di zona fermi
+    box_persone_ultimo_analizzato: list = field(default_factory=list)
     ripassando: bool = False                         # dentro un ripasso (per il registro della modalità prova)
 
 
+# telecamera spostata di molto: si fermano gli analizzatori che vivono di una zona (portapillole, tavolo, porta del
+# bagno, portone, letto di notte). Cadute, agitazione, sonno e bevute continuano: le zone li aiutano soltanto
+ANALIZZATORI_DI_ZONA = (AnalizzatoreFarmaco, AnalizzatorePasto, AnalizzatoreBagno, AnalizzatoreUscita,
+                        AnalizzatoreAlzataNotturna, AnalizzatorePresenzaNotturna)
 # gli analizzatori che non guardano le persone mai mosse (ferme.py); inattività, bottiglia e segni nemmeno
 ANALIZZATORI_SENZA_PERSONE_FERME = (AnalizzatoreCaduta, AnalizzatoreFarmaco, AnalizzatorePasto, AnalizzatoreBevuta)
 
@@ -432,10 +452,12 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
 
 
 def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialisti: Specialisti,
-                       risparmio: bool, inizio: float | None = None, aperte: dict | None = None) -> list:
+                       risparmio: bool, inizio: float | None = None, aperte: dict | None = None,
+                       cartella_riferimenti: Path | None = None) -> list:
     """inizio: time.monotonic() dell'ora di inizio (ora_di_inizio), da cui contano i secondi delle telecamere dal
     vivo; None: adesso. aperte: id → (TelecameraLocale, Telecamera) di prima (Ricarica): la telecamera con lo stesso
-    indirizzo tiene la sua sorgente, cioè la sua coda di fotogrammi, e il suo tracker."""
+    indirizzo tiene la sua sorgente, cioè la sua coda di fotogrammi, e il suo tracker. cartella_riferimenti: la
+    cartella di zone.json, con le foto delle telecamere per accorgersi se sono state spostate (spostamento.py)."""
     if aperte is None:
         aperte = {}
     if inizio is None:
@@ -475,6 +497,14 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
                                 segni, tracker)
         telecamera.ferme = ferme
+        telecamera.locale = telecamera_locale
+        telecamera.personalizzazione = configurazione.personalizzazione
+        telecamera.specialisti = specialisti
+        if cartella_riferimenti is not None and len(telecamera_locale.zone) > 0:
+            telecamera.cartella_riferimenti = cartella_riferimenti
+            riferimento = leggi_riferimento(cartella_riferimenti, telecamera_locale.id)
+            if riferimento is not None:
+                telecamera.spostamento = ControlloSpostamento(riferimento)
         telecamera.inattivita = inattivita
         telecamera.bottiglia = bottiglia
         telecamera.notte = configurazione.personalizzazione.regole.orari_notte
@@ -701,6 +731,9 @@ def analizza(telecamera: Telecamera, letto: Letto, percezione, ora_inizio: datet
     telecamera.secondi_ultimo_analizzato = fotogramma.secondi
     telecamera.numero_ultimo_analizzato = letto.numero
     telecamera.viste_ultimo_analizzato = len(persone_viste(osservazione))
+    telecamera.box_persone_ultimo_analizzato = []
+    for persona in persone_viste(osservazione):
+        telecamera.box_persone_ultimo_analizzato.append(persona.box)
     telecamera.tracciate_ultimo_analizzato = len(osservazione.persone)
     telecamera.passi.append(Passo(letto.numero, stato_prima, eventi))
     # un passo esce (e i suoi eventi partono) quando non ci si può più tornare: è più vecchio di PASSI_INDIETRO
@@ -940,6 +973,70 @@ def tieni_in_memoria(telecamera: Telecamera, quanti: int) -> None:
             telecamera.sorgente.lascia(uscito.fotogramma)
 
 
+def controlla_lo_spostamento(telecamera: Telecamera, fotogramma: Fotogramma, registro: RegistroLocale,
+                             backend: Backend | None) -> None:
+    """La telecamera è dove erano state disegnate le zone? (spostamento.py) Se si è spostata poco le zone la seguono;
+    se si è spostata molto gli analizzatori di zona si fermano finché non torna a posto o le zone si ridisegnano."""
+    if telecamera.cartella_riferimenti is None:
+        return
+    prossimo = telecamera.secondi_prossimo_controllo
+    if prossimo is not None and fotogramma.secondi < prossimo:
+        return
+    immagine = immagine_di(fotogramma)
+    telecamera.secondi_prossimo_controllo = fotogramma.secondi + SECONDI_TRA_CONTROLLI_SPOSTAMENTO
+    if telecamera.spostamento is None:
+        # zone di prima di questa versione, senza foto: vale com'è adesso
+        salva_riferimento(telecamera.cartella_riferimenti, telecamera.id, immagine)
+        telecamera.spostamento = ControlloSpostamento(immagine)
+        return
+    esito = telecamera.spostamento.controlla(immagine, telecamera.box_persone_ultimo_analizzato)
+    if esito is None:
+        # da confermare (o buio, o qualcuno davanti): si riguarda presto
+        telecamera.secondi_prossimo_controllo = fotogramma.secondi + SECONDI_PER_CONFERMARE_LO_SPOSTAMENTO
+        return
+    if esito.tipo == "ferma":
+        if telecamera.zone_ferme:
+            print(telecamera.locale.nome + ": the camera is back where its zones were drawn.")
+        if telecamera.zone_ferme or telecamera.omografia_delle_zone is not None:
+            rifai_gli_analizzatori(telecamera, telecamera.locale.zone, False, registro, backend)
+        telecamera.omografia_delle_zone = None
+        telecamera.zone_ferme = False
+    elif esito.tipo == "poco":
+        gia_cosi = telecamera.omografia_delle_zone is not None and not telecamera.zone_ferme
+        if gia_cosi and differenza(esito.omografia, telecamera.omografia_delle_zone) <= SPOSTAMENTO_TRASCURABILE:
+            return
+        zone = zone_spostate(telecamera.locale.zone, esito.omografia)
+        rifai_gli_analizzatori(telecamera, zone, False, registro, backend)
+        telecamera.omografia_delle_zone = esito.omografia
+        telecamera.zone_ferme = False
+    elif not telecamera.zone_ferme:
+        print(telecamera.locale.nome + ": The camera has moved. Draw the zones again: "
+              + indirizzo_della_pagina(PORTA_PAGINA) + " " + aiuto("problem-moved"))
+        rifai_gli_analizzatori(telecamera, telecamera.locale.zone, True, registro, backend)
+        telecamera.omografia_delle_zone = None
+        telecamera.zone_ferme = True
+
+
+def rifai_gli_analizzatori(telecamera: Telecamera, zone: list, senza_quelli_di_zona: bool, registro: RegistroLocale,
+                           backend: Backend | None) -> None:
+    """Gli analizzatori con queste zone (come per le impostazioni nuove: chiudono quello che avevano in corso); senza
+    quelli di zona e senza i segni delle zone se la telecamera si è spostata di molto."""
+    chiudi_la_telecamera(telecamera, registro, backend)
+    locale = telecamera.locale.model_copy(update={"zone": zone})
+    analizzatori = crea_analizzatori(locale, telecamera.personalizzazione, telecamera.specialisti)
+    rimasti = []
+    for analizzatore in analizzatori:
+        if senza_quelli_di_zona and isinstance(analizzatore, ANALIZZATORI_DI_ZONA):
+            continue
+        rimasti.append(analizzatore)
+    telecamera.analizzatori = rimasti
+    locale_dei_segni = locale
+    if senza_quelli_di_zona:
+        locale_dei_segni = telecamera.locale.model_copy(update={"zone": []})
+    portone = telecamera.personalizzazione.regole.portone_zona_id
+    telecamera.segni = RilevatoreSegni(locale_dei_segni, portone)
+
+
 def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.datetime, percezione,
                           ora_inizio: datetime.datetime, registro: RegistroLocale, backend: Backend | None) -> None:
     """Un fotogramma letto in standby: niente modelli. Se i pixel sono cambiati si torna normali e si rianalizza dal
@@ -950,6 +1047,9 @@ def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.
         telecamera.in_standby = False
         if ha_il_flusso_piccolo(telecamera):
             torna_al_flusso_grande(telecamera)
+        # qualcuno ha urtato la telecamera? si guarda prima di rianalizzare
+        telecamera.secondi_prossimo_controllo = None
+        controlla_lo_spostamento(telecamera, telecamera.letti[-1].fotogramma, registro, backend)
         ripassa(telecamera, telecamera.letti[0].numero, percezione, ora_inizio, registro, backend)
         return
     inattivita = telecamera.inattivita
@@ -988,6 +1088,7 @@ def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione,
     if not e_il_turno(telecamera, letto, ora):
         scrivi_nel_diario(telecamera, letto, "skipped", None)
     else:
+        controlla_lo_spostamento(telecamera, letto.fotogramma, registro, backend)
         era_veloce = veloce(telecamera, ora)
         era_lenta = notte_lenta(telecamera, ora)
         numero_prima = telecamera.numero_ultimo_analizzato
@@ -1106,7 +1207,7 @@ class Ricarica:
                 if telecamera.id == telecamera_locale.id:
                     aperte[telecamera.id] = (telecamera_locale, telecamera)
         nuove = prepara_telecamere(configurazione, self.scelte.fps, specialisti, not self.scelte.senza_risparmio,
-                                   self.inizio, aperte)
+                                   self.inizio, aperte, Path(self.scelte.zone).parent)
         tenute = []
         for telecamera in nuove:
             tenute.append(telecamera.sorgente)
@@ -1348,7 +1449,8 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> None:
     apri_il_diario(scelte, configurazione, ora_inizio, posa, automatico)
     telecamere = []
     try:
-        telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio, inizio)
+        telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio, inizio,
+                                        None, Path(scelte.zone).parent)
         serve_rilevatore = False
         for telecamera in telecamere:
             if telecamera.usa_oggetti:

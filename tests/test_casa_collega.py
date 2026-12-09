@@ -19,7 +19,7 @@ from casa.collega import (Richiesta, ServerPagina, Stato, aspetta_il_salvataggio
                           chiudi_pagina, con_credenziali, risponde_rtsp,
                           trova_indirizzo, zone_richieste)
 from casa.configurazione import leggi_configurazione, leggi_zone
-from contratti.configurazione import TelecameraPrevista
+from contratti.configurazione import TelecameraPrevista, Zona
 
 PERSONALIZZAZIONE = {
     "anziano": {"nome": "Anna"},
@@ -170,6 +170,22 @@ def test_video_dal_vivo_e_salvataggio(pagina, tmp_path):
     assert configurazione.telecamere[0].analizzatori == ["caduta", "pasto"]
     assert configurazione.telecamere[0].sorgente == str(video)
     assert leggi_zone(str(tmp_path / "zone.json"))["cucina"][0].tipo == "tavolo"
+    # la foto della telecamera accanto a zone.json, per accorgersi se viene spostata (coordinatore, 09/12)
+    assert (tmp_path / "riferimenti" / "cucina.jpg").exists()
+    assert not (tmp_path / "riferimenti" / "ingresso.jpg").exists()
+
+
+def test_zone_cambiate_senza_video_la_foto_vecchia_si_toglie(tmp_path):
+    stato = Stato(BackendFinto(200), str(tmp_path / "configurazione.json"), str(tmp_path / "zone.json"))
+    (tmp_path / "riferimenti").mkdir()
+    (tmp_path / "riferimenti" / "cucina.jpg").write_bytes(b"vecchia")
+    (tmp_path / "riferimenti" / "ingresso.jpg").write_bytes(b"vecchia")
+    tavolo = Zona(id="tavolo-1", tipo="tavolo", punti=[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]])
+    altro_tavolo = Zona(id="tavolo-1", tipo="tavolo", punti=[[0.2, 0.1], [0.5, 0.1], [0.5, 0.5]])
+    stato.salva_le_foto(["cucina", "ingresso"], {"cucina": [tavolo], "ingresso": []},
+                        {"cucina": [altro_tavolo], "ingresso": []})
+    assert not (tmp_path / "riferimenti" / "cucina.jpg").exists()
+    assert (tmp_path / "riferimenti" / "ingresso.jpg").exists()
 
 
 def test_salvare_senza_telecamere_collegate_non_scrive_niente(pagina, tmp_path):

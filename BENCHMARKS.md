@@ -265,6 +265,37 @@ in front of them and the tracker lost them): from then on the five rules ignore 
 the inactivity alarm (3 hours by day) could come while they sleep in view. A shorter time hides false people sooner
 but catches more real still people.
 
+## Camera moved (9 December 2026)
+
+In the home test the camera had been moved after the zones were drawn: the "table" was on the window and the "pill
+box" on the glass door, which gave a false meal (93%) and a false medication (60%). Now the Connect cameras page saves
+a photo of each camera next to `zone.json` (`riferimenti/<id>.jpg`) when the zones are saved, and SAGE Home compares
+what it sees with it at start-up, every minute and when a camera leaves standby: ORB points (1000, FAST threshold 7,
+people masked out), Lowe ratio 0.75, homography with RANSAC (3 pixels at 640 wide), at least 40 matching points. Corners
+moved by at most 1%: nothing to do; at most 10% with the frame area within 0.8-1.25×: the zones follow the camera;
+more, or a scene with detail that is not recognised for 3 checks in a row: the zone analyzers (medication, meal,
+bathroom, door, night bed) stop and the window says once "The camera has moved. Draw the zones again". A move counts
+only when two checks in a row agree (corners within 2%); after a doubtful check the next one comes after 10 s.
+
+Public fixed-camera videos from Intel (github.com/intel-iot-devkit/sample-videos: one-by-one-person-detection,
+people-detection, store-aisle-detection, face-demographics-walking-and-pause, classroom,
+head-pose-face-detection-female-and-male), one check every 3.3 s against the first frame, people walking by:
+
+| | result |
+|---|---|
+| fixed cameras, 153 checks | **0** wrong actions (with 25 matching points instead of 40: 1, the zones of a white corridor moved by 8%) |
+| small moves (1%, 3%, 5%, 8%, 2°, zoom 5%) with darker light, 36 cases, two checks | 20 zones moved, corner error at most 2.2%; 1 "nothing to do" (the 1% move); 15 not decided yet |
+| big moves (15%, 30%, 10° + 10%), 18 cases, two checks | 10 analyzers stopped; 8 not decided yet; never taken as a small move |
+
+"Not decided yet" happens in the two scenes with little detail (a white corridor, a plain wall behind two people): the
+camera keeps being checked every 10 s, and a big move there stops the zone analyzers after 3 checks only if the new
+view has detail. A small move in a scene with no detail can go unnoticed. Two of the Intel videos
+(worker-zone-detection, bottle-detection) are filmed by a moving camera: there the zones followed it every time.
+
+What stays for the owner: fall detection keeps running with the old bed zone when the camera has moved a lot (a fall
+next to the bed could be ignored, lying in bed could alarm after 30 s); at night with infrared the scene may not be
+recognised (only "not decided", it never stops anything unless the infrared view has detail and differs for 3 checks).
+
 ## Reproducing the numbers
 
 Kernels run on Kaggle (`allenamento/kaggle/lancia.sh <name>`, then `allenamento/kaggle/segui.sh <name>` downloads the
