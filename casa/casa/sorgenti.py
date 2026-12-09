@@ -228,6 +228,7 @@ class FlussoDalVivo:
         self.ancora_secondi = 0.0
         self.ultimo_pts = None
         self.ultimi_secondi = 0.0
+        self.pts_buono = True            # False dopo uno scarto dall'orologio, fino alla prossima connessione
         self.pixel = ControlloPixel()
         self.numero = 0                  # fotogrammi salvati: il numero nel nome del file
         self.arrivati = 0                # fotogrammi letti dalla telecamera
@@ -269,6 +270,7 @@ class FlussoDalVivo:
             self.cattura = nuova_cattura(self.sorgente)
             # dopo una riconnessione il PTS riparte da capo: il tempo si riaggancia all'orologio
             self.ancora_pts = None
+            self.pts_buono = True
             with self.serratura:
                 self.statistiche["riconnessioni"] = self.statistiche["riconnessioni"] + 1
         self.cattura.release()
@@ -281,11 +283,16 @@ class FlussoDalVivo:
         pts = self.cattura.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
         secondi = adesso
         dal_pts = False
-        if self.ancora_pts is not None and pts > self.ultimo_pts:
+        if self.pts_buono and self.ancora_pts is not None and pts > self.ultimo_pts:
             secondi_pts = self.ancora_secondi + pts - self.ancora_pts
             if abs(secondi_pts - adesso) <= SCARTO_MASSIMO_PTS:
                 secondi = secondi_pts
                 dal_pts = True
+            else:
+                # il PTS non segue l'orologio: negli stream MJPEG via HTTP non c'è e ffmpeg suppone 25 fotogrammi al
+                # secondo (prova a mano del 09/12: ora indietro fino a 2 s, poi un salto, ogni 5 s). Riagganciarlo
+                # non serve: fino alla prossima connessione vale l'orologio
+                self.pts_buono = False
         if dal_pts:
             with self.serratura:
                 self.statistiche["intervalli_pts"].append(pts - self.ultimo_pts)

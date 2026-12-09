@@ -206,15 +206,19 @@ class CatturaFinta:
     """Telecamera finta al posto di cv2.VideoCapture: dà `quanti` fotogrammi 4×4 (il pixel vale base + numero del
     fotogramma) e poi cade. Con aperta=False è una riapertura non riuscita. Il PTS è passo_ms × numero del fotogramma
     (con passo_ms 0 non vale niente, come quello di certe webcam); i fotogrammi arrivano a gruppi di `gruppo`, come
-    dalla rete, con l'attesa giusta per il loro PTS."""
+    dalla rete, con l'attesa giusta per il loro PTS. Con velocita_pts 0,5 il PTS va a metà dell'orologio, come negli
+    stream MJPEG via HTTP (ffmpeg suppone 25 fotogrammi al secondo). `arrivi`: time.monotonic() di ogni fotogramma."""
 
-    def __init__(self, base: int, quanti: int, aperta: bool = True, passo_ms: float = 0.0, gruppo: int = 1):
+    def __init__(self, base: int, quanti: int, aperta: bool = True, passo_ms: float = 0.0, gruppo: int = 1,
+                 velocita_pts: float = 1.0):
         self.base = base
         self.quanti = quanti
         self.letti = 0
         self.aperta = aperta
         self.passo_ms = passo_ms
         self.gruppo = gruppo
+        self.velocita_pts = velocita_pts
+        self.arrivi = []
 
     def isOpened(self) -> bool:
         return self.aperta
@@ -226,10 +230,11 @@ class CatturaFinta:
             # come una telecamera vera: un fotogramma (o un gruppo) alla volta
             time.sleep(max(0.002, self.passo_ms * self.gruppo / 1000))
         self.letti = self.letti + 1
+        self.arrivi.append(time.monotonic())
         return True
 
     def get(self, proprieta) -> float:
-        return (self.letti - 1) * self.passo_ms
+        return (self.letti - 1) * self.passo_ms * self.velocita_pts
 
     def retrieve(self):
         return True, np.full((4, 4, 3), self.base + self.letti - 1, np.uint8)
@@ -337,6 +342,27 @@ def test_ora_dall_orologio_se_il_pts_non_vale(monkeypatch, attese_brevi, tmp_pat
     for indice in range(1, 30):
         assert secondi[indice] >= secondi[indice - 1]
     assert secondi[-1] - secondi[0] > 0.03
+
+
+def test_pts_che_non_segue_l_orologio_si_lascia_per_l_orologio(monkeypatch, attese_brevi, tmp_path):
+    # MJPEG via HTTP (prova a mano del 09/12): il PTS va a metà dell'orologio. Prima si riagganciava a ogni scarto di
+    # 2 s e l'ora dei fotogrammi restava indietro fino a 2 s, poi saltava; ora dopo il primo scarto vale l'orologio
+    monkeypatch.setattr(sorgenti, "SCARTO_MASSIMO_PTS", 0.4)
+    cattura = CatturaFinta(0, 75, passo_ms=40, velocita_pts=0.5)
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta([cattura, CatturaFinta(0, 0, aperta=False)]).apri)
+    inizio = time.monotonic()
+    flusso = FlussoDalVivo("http://telecamera-finta/video", 10, "prova", tmp_path / "prova", inizio)
+    aspetta_che_cada(flusso)
+    controllati = 0
+    while flusso.prossimi_secondi() is not None:
+        fotogramma = flusso.leggi()
+        numero = min(valore(fotogramma), len(cattura.arrivi) - 1)
+        # dopo 1,2 s (scarto di 0,4 s a 0,8 s): l'ora è quella di arrivo (il JPEG sbaglia il numero di ±2, 80 ms)
+        if numero >= 30:
+            assert abs(fotogramma.secondi - (cattura.arrivi[numero] - inizio)) < 0.15
+            controllati = controllati + 1
+    flusso.ferma()
+    assert controllati >= 10
 
 
 def test_disco_pieno_niente_salvataggi_e_un_messaggio(monkeypatch, attese_brevi, tmp_path, capsys):
