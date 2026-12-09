@@ -970,7 +970,12 @@ def scrivi_la_cattura(telecamere: list) -> None:
 def ritardo_del_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma) -> float:
     """Quanto è indietro l'analisi: adesso meno l'ora di cattura del fotogramma (dal vivo; 0 per i file video)."""
     if isinstance(telecamera.sorgente, FlussoDalVivo):
-        return telecamera.sorgente.ritardo(fotogramma)
+        ritardo = telecamera.sorgente.ritardo(fotogramma)
+        # L'ora presa dallo stream può superare di poco l'orologio (prova di Marco, 09/12: -0,3 s e il server rifiutava
+        # il ritardo negativo, SAGE Home si chiudeva): vuol dire che non è indietro.
+        if ritardo < 0:
+            return 0.0
+        return ritardo
     return 0.0
 
 

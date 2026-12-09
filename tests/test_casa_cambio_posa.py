@@ -8,7 +8,8 @@ import numpy as np
 from casa.caduta import AnalizzatoreCaduta
 from casa.percezione import POSE, Osservazione
 from casa.principale import (SECONDI_PER_PASSARE_A_N, AvvisoRitardo, CambioPosa, Passo, Telecamera, controlla_la_posa,
-                             copia_dello_stato)
+                             copia_dello_stato, ritardo_del_fotogramma)
+from casa.sorgenti import FlussoDalVivo
 from casa.registro import RegistroLocale
 from casa.segni import RilevatoreSegni
 from test_casa_caduta import IN_PIEDI, INIZIO, SOGGIORNO, ClassificatoreFinto
@@ -118,3 +119,23 @@ def test_messaggi_del_ritardo(capsys):
     avviso.guarda(4.0, 710.0)
     avviso.guarda(0.0, 720.0)
     assert capsys.readouterr().out.splitlines() == ["SAGE Home has caught up."]
+
+
+class FlussoCheAnticipa(FlussoDalVivo):
+    # Ora di cattura un po' avanti rispetto all'orologio, come nella prova di Marco del 09/12.
+    def __init__(self):
+        pass
+
+    def ritardo(self, fotogramma) -> float:
+        return -0.3
+
+
+class TelecameraFinta:
+    def __init__(self, sorgente):
+        self.sorgente = sorgente
+
+
+def test_ritardo_mai_sotto_zero():
+    # Un ritardo negativo il server lo rifiuta e SAGE Home si chiudeva: vale zero.
+    telecamera = TelecameraFinta(FlussoCheAnticipa())
+    assert ritardo_del_fotogramma(telecamera, None) == 0.0
