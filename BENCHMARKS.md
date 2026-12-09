@@ -385,6 +385,14 @@ or work at a table without eating, drinking or taking medicine (5,800 s). Bites 
 sitting at the table; the new food on the table does. Not checked on a real meal video: there is no public video of
 a whole meal filmed by a fixed camera with labels.
 
+Owner decision after the second home test: food that was already on the table also counts if it goes down during
+the bites (the plate was in the photo of the empty table, and changing the zones had restarted that photo). Without
+new food, from the first bite the plate model measures all the food on the table (visible food pixels over the whole
+zone, so a person in front of the food makes it look smaller, never bigger); at the end it must have gone down at
+least as much as the "half" category (35%). A pill box or a bottle that stays does not go down, so it does not count.
+In that test the meal still would not count: from the first bite (17:19:56) to leaving the table (17:21:40) it lasted
+1 minute 44 seconds, and a meal needs 2 minutes.
+
 ## Camera moved (9 December 2026)
 
 In the home test the camera had been moved after the zones were drawn: the "table" was on the window and the "pill
