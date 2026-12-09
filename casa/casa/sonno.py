@@ -55,7 +55,7 @@ class RilevatoreLetti:
     def __init__(self, percorso: str):
         from ultralytics import YOLO  # lento da importare: solo quando serve davvero
 
-        self.modello = YOLO(percorso)
+        self.modello = YOLO(percorso, task="detect")
         self.classe_letto = None
         for indice in self.modello.names:
             if self.modello.names[indice] == "bed":

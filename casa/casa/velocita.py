@@ -47,13 +47,13 @@ class Configurazione:
 
 
 CONFIGURAZIONI = [
-    Configurazione("posa n 640", "pesi/yolo26n-pose.pt", None, 640),
-    Configurazione("posa n + oggetti n 640", "pesi/yolo26n-pose.pt", "pesi/yolo26n.pt", 640),
-    Configurazione("posa s 640", "pesi/yolo26s-pose.pt", None, 640),
-    Configurazione("posa s + oggetti s 640", "pesi/yolo26s-pose.pt", "pesi/yolo26s.pt", 640),
-    Configurazione("posa n 480", "pesi/yolo26n-pose.pt", None, 480),
-    Configurazione("posa n + oggetti n 480", "pesi/yolo26n-pose.pt", "pesi/yolo26n.pt", 480),
-    Configurazione("posa n 320", "pesi/yolo26n-pose.pt", None, 320),
+    Configurazione("posa n 640", "pesi/yolo26n-pose.onnx", None, 640),
+    Configurazione("posa n + oggetti n 640", "pesi/yolo26n-pose.onnx", "pesi/yolo26n.onnx", 640),
+    Configurazione("posa s 640", "pesi/yolo26s-pose.onnx", None, 640),
+    Configurazione("posa s + oggetti s 640", "pesi/yolo26s-pose.onnx", "pesi/yolo26s.onnx", 640),
+    Configurazione("posa n 480", "pesi/yolo26n-pose.onnx", None, 480),
+    Configurazione("posa n + oggetti n 480", "pesi/yolo26n-pose.onnx", "pesi/yolo26n.onnx", 480),
+    Configurazione("posa n 320", "pesi/yolo26n-pose.onnx", None, 320),
 ]
 FOTOGRAMMI_DI_RISCALDAMENTO = 3
 
@@ -157,7 +157,7 @@ def specialisti_da_soli(percorso_configurazione: str) -> None:
     """Costo di una chiamata di ogni specialista su un fotogramma vero del video, ritagliato come nel programma."""
     configurazione = leggi_configurazione(percorso_configurazione)
     telecamera = configurazione.telecamere[0]
-    specialisti = carica_specialisti_per_la_prova(configurazione, "pesi/yolo26n-pose.pt")
+    specialisti = carica_specialisti_per_la_prova(configurazione, "pesi/yolo26n-pose.onnx")
     immagine = leggi_fotogrammi(telecamera.sorgente, 1, 1)[0]
     righe = []
     for tipo in ["porta", "tavolo", "portapillole"]:
@@ -210,8 +210,8 @@ def main(argomenti: list | None = None) -> None:
         risparmio = not scelte.senza_risparmio
         for giro in range(scelte.giri):
             print("giro " + str(giro + 1))
-            ciclo_intero(scelte.configurazione, "pesi/yolo26n-pose.pt", scelte.cartella, risparmio, scelte.ora_inizio)
-            ciclo_intero(scelte.configurazione, "pesi/yolo26s-pose.pt", scelte.cartella, risparmio, scelte.ora_inizio)
+            ciclo_intero(scelte.configurazione, "pesi/yolo26n-pose.onnx", scelte.cartella, risparmio, scelte.ora_inizio)
+            ciclo_intero(scelte.configurazione, "pesi/yolo26s-pose.onnx", scelte.cartella, risparmio, scelte.ora_inizio)
         specialisti_da_soli(scelte.configurazione)
         return
 

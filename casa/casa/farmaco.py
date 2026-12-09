@@ -70,7 +70,7 @@ class ModelloFarmaci:
     def __init__(self, percorso: str):
         from ultralytics import YOLO  # lento da importare: solo quando serve davvero
 
-        self.modello = YOLO(percorso)
+        self.modello = YOLO(percorso, task="detect")
 
     def __deepcopy__(self, memo: dict) -> "ModelloFarmaci":
         # il modello non è stato: le copie per tornare indietro di un secondo (principale.py) lo condividono

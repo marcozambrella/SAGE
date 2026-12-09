@@ -22,9 +22,11 @@ from casa import diagnostica
 # posa media (s), scelta di Marco (25/11): con le regole delle cadute ne prende di più (sul test pubblico 21 su 39
 # contro 15 della n, stessi falsi allarmi). La n, quasi metà del tempo, quando l'analisi resta indietro (Marco, 08/12:
 # cambio automatico in principale.py)
-POSE = {"s": "pesi/yolo26s-pose.pt", "n": "pesi/yolo26n-pose.pt"}
+# I modelli YOLO sono esportati in ONNX (Marco, 09/12): con ONNX Runtime sulla CPU di casa circa il 40% più veloci di
+# torch, stesse uscite (BENCHMARKS.md). Esportati con dynamic=True: stesso ridimensionamento dell'immagine di prima.
+POSE = {"s": "pesi/yolo26s-pose.onnx", "n": "pesi/yolo26n-pose.onnx"}
 POSA_PREDEFINITA = POSE["s"]
-RILEVATORE_PREDEFINITO = "pesi/yolo26n.pt"
+RILEVATORE_PREDEFINITO = "pesi/yolo26n.onnx"
 # TrackTrack (il default di `.track` in Ultralytics 8.4, come in ARGO) con le tracce che nascono e restano più
 # facilmente, per non cambiare id nelle cadute: i valori e il perché sono nel file (coordinatore, 09/12)
 TRACKER_PREDEFINITO = str(Path(__file__).parent / "tracker_casa.yaml")
@@ -91,12 +93,12 @@ class Percezione:
                  tracker: str = TRACKER_PREDEFINITO, lato_immagine: int = 640):
         from ultralytics import YOLO  # lento da importare: solo quando serve davvero
 
-        self.posa = YOLO(percorso_posa)
+        self.posa = YOLO(percorso_posa, task="pose")
         self.percorso_posa = percorso_posa   # la posa in uso
         self.pose = {percorso_posa: self.posa}
         self.rilevatore = None
         if percorso_rilevatore is not None:
-            self.rilevatore = YOLO(percorso_rilevatore)
+            self.rilevatore = YOLO(percorso_rilevatore, task="detect")
         self.percorso_tracker = tracker
         self.lato_immagine = lato_immagine
         # il rilevatore di oggetti gira qui mentre la posa gira nel thread principale (osserva)
@@ -105,13 +107,13 @@ class Percezione:
     def carica_posa(self, percorso_posa: str) -> None:
         from ultralytics import YOLO
 
-        self.pose[percorso_posa] = YOLO(percorso_posa)
+        self.pose[percorso_posa] = YOLO(percorso_posa, task="pose")
 
     def carica_rilevatore(self, percorso_rilevatore: str) -> None:
         """Impostazioni cambiate mentre gira: una telecamera nuova vuole gli oggetti e prima nessuna li voleva."""
         from ultralytics import YOLO
 
-        self.rilevatore = YOLO(percorso_rilevatore)
+        self.rilevatore = YOLO(percorso_rilevatore, task="detect")
 
     def usa_posa(self, percorso_posa: str) -> None:
         self.posa = self.pose[percorso_posa]
@@ -188,9 +190,9 @@ class Percezione:
                 ora: datetime.datetime) -> Osservazione:
         # i tempi di ogni modello per la modalità prova (diagnostica.py)
         partenza = time.perf_counter()
-        # gli oggetti in un altro thread mentre gira la posa: torch lascia il GIL e i 4 core si usano meglio. Posa n e
-        # oggetti su un video pubblico 1080p: 155 ms a fotogramma uno dopo l'altro, 141 insieme, stessi risultati (le
-        # differenze dei keypoint, 0,0005 pixel, sono quelle tra due giri uguali; profilo del 09/12)
+        # gli oggetti in un altro thread mentre gira la posa: torch e ONNX Runtime lasciano il GIL e i 4 core si usano
+        # meglio. Posa n e oggetti su un video pubblico 1080p: con torch 155 ms a fotogramma uno dopo l'altro, 141
+        # insieme; con ONNX Runtime 106-117 in fila, 99-102 insieme (profili del 09/12)
         futuro_oggetti = None
         if con_oggetti:
             futuro_oggetti = self.thread_oggetti.submit(self.oggetti, immagine)

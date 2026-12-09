@@ -184,7 +184,7 @@ def test_classificatore_delle_cadute_della_posa_scelta():
         "cartella_foto_farmaci": "data/foto_farmaci",
     })
     # di base la posa media (s), scelta di Marco; la n si sceglie con --posa
-    assert POSA_PREDEFINITA == "pesi/yolo26s-pose.pt"
+    assert POSA_PREDEFINITA == "pesi/yolo26s-pose.onnx"
     assert carica_specialisti(solo_cadute, POSA_PREDEFINITA).cadute.posa == "yolo26s-pose"
     assert carica_specialisti(solo_cadute, POSA_N).cadute.posa == "yolo26n-pose"
     assert carica_specialisti(solo_cadute, "pesi/altra-posa.pt").cadute is None

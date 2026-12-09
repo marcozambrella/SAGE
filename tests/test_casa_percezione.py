@@ -12,8 +12,8 @@ from casa.percezione import (CLASSI_CONTENITORI, CLASSI_OGGETTI, CONFIDENZA_MINI
                              CONFIDENZA_MINIMA_OGGETTI, Percezione, foto_prova)
 
 RADICE = Path(__file__).resolve().parents[1]
-POSA = RADICE / "pesi" / "yolo26n-pose.pt"
-RILEVATORE = RADICE / "pesi" / "yolo26n.pt"
+POSA = RADICE / "pesi" / "yolo26n-pose.onnx"
+RILEVATORE = RADICE / "pesi" / "yolo26n.onnx"
 mancano_i_pesi = not POSA.exists() or not RILEVATORE.exists()
 
 

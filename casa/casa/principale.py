@@ -94,10 +94,10 @@ FOTOGRAMMI_IN_MEMORIA_DI_NOTTE = 41   # i 3 s tra due analizzati più il secondo
 SECONDI_A_RITMO_PIENO = 5.0           # di notte, dopo un cambiamento, a ritmo pieno per tanto
 
 # Modelli specialisti allenati (25/11), grandezza n come consiglia l'agente di allenamento: stessa precisione della s
-# a metà del tempo. Pesi copiati da runs/ del worktree allenamento (mai nel repo).
-PESI_PORTA = "pesi/porta_yolo26n.pt"
-PESI_CIBO = "pesi/cibo_yolo26n.pt"
-PESI_FARMACI = "pesi/farmaci_yolo26n.pt"
+# a metà del tempo. Pesi copiati da runs/ del worktree allenamento (mai nel repo), esportati in ONNX come le pose.
+PESI_PORTA = "pesi/porta_yolo26n.onnx"
+PESI_CIBO = "pesi/cibo_yolo26n.onnx"
+PESI_FARMACI = "pesi/farmaci_yolo26n.onnx"
 
 MESSAGGIO_SENZA_CHIAVE = ("Your home's key (sage.env) is missing: download it from the Cameras page of the web app. "
                           "SAGE Home finds it in the Downloads folder or in its own folder. " + aiuto("problem-key"))
@@ -136,8 +136,8 @@ class PesiCadute:
 # sera: sì all'allarme senza la geometria): 0,995 per 6 finestre (3 s) con la s, per 2 con la n, scelte allo stesso
 # modo; sul test pubblico la s prende 23 cadute su 39 invece di 21, la n 22 invece di 15, stessi falsi allarmi
 PESI_CADUTE = {
-    "pesi/yolo26n-pose.pt": PesiCadute("pesi/cadute_n_5fps_2s.pt", 0.94, 3, 0.995, 2),
-    "pesi/yolo26s-pose.pt": PesiCadute("pesi/cadute_s_5fps_2s.pt", 0.94, 3, 0.995, 6),
+    "pesi/yolo26n-pose.onnx": PesiCadute("pesi/cadute_n_5fps_2s.pt", 0.94, 3, 0.995, 2),
+    "pesi/yolo26s-pose.onnx": PesiCadute("pesi/cadute_s_5fps_2s.pt", 0.94, 3, 0.995, 6),
 }
 # Cambio di posa (Marco, 08/12): sopra tanti secondi di ritardo la n; si torna alla s a ritardo zero.
 SECONDI_PER_PASSARE_A_N = 30.0
