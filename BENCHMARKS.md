@@ -286,6 +286,24 @@ swapped). Before the two-sided "liquid before, air after" check there were 8. Wi
 also only made around a real sip. There is no public video with measured sips, so the amounts themselves are only
 checked on drawn test bottles (`tests/test_casa_bevuta.py`).
 
+## Meals: at the table, bites, new food (9 December 2026)
+
+"At the table" is now a hand point or a hip inside the table zone, outside the pill box zone enlarged 1.5 times (the
+whole person box over the table no longer counts). A meal opens only after 3 hand-to-mouth gestures within 3 minutes,
+with the same gesture rule as drinks, and still needs 2 minutes at the table and food that is new compared with a
+photo of the empty table (taken when nobody has been at the table for 60 s, at most every 10 minutes). The plate is
+hidden only by arms, torso and head drawn from the pose, not by the whole person box.
+
+Why 3 in 3 minutes: in the Clemson Cafeteria study (Shen et al., IEEE JBHI 2017, 271 people, 24,088 bites) a bite
+came every 14.7 ± 5.6 s in the cafeteria and 19.1 ± 6.4 s in the lab. The slowest plausible pace (32 s, two
+standard deviations slower than the lab) is about 2 bites a minute; the rule catches 79% of hand-to-mouth gestures on
+Charades, so about 1.5 a minute, 4.5 in 3 minutes, and 3 in 3 minutes opens a slow meal in the first window about 8
+times out of 10 (Poisson). Asking for more would not help. On Charades (all splits, 5 frames per second as at home),
+the rule sees 5.7 gestures a minute while people eat (25,558 s of "eating" labels) and 3.3 a minute while they sit
+or work at a table without eating, drinking or taking medicine (5,800 s). Bites alone barely separate a meal from
+sitting at the table; the new food on the table does. Not checked on a real meal video: there is no public video of
+a whole meal filmed by a fixed camera with labels.
+
 ## Camera moved (9 December 2026)
 
 In the home test the camera had been moved after the zones were drawn: the "table" was on the window and the "pill

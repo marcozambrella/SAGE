@@ -36,9 +36,9 @@ from contratti.eventi import EventoBevuta, Fonte, ValoriBevuta
 
 from casa.ferme import sovrapposizione
 from casa.percezione import Osservazione, Oggetto, Persona, foto_prova
-from casa.scheletro import (SECONDI_INTORNO_AL_GESTO, Gesto, VistaOggetto, alza_la_massima, distanza_dal_box,
-                            gesto_dopo, mano_alla_bocca, massime_delle_viste, misura, oggetto_alla_testa, polsi,
-                            vicino_alla_persona, viste_recenti)
+from casa.scheletro import (SECONDI_BUCO_DEL_GESTO, SECONDI_INTORNO_AL_GESTO, Gesto, VistaOggetto, alza_la_massima,
+                            distanza_dal_box, gesto_dopo, mano_alla_bocca, massime_delle_viste, misura,
+                            oggetto_alla_testa, polsi, vicino_alla_persona, viste_recenti)
 
 # classe del rilevatore pre-allenato (COCO) → tipi di contenitore compatibili, nell'ordine in cui si cercano nella
 # personalizzazione ("cup" in COCO comprende anche i bicchieri d'acqua)
@@ -64,9 +64,6 @@ ALTA_E_STRETTA = 2.0
 # Stima dai sorsi quando il livello non si misura (Marco, 08/12)
 ML_A_SORSO = 20
 ML_MASSIMI_STIMATI = 100
-# Un buco di un fotogramma o due nel gesto (la posa perde il polso): a 5 al secondo sono 0,6 s tra due fotogrammi con
-# il polso al naso (coordinatore, 09/12)
-SECONDI_BUCO_DEL_GESTO = 0.6
 
 # Controllo sui pixel del livello. Il ritaglio si porta sempre a 100 righe (una riga = 1% dell'altezza): soglie e
 # margini valgono uguali da vicino e da lontano.

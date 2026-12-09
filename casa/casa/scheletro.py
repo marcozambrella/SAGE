@@ -34,6 +34,9 @@ FRAZIONE_AVAMBRACCIO_MANO = 0.4
 FRAZIONE_ALTEZZA_POLSO_NASO = 0.25   # polso dal naso, in altezze del box della persona
 # dal primo all'ultimo fotogramma del gesto: 5 fotogrammi di fila a 5 al secondo (1 s nella taratura)
 SECONDI_GESTO = 0.8
+# Un buco di un fotogramma o due nel gesto (la posa perde il polso): a 5 al secondo sono 0,6 s tra due fotogrammi con
+# il polso al naso (coordinatore, 09/12). Lo usano bevuta e pasto; il farmaco no
+SECONDI_BUCO_DEL_GESTO = 0.6
 FRAZIONE_ALTEZZA_OGGETTO_TESTA = 0.2  # box dell'oggetto dal naso, in altezze del box della persona come il polso
 SECONDI_INTORNO_AL_GESTO = 2.0        # l'oggetto conta se visto da tanto prima dell'inizio a tanto dopo la fine
 # "vicino alla persona", anche appoggiato: a portata di mano, un quarto d'altezza come il polso dal naso. Serve alla
