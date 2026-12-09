@@ -688,9 +688,11 @@ def quanti_in_piedi(telecamera: Telecamera, osservazione: Osservazione) -> int:
     """Le persone in piedi, solo dove gira la regola delle cadute."""
     if not ha_la_regola_delle_cadute(telecamera):
         return 0
+    altezza = osservazione.immagine.shape[0]
+    larghezza = osservazione.immagine.shape[1]
     quanti = 0
     for persona in persone_viste(osservazione):
-        if in_piedi(persona):
+        if in_piedi(persona, larghezza, altezza):
             quanti = quanti + 1
     return quanti
 
