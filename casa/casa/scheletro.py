@@ -25,6 +25,12 @@ VISIBILITA_MINIMA = 0.3       # sotto questa confidenza il punto non si usa
 # la posa non ha punti della mano: il palmo, dove si tiene la pillola, è oltre il polso, sul prolungamento
 # dell'avambraccio. Punto della mano = polso + 0,4 × (polso − gomito) (coordinatore, 09/12)
 FRAZIONE_AVAMBRACCIO_MANO = 0.4
+# Le dita, per il portapillole: dal polso, sul prolungamento dell'avambraccio, per la lunghezza della mano. Con il
+# braccio verso la telecamera l'avambraccio visto è corto e il punto della mano resta vicino al polso (seconda prova a
+# casa, 09/12: le dita dentro il portapillole, il punto della mano 60 px sopra la zona); la lunghezza della mano si
+# prende allora dalle spalle, che non si accorciano: mano 0,108 H e spalle 0,259 H (Drillis e Contini 1966, in Winter,
+# "Biomechanics and Motor Control of Human Movement", fig. 4.1) → 0,42 larghezze di spalle.
+FRAZIONE_SPALLE_MANO = 0.42
 
 # Regola dei gesti (Marco, 25/11: nessun modello del gesto): un polso vicino al naso, di fila, + l'oggetto del
 # rilevatore vicino alla testa (bicchiere o bottiglia: bevuta; scatola, blister o pillola: farmaco), visto almeno una
@@ -174,6 +180,23 @@ def mani(persona: Persona) -> list:
             risultato.append(polso)
         else:
             risultato.append(polso + FRAZIONE_AVAMBRACCIO_MANO * (polso - gomito))
+    return risultato
+
+
+def dita(persona: Persona) -> list:
+    """Per ogni mano con polso e gomito visti: (polso, punta delle dita) (FRAZIONE_SPALLE_MANO)."""
+    risultato = []
+    lunghezza_mano = FRAZIONE_SPALLE_MANO * misura(persona)
+    for indice_polso, indice_gomito in ((POLSO_SX, GOMITO_SX), (POLSO_DX, GOMITO_DX)):
+        polso = punto(persona, indice_polso)
+        gomito = punto(persona, indice_gomito)
+        if polso is None or gomito is None:
+            continue
+        avambraccio = polso - gomito
+        lunghezza = float(np.linalg.norm(avambraccio))
+        if lunghezza < 1:
+            continue
+        risultato.append((polso, polso + avambraccio / lunghezza * lunghezza_mano))
     return risultato
 
 

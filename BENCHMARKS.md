@@ -351,6 +351,22 @@ Seeing the container at the head did not make a sip more likely to be right (45-
 not raise the confidence. In Charades the level cannot be measured (no images stored), so only the timing is checked
 here; the public Intel `bottle-detection` video has nobody drinking, so no sip can start there.
 
+## Medication: pill box next to the plate (second home test, 9 December 2026)
+
+In the second home test the pill box stood right next to the plate. The real pill was missed because no grab was
+recorded: the hand went into the open top of the box, above the drawn zone (the zone covered the lower half of the
+box), and with the forearm pointing at the camera the hand point (wrist + 0.4 forearm) stayed 45-60 px above even the
+zone enlarged 1.5 times. The waiting event did not block it (grabs and waiting events are separate). The false
+medication was a bite: the hand passed over the enlarged zone for one frame and then went to the mouth.
+
+Now the fingers count too: points from the wrist along the forearm for the length of a hand, 0.42 shoulder widths
+(hand 0.108 and shoulders 0.259 of body height, Drillis and Contini 1966), because shoulders are not shortened when the
+arm points at the camera. And the hand has to stay on the pill box for at least 1 s (with pose gaps up to 0.6 s):
+taking a small item out of a tray takes people over 60 about 2 s each, between reaching, taking, carrying and
+releasing (Purdue Pegboard, 12-14 pins in 30 s, Desrosiers et al. 1995); a hand on its way to the plate stays over the
+box for a frame or two. Replaying the recording only as a pass/fail check: the bite is no longer a grab, and the real
+grab is found (hand on the box from 17:20:19 for more than 1 s, box seen opened).
+
 ## Meals: at the table, bites, new food (9 December 2026)
 
 "At the table" is now a hand point or a hip inside the table zone, outside the pill box zone enlarged 1.5 times (the

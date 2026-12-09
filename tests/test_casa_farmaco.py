@@ -376,6 +376,27 @@ def test_punto_della_mano_nel_portapillole_allargato():
     assert len(eventi_coi_secondi(giu + [con_gomito([137, 110], None)] * 2 + bocca)) == 1
 
 
+def test_le_dita_nel_portapillole_con_l_avambraccio_corto():
+    # seconda prova a casa, 09/12: il braccio va verso la telecamera, l'avambraccio visto è corto (10 px) e il punto
+    # della mano (92) resta sopra la zona allargata (95); le dita, lunghe 0,42 × 40 px di spalle, arrivano a 104.8,
+    # dentro il portapillole: è una presa
+    giu = [persona("giu")] * 3
+    bocca = [persona("bocca")] * 2
+    assert len(eventi_coi_secondi(giu + [con_gomito([150, 88], [150, 78])] * 2 + bocca)) == 1
+    # senza il gomito non si sa dove vanno le dita: conta solo il polso, fuori
+    assert eventi_coi_secondi(giu + [con_gomito([150, 88], None)] * 2 + bocca) == []
+
+
+def test_la_mano_che_passa_sopra_il_portapillole_non_e_una_presa():
+    # seconda prova a casa, 09/12: il piatto accanto al portapillole, la mano ci passa sopra per un fotogramma e poi
+    # va alla bocca (un boccone): non è una presa. Ci deve restare almeno 1 s
+    giu = [persona("giu")] * 3
+    bocca = [persona("bocca")] * 2
+    assert eventi_coi_secondi(giu + [persona("portapillole")] + bocca) == []
+    assert eventi_coi_secondi(giu + [persona("portapillole")] + [persona("giu")] + bocca) == []
+    assert len(eventi_coi_secondi(giu + [persona("portapillole")] * 2 + bocca)) == 1
+
+
 def test_la_presa_passa_alla_traccia_nuova():
     # presa con l'id 1, poi il tracker cambia id (2) mentre la mano va alla bocca: la presa passa alla traccia nuova
     presa = [persona("giu")] * 3 + [persona("portapillole")] * 2
