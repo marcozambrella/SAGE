@@ -284,6 +284,10 @@ class AnalizzatoreFarmaco:
                 self.riferimenti[zona.id].aggiorna(immagine)
         return eventi
 
+    def stato_per_il_diario(self) -> dict:
+        """Lo stato in breve per la modalità prova (diagnostica.py)."""
+        return {"prese": self.prese}
+
     def fine(self) -> list[EventoFarmaco]:
         # senza la mano alla bocca non è una presa: le prese a metà a fine video non contano
         self.prese = {}

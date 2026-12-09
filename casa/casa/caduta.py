@@ -302,6 +302,10 @@ class AnalizzatoreCaduta:
             self.persone.pop(id_traccia)
         return eventi
 
+    def stato_per_il_diario(self) -> dict:
+        """Lo stato in breve per la modalità prova (diagnostica.py)."""
+        return {"persone": self.persone}
+
     def fine(self) -> list[EventoCaduta]:
         return []
 

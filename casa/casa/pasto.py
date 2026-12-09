@@ -219,6 +219,10 @@ class AnalizzatorePasto:
         self.pasti.pop(zona.id)
         return self.evento_se_pasto(pasto)
 
+    def stato_per_il_diario(self) -> dict:
+        """Lo stato in breve per la modalità prova (diagnostica.py)."""
+        return {"pasti": self.pasti}
+
     def fine(self) -> list[EventoPasto]:
         eventi = []
         for id_zona in self.pasti:

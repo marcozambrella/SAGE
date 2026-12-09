@@ -147,7 +147,8 @@ def scelte_di_prova(cartella, configurazione: str) -> argparse.Namespace:
     # le stesse opzioni di main, senza leggere la riga di comando
     return argparse.Namespace(configurazione=configurazione, ora_inizio="2026-12-06T10:00:00+01:00", fps=5,
                               registro=str(cartella / "registro.sqlite3"), env=str(cartella / "sage.env"),
-                              posa="auto", senza_risparmio=True, zone=str(cartella / "zone.json"))
+                              posa="auto", senza_risparmio=True, zone=str(cartella / "zone.json"),
+                              prova=False, diagnostica=False)
 
 
 def test_casa_del_cliente_riparte_quando_cambiano_le_impostazioni(tmp_path, monkeypatch):

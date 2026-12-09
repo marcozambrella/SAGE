@@ -10,9 +10,12 @@ spenta: le telecamere di casa sono fisse e in ARGO costava ~11 ms a fotogramma.
 import base64
 from dataclasses import dataclass, field
 import datetime
+import time
 
 import cv2
 import numpy as np
+
+from casa import diagnostica
 
 # posa media (s), scelta di Marco (25/11): con le regole delle cadute ne prende di più (sul test pubblico 21 su 39
 # contro 15 della n, stessi falsi allarmi). La n, quasi metà del tempo, quando l'analisi resta indietro (Marco, 08/12:
@@ -171,8 +174,14 @@ class Percezione:
 
     def osserva(self, immagine: np.ndarray, tracker, con_oggetti: bool, telecamera_id: str, stanza: str,
                 ora: datetime.datetime) -> Osservazione:
+        # i tempi di ogni modello per la modalità prova (diagnostica.py)
+        partenza = time.perf_counter()
         risultato = self.posa_del_fotogramma(immagine)
+        dopo_la_posa = time.perf_counter()
         persone = self.persone_tracciate(risultato, tracker, immagine)
+        dopo_il_tracker = time.perf_counter()
+        diagnostica.tempi["posa_ms"] = round((dopo_la_posa - partenza) * 1000, 1)
+        diagnostica.tempi["tracker_ms"] = round((dopo_il_tracker - dopo_la_posa) * 1000, 1)
         oggetti = []
         contenitori_incerti = []
         if con_oggetti:
@@ -181,6 +190,7 @@ class Percezione:
                     oggetti.append(oggetto)
                 else:
                     contenitori_incerti.append(oggetto)
+            diagnostica.tempi["oggetti_ms"] = round((time.perf_counter() - dopo_il_tracker) * 1000, 1)
         return Osservazione(telecamera_id, stanza, ora, immagine, persone, oggetti, contenitori_incerti,
                             persone_rilevate(risultato))
 

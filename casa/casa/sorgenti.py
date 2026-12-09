@@ -27,6 +27,7 @@ import numpy as np
 
 from contratti.configurazione import TelecameraLocale
 
+from casa import diagnostica
 from casa.aiuto import aiuto
 from casa.standby import ControlloPixel
 
@@ -382,19 +383,25 @@ class FlussoDalVivo:
         return time.monotonic() - self.inizio - fotogramma.secondi
 
     def lascia(self, fotogramma: Fotogramma) -> None:
-        """Il fotogramma è uscito dalla memoria dell'analisi: il suo file non serve più."""
-        Path(fotogramma.percorso).unlink(missing_ok=True)
+        """Il fotogramma è uscito dalla memoria dell'analisi: il suo file non serve più (in modalità prova si tiene,
+        diagnostica.py)."""
+        diagnostica.lascia_fotogramma(Path(fotogramma.percorso))
 
     def statistiche_del_minuto(self) -> dict:
         """Fotogrammi salvati e saltati, tempi medi di codifica e scrittura, riconnessioni e scarto degli intervalli
         del PTS dall'ultima chiamata (per la modalità prova)."""
         with self.serratura:
             statistiche = self.statistiche
-            self.statistiche = nuove_statistiche()
+            self.statistiche = nuove_statistiche(self.arrivati)
+        adesso = time.monotonic()
+        secondi = adesso - statistiche["da"]
+        fps_telecamera = 0.0
+        if secondi > 0:
+            fps_telecamera = round((self.arrivati - statistiche["arrivati_prima"]) / secondi, 1)
         salvati = statistiche["salvati"]
-        riassunto = {"letti_in_tutto": self.arrivati, "salvati": salvati, "saltati": statistiche["saltati"],
-                     "riconnessioni": statistiche["riconnessioni"], "ms_codifica": 0.0, "ms_scrittura": 0.0,
-                     "scarto_pts_ms": 0.0}
+        riassunto = {"fps_telecamera": fps_telecamera, "salvati": salvati, "saltati": statistiche["saltati"],
+                     "in_attesa": len(self.in_attesa), "riconnessioni": statistiche["riconnessioni"],
+                     "ms_codifica": 0.0, "ms_scrittura": 0.0, "scarto_pts_ms": 0.0}
         if salvati > 0:
             riassunto["ms_codifica"] = round(statistiche["ms_codifica"] / salvati, 1)
             riassunto["ms_scrittura"] = round(statistiche["ms_scrittura"] / salvati, 1)
@@ -415,9 +422,9 @@ class FlussoDalVivo:
             self.lascia(fotogramma)
 
 
-def nuove_statistiche() -> dict:
-    return {"salvati": 0, "saltati": 0, "riconnessioni": 0, "ms_codifica": 0.0, "ms_scrittura": 0.0,
-            "intervalli_pts": []}
+def nuove_statistiche(arrivati: int = 0) -> dict:
+    return {"da": time.monotonic(), "arrivati_prima": arrivati, "salvati": 0, "saltati": 0, "riconnessioni": 0,
+            "ms_codifica": 0.0, "ms_scrittura": 0.0, "intervalli_pts": []}
 
 
 def ingrandito(fotogramma: Fotogramma, larghezza: int, altezza: int) -> Fotogramma:
@@ -486,6 +493,36 @@ class VideoConCopiaPiccola:
         self.video.ferma()
 
 
+class CartellaDiFotogrammi:
+    """I fotogrammi tenuti dalla modalità prova (diagnostica.py), da rianalizzare con casa.rivedi: i file
+    <numero>_<millisecondi>.jpg in ordine, con i secondi del nome (gli stessi del vivo). I file non si toccano."""
+
+    def __init__(self, cartella: Path):
+        self.in_attesa = deque()
+        for percorso in sorted(cartella.glob("*.jpg")):
+            millisecondi = int(percorso.stem.split("_")[1])
+            self.in_attesa.append(Fotogramma(None, millisecondi / 1000, str(percorso)))
+        self.finita = False
+
+    def prossimi_secondi(self) -> float | None:
+        if len(self.in_attesa) == 0:
+            self.finita = True
+            return None
+        return self.in_attesa[0].secondi
+
+    def leggi(self) -> Fotogramma | None:
+        if len(self.in_attesa) == 0:
+            self.finita = True
+            return None
+        return self.in_attesa.popleft()
+
+    def lascia(self, fotogramma: Fotogramma) -> None:
+        return  # la registrazione della prova resta com'è
+
+    def ferma(self) -> None:
+        self.in_attesa.clear()
+
+
 def apri_sorgente(telecamera: TelecameraLocale, fps: float, sorgente_piccola: str | None, inizio: float):
     """FlussoDalVivo per le telecamere dal vivo, che salva i fotogrammi in CARTELLA_FOTOGRAMMI/<id> con i secondi da
     `inizio` (time.monotonic() dell'ora di inizio del programma). Per i file VideoRegistrato o, con la copia piccola
@@ -496,6 +533,9 @@ def apri_sorgente(telecamera: TelecameraLocale, fps: float, sorgente_piccola: st
     # nei messaggi il nome della telecamera: è quello che la famiglia conosce (Marco, 07/12)
     if e_dal_vivo(telecamera.sorgente):
         return FlussoDalVivo(telecamera.sorgente, fps, telecamera.nome, CARTELLA_FOTOGRAMMI / telecamera.id, inizio)
+    # una cartella di fotogrammi della modalità prova (casa.rivedi)
+    if Path(telecamera.sorgente).is_dir():
+        return CartellaDiFotogrammi(Path(telecamera.sorgente))
     if sorgente_piccola is not None:
         return VideoConCopiaPiccola(telecamera.sorgente, sorgente_piccola, fps, telecamera.nome)
     return VideoRegistrato(telecamera.sorgente, fps, telecamera.nome)
