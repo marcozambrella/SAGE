@@ -1388,10 +1388,21 @@ def main(argomenti: list | None = None) -> None:
     if scelte.apri_pagina and Path(scelte.configurazione).exists():
         print("Leave this window open: SAGE Home watches the cameras while it is open.")
         mostra_la_pagina(pagina, True)
+    # "Start SAGE Home" con le telecamere già collegate: si apre anche la web app, una volta (coordinatore, 09/12)
+    if not scelte.apri_pagina and Path(scelte.configurazione).exists():
+        apri_la_web_app()
     try:
         avvia(scelte, backend, pagina)
     finally:
         chiudi_pagina(pagina)
+
+
+def apri_la_web_app() -> None:
+    """La web app nel browser, se sage.env ne ha l'indirizzo (INDIRIZZO_WEB_APP, lo scrive la web app)."""
+    indirizzo = os.environ.get("INDIRIZZO_WEB_APP")
+    if indirizzo:
+        print("The SAGE web app opens in the browser.")
+        webbrowser.open(indirizzo)
 
 
 def avvia(scelte: argparse.Namespace, backend: Backend | None, pagina) -> None:
