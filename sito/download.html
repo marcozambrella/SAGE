@@ -19,7 +19,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f4f0ea" />
+    <meta name="theme-color" content="#e8f0f3" />
     <title>Download SAGE Home · SAGE</title>
     <meta
       name="description"
@@ -37,9 +37,6 @@
   <body>
     <!-- Icone (le stesse della web app), usate più sotto con <use href="#nome"> -->
     <svg class="nascosto" aria-hidden="true">
-      <symbol id="cuore" viewBox="0 0 24 24">
-        <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
-      </symbol>
       <symbol id="freccia" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
       <symbol id="scarica" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></symbol>
       <symbol id="telecamera" viewBox="0 0 24 24">
@@ -59,13 +56,21 @@
         <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
       </symbol>
       <symbol id="codice" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></symbol>
+      <!-- I tre sistemi, disegnati semplici con lo stesso tratto delle altre icone -->
+      <symbol id="windows" viewBox="0 0 24 24"><path d="M4 5.6l7-1v7H4zM13 4.3l7-1v8.3h-7zM4 13.4h7v7l-7-1zM13 13.4h7v7.3l-7-1z" /></symbol>
+      <symbol id="mac" viewBox="0 0 24 24">
+        <path d="M12 7.6c-1-.6-2.2-1-3.3-.9C6.3 6.9 4.5 9 4.5 12.1c0 4 2.6 8.4 4.8 8.4 1.1 0 1.6-.6 2.7-.6s1.6.6 2.7.6c2.2 0 4.8-4.4 4.8-8.4 0-3.1-1.8-5.2-4.2-5.4-1.1-.1-2.3.3-3.3.9z" />
+        <path d="M12 7.6c0-2.1 1.2-3.7 3-4.1" />
+      </symbol>
+      <symbol id="linux" viewBox="0 0 24 24">
+        <path d="M12 3c-2.4 0-3.7 2-3.7 4.5 0 1.5-.5 2.6-1.4 3.8C5.8 12.8 5 14.6 5 16.5 5 19.3 8 21 12 21s7-1.7 7-4.5c0-1.9-.8-3.7-1.9-5.2-.9-1.2-1.4-2.3-1.4-3.8C15.7 5 14.4 3 12 3z" />
+        <path d="M9.5 13.5c0 2.5 1 4.5 2.5 4.5s2.5-2 2.5-4.5M11 7.8h.01M13 7.8h.01M11 9.8l1 .8 1-.8" />
+      </symbol>
     </svg>
 
     <header class="testata">
       <a class="logo" href="index.html" aria-label="SAGE, home page">
-        <span class="logo-pallina"
-          ><svg class="icona"><use href="#cuore" /></svg
-        ></span>
+        <img class="logo-icona" src="logo.svg" alt="" width="46" height="46" />
         <span class="logo-nome">SAGE</span>
       </a>
       <nav class="menu" aria-label="Sections">
@@ -85,17 +90,24 @@
           camera), recognises falls, exits, drinks, medications, meals and nights, and sends only the events to your
           family's page in the SAGE web app. The video never leaves the house.
         </p>
-        <div class="pulsanti">
-          <a class="pulsante pulsante-principale" data-scarica href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-windows.zip">
-            <svg class="icona"><use href="#scarica" /></svg> <span>Download SAGE Home for Windows</span>
+        <!-- Tutti e tre sempre visibili (Marco, 08/12); lo script in fondo fa blu quello del sistema di chi legge -->
+        <div class="pulsanti scarica-sistemi" role="group" aria-label="Download SAGE Home">
+          <a class="pulsante pulsante-secondario pulsante-sistema" data-sistema="windows" href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-windows.zip">
+            <svg class="icona"><use href="#windows" /></svg>
+            <span><span class="pulsante-sistema-nome">Download for Windows</span><small>Windows 10 or 11</small></span>
           </a>
-          <a class="pulsante pulsante-secondario" href="#passi">Read the steps first</a>
+          <a class="pulsante pulsante-secondario pulsante-sistema" data-sistema="mac" href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-mac.zip">
+            <svg class="icona"><use href="#mac" /></svg>
+            <span><span class="pulsante-sistema-nome">Download for Mac</span><small>Apple chip, M1 or later</small></span>
+          </a>
+          <a class="pulsante pulsante-secondario pulsante-sistema" data-sistema="linux" href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-linux.zip">
+            <svg class="icona"><use href="#linux" /></svg>
+            <span><span class="pulsante-sistema-nome">Download for Linux</span><small>64-bit, with a desktop</small></span>
+          </a>
         </div>
         <p class="nota-fonte">
-          For <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-windows.zip">Windows</a>,
-          <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-mac.zip">Mac</a> and
-          <a href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-linux.zip">Linux</a>. About 45 MB: the program, the recognition models and
-          the start files. Free, for non-commercial use.
+          About 45 MB: the program, the recognition models and the start files. Free, for non-commercial use.
+          <a href="#passi">Read the steps first</a>.
         </p>
       </section>
 
@@ -493,7 +505,7 @@ SAGE Home is running. Leave this window open and the computer on.
     </footer>
     <script>
       // I link "Download SAGE Home" (data-scarica) puntano allo zip del sistema di chi legge: Windows se non si capisce,
-      // per esempio da un telefono. Gli altri sistemi restano nella riga sotto il pulsante.
+      // per esempio da un telefono. Gli altri sistemi restano accanto, nei tre pulsanti in alto.
       const ZIP = "https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-";
       const agente = navigator.userAgent;
       let sistema = "windows";
@@ -508,6 +520,14 @@ SAGE Home is running. Leave this window open and the computer on.
       for (const collegamento of document.querySelectorAll("[data-scarica]")) {
         collegamento.href = ZIP + sistema + ".zip";
         collegamento.querySelector("span").textContent = "Download SAGE Home for " + nomeSistema;
+      }
+      // Dei tre pulsanti in alto, quello del sistema di chi legge diventa il pulsante blu
+      for (const pulsante of document.querySelectorAll("[data-sistema]")) {
+        if (pulsante.dataset.sistema === sistema) {
+          pulsante.classList.remove("pulsante-secondario");
+          pulsante.classList.add("pulsante-principale");
+          pulsante.setAttribute("aria-current", "true");
+        }
       }
 
       // Arrivando da un link "Help" di SAGE Home (download.html#problem-...): il browser scorre alla scheda prima che

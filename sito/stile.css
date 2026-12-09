@@ -1,40 +1,57 @@
 /*
-  Sito vetrina di SAGE: lo stesso stile "puffy soft" della web app (forme gonfie, ombre morbide esterne e interne,
-  bianco latte e un accento caldo). Le variabili sono una copia di webapp/src/stile/variabili.css: il sito è un
-  progetto a parte, senza build, e non può importare i file della web app.
+  Sito vetrina di SAGE: lo stesso materiale "nuvola" della web app (vinile bianco opaco e morbido su un fondo chiaro e
+  freddo, il blu del logo per le azioni, ombre grigio blu, niente linee né cuciture). Le variabili sono una copia di
+  webapp/src/stile/variabili.css (Marco, 08/12: "il sito con la palette della web app, non più terracotta"): il sito
+  è un progetto a parte, senza build, e non può importare i file della web app.
 */
 :root {
-  --latte: #f4f0ea;
-  --latte-chiaro: #fcfaf7;
-  --latte-scuro: #e9e3db;
+  color-scheme: light;
+  --latte: #e8f0f3;
+  --latte-chiaro: #f8fbfc;
+  --latte-scuro: #dde6eb;
   --bianco: #ffffff;
-  --testo: #2f2a27;
-  --testo-secondario: #675e57;
-  --accento: #c0512f;
-  --accento-alto: #cb5b39;
-  --accento-basso: #b5482a;
-  --accento-chiaro: #e98a68;
-  --accento-tenue: #fbe3d8;
-  --accento-testo: #a8462a;
+  --testo: #232a33;
+  --testo-secondario: #4b5663;
+  --accento: #2365b5;
+  --accento-alto: #3576c4;
+  --accento-basso: #1b5499;
+  --accento-chiaro: #8fbdee;
+  --accento-tenue: #e3eefa;
+  --accento-testo: #1d5aa3;
+  --buono-fondo: #dcefdd;
+  --buono-testo: #1e6a32;
+  --attenzione-fondo: #fbebc6;
+  --attenzione-testo: #7a4f00;
   --critico-fondo: #f8d8d2;
   --critico-testo: #a1281c;
 
-  --ombra: 118, 90, 68;
+  --ombra: 44, 64, 86;
   --ombra-gonfia:
-    14px 18px 36px rgba(var(--ombra), 0.18),
-    -10px -10px 26px rgba(255, 255, 255, 0.9),
-    inset 6px 8px 14px rgba(255, 255, 255, 0.85),
-    inset -8px -10px 18px rgba(var(--ombra), 0.08);
+    inset 0 -4px 7px -2px rgba(255, 255, 255, 0.95),
+    inset 0 -18px 28px -20px rgba(var(--ombra), 0.16),
+    0 30px 60px -36px rgba(var(--ombra), 0.34),
+    0 10px 24px -16px rgba(var(--ombra), 0.16);
   --ombra-gonfia-piccola:
-    6px 8px 18px rgba(var(--ombra), 0.18),
-    -6px -6px 14px rgba(255, 255, 255, 0.9),
-    inset 3px 4px 8px rgba(255, 255, 255, 0.8),
-    inset -4px -5px 10px rgba(var(--ombra), 0.08);
+    inset 0 -3px 5px -1px rgba(255, 255, 255, 0.95),
+    inset 0 2px 3px rgba(255, 255, 255, 1),
+    0 12px 20px -12px rgba(var(--ombra), 0.42),
+    0 24px 40px -22px rgba(var(--ombra), 0.24);
+  --ombra-incavata:
+    inset 0 4px 10px rgba(var(--ombra), 0.13),
+    inset 0 -2px 4px rgba(255, 255, 255, 0.9);
   --ombra-accento:
-    8px 12px 24px rgba(181, 72, 42, 0.32),
-    -6px -6px 16px rgba(255, 255, 255, 0.85),
-    inset 3px 5px 8px rgba(255, 255, 255, 0.28),
-    inset -4px -6px 10px rgba(120, 36, 14, 0.22);
+    inset 0 -3px 5px -1px rgba(150, 200, 255, 0.7),
+    inset 0 2px 3px rgba(255, 255, 255, 0.35),
+    0 12px 20px -12px rgba(24, 76, 140, 0.6),
+    0 24px 40px -22px rgba(24, 76, 140, 0.4);
+  /* il vinile bianco dei pulsanti e delle sfere delle icone, come in gonfiabile.css */
+  --vinile: radial-gradient(130% 100% at 50% 0%, #ffffff 0%, #fbfcfd 36%, #e9eff4 72%, #d5dee6 100%);
+  --vinile-blu: radial-gradient(130% 100% at 50% 0%, #3374c4 0%, #2766b6 38%, #1f5ca6 72%, #184c8c 100%);
+  --sfera-icona: radial-gradient(circle at 50% 30%, #ffffff 0%, #f7f9fb 34%, #dfe6ec 76%, #d0d9e1 90%, #dde4ea 100%);
+  --ombra-sfera:
+    inset 0 -2px 3px rgba(255, 255, 255, 0.9),
+    0 8px 12px -7px rgba(var(--ombra), 0.45),
+    0 14px 22px -14px rgba(var(--ombra), 0.25);
 
   --raggio-grande: 36px;
   --raggio-medio: 26px;
@@ -62,10 +79,11 @@ body {
   line-height: 1.55;
   color: var(--testo);
   background-color: var(--latte);
+  /* il cielo pallido e freddo della web app, con un chiarore bianco in alto */
   background-image:
-    radial-gradient(70vmax 50vmax at 100% 0%, rgba(233, 138, 104, 0.22), transparent 70%),
-    radial-gradient(60vmax 60vmax at 0% 45%, rgba(190, 204, 224, 0.4), transparent 70%),
-    radial-gradient(60vmax 50vmax at 100% 100%, rgba(233, 138, 104, 0.16), transparent 70%);
+    radial-gradient(90vmax 60vmax at 50% -12%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #edf4f7 0%, #e3eef1 60%, #d9e8eb 100%);
+  background-attachment: fixed;
 }
 
 h1,
@@ -167,13 +185,13 @@ img {
 
 .pulsante-principale {
   color: var(--bianco);
-  background: linear-gradient(170deg, var(--accento-alto), var(--accento-basso));
+  background: var(--vinile-blu);
   box-shadow: var(--ombra-accento);
 }
 
 .pulsante-secondario {
   color: var(--testo);
-  background: linear-gradient(150deg, var(--bianco), var(--latte));
+  background: var(--vinile);
   box-shadow: var(--ombra-gonfia-piccola);
 }
 
@@ -181,6 +199,39 @@ img {
   min-height: 48px;
   padding: 0 20px;
   font-size: 17px;
+}
+
+/* I tre pulsanti di download, uno per sistema: icona, nome e una riga con cosa serve. Sul telefono uno sotto l'altro */
+.pulsante-sistema {
+  flex: 1 1 240px;
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 72px;
+  padding: 10px 24px;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.pulsante-sistema .icona {
+  width: 30px;
+  height: 30px;
+}
+
+.pulsante-sistema-nome {
+  display: block;
+}
+
+.pulsante-sistema small {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--carattere-testo);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--testo-secondario);
+}
+
+.pulsante-sistema.pulsante-principale small {
+  color: #e3eefa;
 }
 
 /* ---------- Testata ---------- */
@@ -194,7 +245,7 @@ img {
   align-items: center;
   gap: 20px;
   padding: 12px max(16px, calc((100% - var(--larghezza)) / 2 + 16px));
-  background: rgba(244, 240, 234, 0.9);
+  background: rgba(240, 246, 248, 0.9);
   backdrop-filter: blur(12px);
   box-shadow: 0 8px 24px rgba(var(--ombra), 0.08);
 }
@@ -207,15 +258,13 @@ img {
   text-decoration: none;
 }
 
-.logo-pallina {
-  display: grid;
-  place-items: center;
+/* la campanella color burro della web app (logo.svg, copia di webapp/src/logo.svg) */
+.logo-icona {
+  display: block;
   width: 46px;
   height: 46px;
-  border-radius: 50%;
-  color: var(--accento);
-  background: radial-gradient(circle at 32% 28%, var(--bianco) 35%, var(--latte-scuro) 100%);
-  box-shadow: var(--ombra-gonfia-piccola);
+  border-radius: 23%;
+  box-shadow: 0 8px 12px -4px rgba(var(--ombra), 0.3);
 }
 
 .logo-nome {
@@ -298,12 +347,12 @@ main {
   aspect-ratio: 390 / 760;
   padding: 12px;
   border-radius: 46px;
-  background: linear-gradient(150deg, var(--bianco), #efe9e1);
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdfe 55%, #eef3f7 100%);
   box-shadow:
-    22px 28px 50px rgba(var(--ombra), 0.24),
-    -14px -14px 34px rgba(255, 255, 255, 0.95),
-    inset -8px -10px 18px rgba(var(--ombra), 0.1),
-    inset 6px 8px 14px rgba(255, 255, 255, 0.9);
+    inset 0 -4px 7px -2px rgba(255, 255, 255, 0.95),
+    inset 0 -18px 28px -20px rgba(var(--ombra), 0.18),
+    0 40px 70px -36px rgba(var(--ombra), 0.42),
+    0 12px 28px -16px rgba(var(--ombra), 0.2);
 }
 
 .schermo img {
@@ -357,7 +406,7 @@ main {
   position: relative;
   padding: 28px;
   border-radius: var(--raggio-grande);
-  background: linear-gradient(150deg, var(--latte-chiaro) 0%, #f6f2ec 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdfe 55%, #f2f6f9 100%);
   box-shadow: var(--ombra-gonfia);
 }
 
@@ -376,8 +425,8 @@ main {
   height: 52px;
   border-radius: 50%;
   color: var(--accento-testo);
-  background: radial-gradient(circle at 30% 25%, var(--bianco), var(--accento-tenue) 75%);
-  box-shadow: var(--ombra-gonfia-piccola);
+  background: var(--sfera-icona);
+  box-shadow: var(--ombra-sfera);
 }
 
 .bolla-grande {
@@ -454,8 +503,8 @@ main {
   height: 20px;
   margin-left: -10px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, var(--accento-chiaro), var(--accento));
-  box-shadow: 3px 4px 8px rgba(181, 72, 42, 0.3);
+  background: radial-gradient(circle at 50% 30%, var(--accento-chiaro), var(--accento));
+  box-shadow: 0 6px 10px -4px rgba(24, 76, 140, 0.45);
   z-index: 1;
 }
 
@@ -576,11 +625,11 @@ main {
   display: grid;
   gap: 28px;
   padding: 40px 32px;
-  background: linear-gradient(150deg, #fff8f4, var(--accento-tenue));
+  background: linear-gradient(180deg, #f8fbff 0%, var(--accento-tenue) 100%);
 }
 
 .privacy .bolla {
-  background: radial-gradient(circle at 30% 25%, var(--bianco), #f8d4c5 80%);
+  background: radial-gradient(circle at 50% 30%, #ffffff 0%, #eef5fd 40%, #cfe0f3 90%);
 }
 
 /* Nella guida di download il riquadro ha paragrafi invece dell'elenco */
@@ -666,7 +715,7 @@ main {
   padding: 14px 18px;
   border-radius: var(--raggio-medio);
   background: var(--latte-scuro);
-  box-shadow: inset 3px 4px 8px rgba(var(--ombra), 0.14);
+  box-shadow: var(--ombra-incavata);
   font-size: 15px;
 }
 
@@ -689,7 +738,7 @@ kbd {
   border-radius: 8px;
   text-align: center;
   color: var(--testo);
-  background: linear-gradient(150deg, var(--bianco), var(--latte));
+  background: var(--vinile);
   box-shadow: var(--ombra-gonfia-piccola);
 }
 

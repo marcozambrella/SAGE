@@ -3,7 +3,7 @@
 # Il sito è statico (niente build): gh-pages contiene esattamente ciò che si vede online, senza il codice del repo.
 #
 # Cosa fa:
-#   1. copia le due pagine (index.html e la guida download.html), stile.css e favicon.svg di questa cartella;
+#   1. copia le due pagine (index.html e la guida download.html), stile.css, favicon.svg e logo.svg di questa cartella;
 #   2. aggiunge le schermate della web app da runs/sito-immagini/ (fuori da git: nel repo solo codice);
 #   3. mette l'indirizzo della web app su Render al posto di __WEB_APP__; se non c'è ancora, toglie i collegamenti
 #      alla web app (righe con data-web-app) e lascia la frase "in arrivo" (righe con data-senza-web-app);
@@ -15,7 +15,7 @@
 #       INDIRIZZO_WEB_APP=https://... sito/pubblica.sh    con i collegamenti alla web app
 set -euo pipefail
 
-FILE_DEL_SITO=(index.html download.html stile.css favicon.svg)
+FILE_DEL_SITO=(index.html download.html stile.css favicon.svg logo.svg)
 PAGINE=(index.html download.html)
 solo_prova=false
 if [ "${1:-}" = "--prova" ]; then
