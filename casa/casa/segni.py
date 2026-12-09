@@ -11,8 +11,9 @@ durano minuti.
 from contratti.configurazione import TelecameraLocale
 
 from casa.bevuta import TIPI_DA_CLASSE, in_mano
+from casa.farmaco import FATTORE_ZONA_PORTAPILLOLE
 from casa.percezione import Osservazione, Persona
-from casa.scheletro import polsi
+from casa.scheletro import mani
 from casa.uscita import FATTORE_ZONA_PORTA
 from casa.zone import dentro_zona, zona_allargata, zona_della_persona, zone_del_portone, zone_del_tipo
 
@@ -23,7 +24,9 @@ class RilevatoreSegni:
         nomi = telecamera.analizzatori
         self.portapillole = []
         if "farmaco" in nomi:
-            self.portapillole = zone_del_tipo(telecamera, "portapillole")
+            # come la presa dell'analizzatore farmaco: il punto della mano nella zona allargata (coordinatore, 09/12)
+            for zona in zone_del_tipo(telecamera, "portapillole"):
+                self.portapillole.append(zona_allargata(zona, FATTORE_ZONA_PORTAPILLOLE))
         self.porte = []
         if "uscita" in nomi:
             for zona in zone_del_portone(telecamera, portone_zona_id):
@@ -44,9 +47,9 @@ class RilevatoreSegni:
         return segno
 
     def mano_nel_portapillole(self, persona: Persona, larghezza: int, altezza: int) -> bool:
-        for polso in polsi(persona):
+        for mano in mani(persona):
             for zona in self.portapillole:
-                if dentro_zona(float(polso[0]), float(polso[1]), zona, larghezza, altezza):
+                if dentro_zona(float(mano[0]), float(mano[1]), zona, larghezza, altezza):
                     return True
         return False
 

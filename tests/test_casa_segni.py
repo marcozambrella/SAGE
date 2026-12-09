@@ -64,6 +64,9 @@ def test_persona_nella_zona_porta():
 
 def test_mano_nella_zona_portapillole():
     assert RilevatoreSegni(CUCINA, None).c_e_un_segno(osservazione(0, [persona(100, polso=(180, 10))]))
+    # zona allargata di 1,5 come la presa (coordinatore, 09/12): da x 137,5 invece di 150
+    assert RilevatoreSegni(CUCINA, None).c_e_un_segno(osservazione(0, [persona(100, polso=(142, 10))]))
+    assert not RilevatoreSegni(CUCINA, None).c_e_un_segno(osservazione(0, [persona(100, polso=(130, 10))]))
 
 
 def test_contenitore_in_mano():
