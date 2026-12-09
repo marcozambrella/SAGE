@@ -15,7 +15,8 @@ import numpy as np
 import pytest
 
 from casa import collega
-from casa.collega import (Richiesta, ServerPagina, Stato, apri_pagina, con_credenziali, risponde_rtsp,
+from casa.collega import (Richiesta, ServerPagina, Stato, aspetta_il_salvataggio, avvia_pagina, chi_ha_la_pagina,
+                          chiudi_pagina, con_credenziali, risponde_rtsp,
                           trova_indirizzo, zone_richieste)
 from casa.configurazione import leggi_configurazione, leggi_zone
 from contratti.configurazione import TelecameraPrevista
@@ -206,25 +207,26 @@ def porta_libera() -> int:
     return porta
 
 
-def test_prima_volta_la_pagina_si_chiude_dopo_il_salvataggio(tmp_path):
-    # come la apre il programma di casa alla prima accensione: apri_pagina torna appena le telecamere sono salvate
+def test_prima_volta_si_parte_dopo_il_salvataggio_e_la_pagina_resta(tmp_path):
+    # come la apre SAGE Home alla prima accensione: aspetta_il_salvataggio torna appena le telecamere sono salvate,
+    # e la pagina resta accesa (coordinatore, 09/12)
     porta = porta_libera()
+    server = avvia_pagina(BackendFinto(200), str(tmp_path / "configurazione.json"), str(tmp_path / "zone.json"),
+                          porta, True)
     finito = threading.Event()
 
-    def pagina_della_prima_volta():
-        apri_pagina(BackendFinto(200), str(tmp_path / "configurazione.json"), str(tmp_path / "zone.json"), porta,
-                    False, True)
+    def prima_accensione():
+        aspetta_il_salvataggio(server, False)
         finito.set()
 
-    threading.Thread(target=pagina_della_prima_volta, daemon=True).start()
+    threading.Thread(target=prima_accensione, daemon=True).start()
     indirizzo = "http://127.0.0.1:" + str(porta)
     risposta = None
     for _ in range(50):
-        try:
-            risposta = json.loads(chiedi(indirizzo + "/api/telecamere")[1])
+        risposta = json.loads(chiedi(indirizzo + "/api/telecamere")[1])
+        if risposta["prima_volta"]:
             break
-        except OSError:
-            time.sleep(0.1)
+        time.sleep(0.1)
     assert risposta["prima_volta"] is True
     assert not finito.is_set()
     scelte = [{"id": "cucina", "sorgente": "0", "sorgente_piccola": None, "zone": []}]
@@ -232,6 +234,93 @@ def test_prima_volta_la_pagina_si_chiude_dopo_il_salvataggio(tmp_path):
     assert json.loads(contenuto)["prima_volta"] is True
     assert finito.wait(5)
     assert (tmp_path / "configurazione.json").exists()
+    # la pagina c'è ancora, ora per cambiare telecamere e zone mentre SAGE Home gira
+    assert json.loads(chiedi(indirizzo + "/api/telecamere")[1])["prima_volta"] is False
+    assert json.loads(chiedi(indirizzo + "/api/programma")[1]) == {"programma": "sage-home"}
+    chiudi_pagina(server)
+
+
+def test_la_porta_della_pagina_e_la_serratura(tmp_path):
+    # due copie: la seconda non prende la porta e sa chi la tiene
+    porta = porta_libera()
+    prima = avvia_pagina(None, str(tmp_path / "c.json"), str(tmp_path / "z.json"), porta, False)
+    assert prima is not None
+    assert avvia_pagina(None, str(tmp_path / "c.json"), str(tmp_path / "z.json"), porta, True) is None
+    assert chi_ha_la_pagina(porta) == "collega"
+    # senza chiave l'elenco non arriva: la pagina spiega cosa manca
+    risposta = json.loads(chiedi("http://127.0.0.1:" + str(porta) + "/api/telecamere")[1])
+    assert risposta["aiuto"] == "problem-key"
+    chiudi_pagina(prima)
+    assert chi_ha_la_pagina(porta) is None
+    seconda = avvia_pagina(None, str(tmp_path / "c.json"), str(tmp_path / "z.json"), porta, True)
+    assert seconda is not None
+    chiudi_pagina(seconda)
+
+
+def test_sec_fetch_site_solo_dalla_pagina(pagina):
+    # con la porta fissa ogni sito sa dove trovarla: le API rispondono solo alla pagina stessa o all'indirizzo
+    # scritto a mano; la pagina si può aprire da un link (la web app: "Edit cameras and zones")
+    indirizzo, stato = pagina
+    codice, contenuto = chiedi(indirizzo + "/api/telecamere", intestazioni={"Sec-Fetch-Site": "cross-site"})
+    assert codice == 403
+    codice, contenuto = chiedi(indirizzo + "/api/telecamere", intestazioni={"Sec-Fetch-Site": "same-site"})
+    assert codice == 403
+    scelte = [{"id": "cucina", "sorgente": "0", "sorgente_piccola": None, "zone": []}]
+    codice, contenuto = chiedi(indirizzo + "/api/salva", {"telecamere": scelte}, {"Sec-Fetch-Site": "cross-site"})
+    assert codice == 403
+    assert chiedi(indirizzo + "/api/telecamere", intestazioni={"Sec-Fetch-Site": "same-origin"})[0] == 200
+    assert chiedi(indirizzo + "/api/telecamere", intestazioni={"Sec-Fetch-Site": "none"})[0] == 200
+    assert chiedi(indirizzo + "/", intestazioni={"Sec-Fetch-Site": "cross-site"})[0] == 200
+
+
+class CatturaFinta:
+    """Al posto di una webcam vera: chiusa (già presa da un altro programma) o un video che non finisce mai."""
+
+    def __init__(self, aperta: bool):
+        self.aperta = aperta
+
+    def isOpened(self) -> bool:
+        return self.aperta
+
+    def read(self):
+        time.sleep(0.01)
+        return True, np.zeros((48, 64, 3), np.uint8)
+
+    def release(self) -> None:
+        self.aperta = False
+
+
+def apertura_che_non_riesce(sorgente: str) -> CatturaFinta:
+    return CatturaFinta(False)
+
+
+def apertura_che_riesce(sorgente: str) -> CatturaFinta:
+    return CatturaFinta(True)
+
+
+def test_webcam_usata_da_sage_home(monkeypatch, tmp_path):
+    # niente webcam vere nei test: l'apertura non riesce, come con la webcam già presa da SAGE Home
+    monkeypatch.setattr(collega, "apri", apertura_che_non_riesce)
+    dentro = Stato(BackendFinto(200), str(tmp_path / "c.json"), str(tmp_path / "z.json"), False, True)
+    risposta = dentro.prova("cucina", "0")
+    assert not risposta["ok"]
+    assert risposta["errore"].startswith("SAGE Home is using this webcam")
+    da_sola = Stato(BackendFinto(200), str(tmp_path / "c.json"), str(tmp_path / "z.json"))
+    assert da_sola.prova("cucina", "0")["errore"].startswith("No picture from this webcam")
+
+
+def test_anteprima_dimenticata_si_chiude(monkeypatch, pagina):
+    # pagina chiusa senza salvare: dopo SECONDI_ANTEPRIMA_SENZA_PAGINA l'anteprima libera la telecamera
+    monkeypatch.setattr(collega, "SECONDI_ANTEPRIMA_SENZA_PAGINA", 0.2)
+    monkeypatch.setattr(collega, "apri", apertura_che_riesce)
+    indirizzo, stato = pagina
+    assert json.loads(chiedi(indirizzo + "/api/prova", {"id": "cucina", "sorgente": "rtsp://finta"})[1])["ok"]
+    assert chiedi(indirizzo + "/api/immagine/cucina")[0] == 200
+    scadenza = time.monotonic() + 5
+    while stato.immagine("cucina") is not None and time.monotonic() < scadenza:
+        time.sleep(0.1)
+    assert stato.immagine("cucina") is None
+    assert chiedi(indirizzo + "/api/immagine/cucina")[0] == 404
 
 
 def rispondi_una_volta(presa: socket.socket, risposta: bytes) -> None:

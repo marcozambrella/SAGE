@@ -3,7 +3,7 @@ tecnici non capisco"):
 - ogni problema ha un messaggio semplice con il link alla sua voce della guida (sito/download.html, sezione problemi);
 - niente avvisi tecnici di OpenCV e FFmpeg;
 - la chiave sage.env si trova anche nella cartella Download, dove la mette il browser;
-- il PC non va in sospensione mentre SAGE Home gira, e SAGE Home non parte due volte;
+- il PC non va in sospensione mentre SAGE Home gira;
 - un errore inatteso non mostra il traceback: lo salva in un file da mandare a chi aiuta la famiglia.
 """
 
@@ -12,7 +12,6 @@ import datetime
 import os
 from pathlib import Path
 import shutil
-import socket
 import subprocess
 import sys
 import traceback
@@ -20,8 +19,10 @@ import traceback
 import cv2
 
 GUIDA = "https://marcozambrella.github.io/SAGE/download.html"
-# Porta di 127.0.0.1 usata come serratura: se è già presa, un altro SAGE Home sta girando.
-PORTA_UN_SOLO_SAGE = 48731
+# La pagina per collegare le telecamere, sempre sulla stessa porta di 127.0.0.1 (coordinatore, 09/12: la web app e
+# la guida portano a http://127.0.0.1:48731/). SAGE Home la serve mentre gira: la porta presa è anche la serratura
+# che tiene aperta una copia sola (collega.avvia_pagina).
+PORTA_PAGINA = 48731
 FILE_ERRORI = "sage-home-errors.txt"
 # Per SetThreadExecutionState di Windows: resta valido finché il programma gira, il PC non va in sospensione.
 ES_CONTINUOUS = 0x80000000
@@ -99,17 +100,6 @@ def tieni_sveglio() -> None:
         comando = ["systemd-inhibit", "--what=sleep", "--who=SAGE Home", "--why=Watching the cameras", "--mode=block",
                    "tail", "--pid=" + pid, "-f", "/dev/null"]
         subprocess.Popen(comando, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def un_solo_sage() -> socket.socket | None:
-    """La serratura: None se un altro SAGE Home è già aperto. La presa va tenuta aperta finché il programma gira."""
-    presa = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        presa.bind(("127.0.0.1", PORTA_UN_SOLO_SAGE))
-    except OSError:
-        presa.close()
-        return None
-    return presa
 
 
 def esegui_con_aiuto(principale) -> None:

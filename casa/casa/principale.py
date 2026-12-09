@@ -35,14 +35,14 @@ from contratti.eventi import TIPI_URGENTI
 
 from casa import diagnostica
 from casa.agitazione import AnalizzatoreAgitazione
-from casa.aiuto import aiuto, silenzia_avvisi, tieni_sveglio, trova_chiave, un_solo_sage
+from casa.aiuto import PORTA_PAGINA, aiuto, silenzia_avvisi, tieni_sveglio, trova_chiave
 from casa.alzata_notturna import AnalizzatoreAlzataNotturna, AnalizzatorePresenzaNotturna
 from casa.bagno import AnalizzatoreBagno
 from casa.bevuta import AnalizzatoreBevuta
 from casa.bottiglia_giorno import AnalizzatoreBottigliaGiorno
 from casa.caduta import AnalizzatoreCaduta, in_piedi
 from casa.classificatore_cadute import ClassificatoreCadute
-from casa.collega import apri_pagina
+from casa.collega import aspetta_il_salvataggio, avvia_pagina, chi_ha_la_pagina, chiudi_pagina, indirizzo_della_pagina
 from casa.configurazione import aggiungi_zone, dentro_fascia, leggi_configurazione
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
 from casa.impostazioni import (CARTELLA_FOTO_SCARICATE, ControlloImpostazioni, aspetta_personalizzazione,
@@ -1095,30 +1095,37 @@ def main(argomenti: list | None = None) -> None:
     scelte = lettore.parse_args(argomenti)
 
     silenzia_avvisi()
-    # una copia sola (Marco, 07/12): due SAGE Home manderebbero ogni evento due volte e si contenderebbero la webcam
-    serratura = un_solo_sage()
-    if serratura is None:
-        print("SAGE Home is already running in another window: there is no need to start it again. "
-              + aiuto("problem-already"))
-        return
-    try:
-        avvia(scelte)
-    finally:
-        serratura.close()
-
-
-def avvia(scelte: argparse.Namespace) -> None:
     print("SAGE Home is starting.")
     # casa di un cliente: la chiave scaricata dal browser si prende anche dalla cartella Download (Marco, 07/12)
     if Path(scelte.env).name == "sage.env":
         trova_chiave(scelte.env)
     backend = leggi_backend(scelte.env)
+    # la pagina delle telecamere sempre accesa su 127.0.0.1:48731 (coordinatore, 09/12), anche tra un riavvio e
+    # l'altro. La sua porta è la serratura: una copia sola (Marco, 07/12: due SAGE Home manderebbero ogni evento due
+    # volte e si contenderebbero la webcam)
+    pagina = avvia_pagina(backend, scelte.configurazione, scelte.zone, PORTA_PAGINA, True)
+    if pagina is None:
+        if chi_ha_la_pagina(PORTA_PAGINA) == "collega":
+            print("The Connect cameras window is open: save the cameras there and close that window, then start "
+                  "SAGE Home again. " + aiuto("problem-already"))
+        else:
+            print("SAGE Home is already running in another window: there is no need to start it again. "
+                  + aiuto("problem-already"))
+        return
+    try:
+        avvia(scelte, backend, pagina)
+    finally:
+        chiudi_pagina(pagina)
+
+
+def avvia(scelte: argparse.Namespace, backend: Backend | None, pagina) -> None:
     if not Path(scelte.configurazione).exists():
         # prima volta: si collegano le telecamere nella pagina e poi si parte, senza un altro comando
         if backend is None:
             raise SystemExit(MESSAGGIO_SENZA_CHIAVE)
         print("No cameras connected yet: a page opens in the browser to connect them.")
-        apri_pagina(backend, scelte.configurazione, scelte.zone, 0, True, True)
+        aspetta_il_salvataggio(pagina, True)
+    print("To change the cameras or their zones: " + indirizzo_della_pagina(PORTA_PAGINA))
     tieni_sveglio()
     while True:
         cambiate = esegui(scelte, backend)

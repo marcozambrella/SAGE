@@ -10,7 +10,7 @@ import pytest
 
 import casa.aiuto
 import casa.impostazioni
-from casa.aiuto import esegui_con_aiuto, tieni_sveglio, trova_chiave, un_solo_sage
+from casa.aiuto import esegui_con_aiuto, tieni_sveglio, trova_chiave
 from casa.impostazioni import ControlloImpostazioni
 from casa.invio import Backend
 from contratti.configurazione import Personalizzazione
@@ -83,16 +83,6 @@ def test_linux_tenuto_sveglio_finche_sage_gira(monkeypatch):
     assert lanciati[0][0] == "systemd-inhibit"
     assert "--what=sleep" in lanciati[0]
     assert "--pid=" + str(os.getpid()) in lanciati[0]
-
-
-def test_un_solo_sage():
-    prima = un_solo_sage()
-    assert prima is not None
-    assert un_solo_sage() is None
-    prima.close()
-    seconda = un_solo_sage()
-    assert seconda is not None
-    seconda.close()
 
 
 def test_errore_inatteso_spiegato_e_salvato(tmp_path, monkeypatch, capsys):

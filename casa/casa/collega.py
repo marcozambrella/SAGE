@@ -5,8 +5,11 @@ programma di casa legge all'avvio. Dal server arrivano solo nomi, stanze e anali
 
 Uso, nella cartella del programma di casa (sage.env scaricato dalla pagina Cameras della web app):
     uv run python -m casa.collega --env sage.env
-La prima volta la apre da solo anche il programma di casa, se non trova configurazione.json: dopo il salvataggio la
-pagina si chiude e il programma parte (apri_pagina con fino_al_salvataggio).
+La pagina è sempre su http://127.0.0.1:48731/ (coordinatore, 09/12: il pulsante "Edit cameras and zones" della web
+app e la guida portano lì). Mentre SAGE Home gira la serve SAGE Home stesso (avvia_pagina in principale.py): la porta è
+anche la serratura che tiene aperta una copia sola. La prima volta, senza configurazione.json, SAGE Home la apre nel
+browser e parte al salvataggio (aspetta_il_salvataggio); dopo, quando la famiglia salva, SAGE Home vede i file nuovi e
+riparte da solo. "Connect cameras" con SAGE Home già aperto apre solo il browser; senza SAGE Home serve la pagina lui.
 Da dove può arrivare il video:
 - telecamera IP: si cercano nella rete di casa gli apparecchi con la porta RTSP aperta; con utente e password della
   telecamera si provano gli indirizzi delle marche più diffuse, con il flusso piccolo per lo standby se c'è;
@@ -26,6 +29,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -35,7 +39,7 @@ from dotenv import load_dotenv
 
 from contratti.configurazione import ConfigurazioneCasa, Personalizzazione, TelecameraLocale, TelecameraPrevista, Zona
 
-from casa.aiuto import aiuto, esegui_con_aiuto, silenzia_avvisi, trova_chiave
+from casa.aiuto import PORTA_PAGINA, aiuto, esegui_con_aiuto, silenzia_avvisi, trova_chiave
 from casa.configurazione import leggi_configurazione, leggi_zone, salva_zone
 from casa.impostazioni import PERCORSO_PERSONALIZZAZIONE
 from casa.invio import Backend
@@ -63,6 +67,13 @@ FILI_RICERCA = 64
 WEBCAM_DA_PROVARE = 3
 # Le immagini per la pagina: più piccole del flusso, si mandano più veloci (le zone si salvano da 0 a 1).
 LARGHEZZA_IMMAGINE = 960
+# Un'anteprima che la pagina non chiede da tanto (pagina chiusa senza salvare) si chiude da sola: dentro SAGE Home la
+# pagina resta accesa per giorni e una webcam aperta qui non la potrebbe usare SAGE Home
+SECONDI_ANTEPRIMA_SENZA_PAGINA = 60.0
+# Le richieste a /api/* che il browser dice partite dalla pagina stessa o scritte a mano (Sec-Fetch-Site)
+SITI_CONSENTITI = ("same-origin", "none")
+MESSAGGIO_SENZA_CHIAVE = ("Your home's key (sage.env) is missing: download it from the Cameras page of the web app. "
+                          "SAGE Home finds it in the Downloads folder or in its own folder.")
 
 
 def leggi_chiave(percorso_env: str) -> Backend | None:
@@ -105,6 +116,8 @@ class Anteprima:
         self.cattura = cattura
         self.ultima = prima_immagine
         self.persa = False
+        self.dimenticata = False      # chiusa da sola: la pagina non la chiedeva più
+        self.ultima_richiesta = time.monotonic()
         self.serratura = threading.Lock()
         self.fermo = threading.Event()
         self.lettore = threading.Thread(target=self.ricevi, daemon=True)
@@ -112,6 +125,9 @@ class Anteprima:
 
     def ricevi(self) -> None:
         while not self.fermo.is_set():
+            if time.monotonic() - self.ultima_richiesta > SECONDI_ANTEPRIMA_SENZA_PAGINA:
+                self.dimenticata = True
+                break
             riuscito, immagine = self.cattura.read()
             if not riuscito:
                 self.persa = True
@@ -122,6 +138,7 @@ class Anteprima:
 
     def jpeg(self) -> bytes:
         """L'ultima immagine in JPEG, al massimo LARGHEZZA_IMMAGINE pixel di larghezza."""
+        self.ultima_richiesta = time.monotonic()
         with self.serratura:
             immagine = self.ultima
         altezza, larghezza = immagine.shape[:2]
@@ -280,11 +297,13 @@ def zone_richieste(prevista: TelecameraPrevista) -> list[str]:
 class Stato:
     """Quello che la pagina condivide tra una richiesta e l'altra."""
 
-    def __init__(self, backend: Backend, percorso_configurazione: str, percorso_zone: str,
-                 prima_volta: bool = False):
+    def __init__(self, backend: Backend | None, percorso_configurazione: str, percorso_zone: str,
+                 prima_volta: bool = False, dentro_sage: bool = False):
         self.backend = backend
         # aperta dal programma di casa alla prima accensione: dopo il salvataggio il programma parte da solo
         self.prima_volta = prima_volta
+        # servita da SAGE Home che gira (non da "Connect cameras" da solo): le sue webcam sono già in uso
+        self.dentro_sage = dentro_sage
         self.salvato = threading.Event()
         self.percorso_configurazione = percorso_configurazione
         self.percorso_zone = percorso_zone
@@ -294,6 +313,9 @@ class Stato:
 
     def telecamere(self) -> dict:
         """Le telecamere della web app con quello che c'è già sul PC (indirizzi e zone), o il problema da mostrare."""
+        if self.backend is None:
+            # SAGE Home senza sage.env (casa demo con le impostazioni nel file): l'elenco viene dal server
+            return {"errore": MESSAGGIO_SENZA_CHIAVE, "aiuto": "problem-key"}
         codice, contenuto = self.backend.scarica(PERCORSO_PERSONALIZZAZIONE)
         if codice == 401:
             return {"errore": "The key in sage.env is not valid any more: download sage.env again from the Cameras "
@@ -365,6 +387,12 @@ class Stato:
             riuscito, immagine = cattura.read()
         if not riuscito:
             cattura.release()
+            if sorgente.isdigit() and self.dentro_sage:
+                # una webcam la può usare un programma alla volta, e questa pagina è dentro SAGE Home
+                return {"ok": False, "errore": "SAGE Home is using this webcam, so this page cannot show it. To "
+                                               "change its zones: close the SAGE Home window, double-click Connect "
+                                               "cameras, save, then start SAGE Home again.",
+                        "aiuto": "problem-webcam"}
             if sorgente.isdigit():
                 # una webcam la può usare un programma alla volta
                 return {"ok": False, "errore": "No picture from this webcam. If SAGE Home or another program "
@@ -378,9 +406,12 @@ class Stato:
 
     def immagine(self, telecamera_id: str) -> Anteprima | None:
         with self.serratura:
-            if telecamera_id in self.anteprime:
-                return self.anteprime[telecamera_id]
-        return None
+            if telecamera_id not in self.anteprime:
+                return None
+            if self.anteprime[telecamera_id].dimenticata:
+                self.anteprime.pop(telecamera_id)
+                return None
+            return self.anteprime[telecamera_id]
 
     def salva(self, scelte: list) -> dict:
         """configurazione.json con le telecamere che hanno un indirizzo, zone.json con le zone di tutte."""
@@ -411,6 +442,9 @@ class Stato:
         testo = configurazione.model_dump_json(indent=2, exclude_none=True)
         Path(self.percorso_configurazione).write_text(testo, encoding="utf-8")
         salva_zone(self.percorso_zone, zone)
+        if self.dentro_sage:
+            # SAGE Home riparte con le telecamere salvate: le webcam aperte qui gli servono libere
+            self.ferma()
         self.salvato.set()
         return {"errore": "", "salvate": len(telecamere), "senza_indirizzo": senza_indirizzo,
                 "prima_volta": self.prima_volta}
@@ -425,6 +459,8 @@ class Stato:
 
 class ServerPagina(ThreadingHTTPServer):
     stato: Stato
+    # la porta è anche la serratura di SAGE Home: su Windows SO_REUSEADDR lascerebbe aprirla a due programmi
+    allow_reuse_address = sys.platform != "win32"
 
 
 class Richiesta(BaseHTTPRequestHandler):
@@ -448,6 +484,13 @@ class Richiesta(BaseHTTPRequestHandler):
             if origine == "http://" + consentito:
                 return True
         return False
+
+    def dalla_pagina(self) -> bool:
+        """Per /api/*: con la porta fissa ogni sito sa dove trovare la pagina. Il browser dice da dove parte la
+        richiesta (Sec-Fetch-Site): solo dalla pagina stessa o dall'indirizzo scritto a mano. Senza l'intestazione
+        (browser vecchi, programmi) restano i controlli di Host e Origin."""
+        sito = self.headers.get("Sec-Fetch-Site")
+        return sito is None or sito in SITI_CONSENTITI
 
     def rispondi(self, codice: int, tipo: str, contenuto: bytes, intestazioni: dict | None = None) -> None:
         self.send_response(codice)
@@ -474,13 +517,19 @@ class Richiesta(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(lunghezza))
 
     def do_GET(self) -> None:
-        if not self.chiamato_da_qui():
+        percorso = urllib.parse.urlsplit(self.path).path
+        if not self.chiamato_da_qui() or (percorso.startswith("/api/") and not self.dalla_pagina()):
             self.rispondi(403, "text/plain", b"forbidden")
             return
         stato = self.server.stato
-        percorso = urllib.parse.urlsplit(self.path).path
         if percorso == "/":
             self.rispondi(200, "text/html; charset=utf-8", PAGINA.read_bytes())
+        elif percorso == "/api/programma":
+            # chi tiene la porta: SAGE Home che parte lo chiede per spiegare perché non può partire
+            programma = "collega"
+            if stato.dentro_sage:
+                programma = "sage-home"
+            self.rispondi_json({"programma": programma})
         elif percorso == "/api/telecamere":
             self.rispondi_json(stato.telecamere())
         elif percorso == "/api/cerca":
@@ -499,7 +548,7 @@ class Richiesta(BaseHTTPRequestHandler):
             self.rispondi(404, "text/plain", b"not found")
 
     def do_POST(self) -> None:
-        if not self.chiamato_da_qui():
+        if not self.chiamato_da_qui() or not self.dalla_pagina():
             self.rispondi(403, "text/plain", b"forbidden")
             return
         stato = self.server.stato
@@ -514,31 +563,56 @@ class Richiesta(BaseHTTPRequestHandler):
             self.rispondi(404, "text/plain", b"not found")
 
 
-def apri_pagina(backend: Backend, percorso_configurazione: str, percorso_zone: str, porta: int, apri_browser: bool,
-                fino_al_salvataggio: bool) -> None:
-    """Serve la pagina su 127.0.0.1. Con fino_al_salvataggio (prima accensione del programma di casa) si ferma al
-    primo salvataggio riuscito e chiude le telecamere, che servono al programma; altrimenti finché si chiude la
-    finestra."""
-    # solo 127.0.0.1: dagli altri apparecchi della rete la pagina non si vede
-    server = ServerPagina(("127.0.0.1", porta), Richiesta)
-    server.stato = Stato(backend, percorso_configurazione, percorso_zone, fino_al_salvataggio)
-    indirizzo = "http://127.0.0.1:" + str(server.server_address[1]) + "/"
+def avvia_pagina(backend: Backend | None, percorso_configurazione: str, percorso_zone: str, porta: int,
+                 dentro_sage: bool) -> ServerPagina | None:
+    """Il server della pagina in un thread, solo su 127.0.0.1 (dagli altri apparecchi della rete non si vede). None se
+    la porta è già presa: SAGE Home o "Connect cameras" sono già aperti."""
+    try:
+        server = ServerPagina(("127.0.0.1", porta), Richiesta)
+    except OSError:
+        return None
+    server.stato = Stato(backend, percorso_configurazione, percorso_zone, False, dentro_sage)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def indirizzo_della_pagina(porta: int) -> str:
+    return "http://127.0.0.1:" + str(porta) + "/"
+
+
+def mostra_la_pagina(server: ServerPagina, apri_browser: bool) -> None:
+    indirizzo = indirizzo_della_pagina(server.server_address[1])
     print("Camera setup page: " + indirizzo)
     print("If the browser did not open by itself, copy that address into it.")
     if apri_browser:
         webbrowser.open(indirizzo)
+
+
+def aspetta_il_salvataggio(server: ServerPagina, apri_browser: bool) -> None:
+    """Prima accensione di SAGE Home: apre la pagina e torna al primo salvataggio riuscito, con le anteprime chiuse
+    (le telecamere servono al programma). La pagina resta accesa."""
+    server.stato.prima_volta = True
+    server.stato.salvato.clear()
+    mostra_la_pagina(server, apri_browser)
+    server.stato.salvato.wait()
+    server.stato.ferma()
+    server.stato.prima_volta = False
+    print("Cameras saved.")
+
+
+def chiudi_pagina(server: ServerPagina) -> None:
+    server.shutdown()
+    server.stato.ferma()
+    server.server_close()
+
+
+def chi_ha_la_pagina(porta: int) -> str | None:
+    """Chi tiene la porta della pagina: "sage-home", "collega", o None se non risponde come la pagina."""
     try:
-        if fino_al_salvataggio:
-            filo = threading.Thread(target=server.serve_forever, daemon=True)
-            filo.start()
-            server.stato.salvato.wait()
-            server.shutdown()
-            print("Cameras saved.")
-        else:
-            server.serve_forever()
-    finally:
-        server.stato.ferma()
-        server.server_close()
+        with urllib.request.urlopen(indirizzo_della_pagina(porta) + "api/programma", timeout=2) as risposta:
+            return json.loads(risposta.read())["programma"]
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def main(argomenti: list | None = None) -> None:
@@ -546,7 +620,7 @@ def main(argomenti: list | None = None) -> None:
     lettore.add_argument("--env", default="sage.env", help="file con INDIRIZZO_BACKEND e TOKEN_CASA")
     lettore.add_argument("--configurazione", default="configurazione.json", help="dove salvare le telecamere")
     lettore.add_argument("--zone", default="zone.json", help="dove salvare le zone")
-    lettore.add_argument("--porta", type=int, default=0, help="porta della pagina (di base una libera)")
+    lettore.add_argument("--porta", type=int, default=PORTA_PAGINA, help="porta della pagina (di base 48731)")
     lettore.add_argument("--senza-browser", action="store_true", help="non aprire il browser (per le prove)")
     scelte = lettore.parse_args(argomenti)
 
@@ -555,10 +629,23 @@ def main(argomenti: list | None = None) -> None:
         trova_chiave(scelte.env)
     backend = leggi_chiave(scelte.env)
     if backend is None:
-        raise SystemExit("Your home's key (sage.env) is missing: download it from the Cameras page of the web app. "
-                         "SAGE Home finds it in the Downloads folder or in its own folder. " + aiuto("problem-key"))
+        raise SystemExit(MESSAGGIO_SENZA_CHIAVE + " " + aiuto("problem-key"))
+    server = avvia_pagina(backend, scelte.configurazione, scelte.zone, scelte.porta, False)
+    if server is None:
+        # SAGE Home sta girando e serve già la pagina (coordinatore, 09/12): basta aprirla nel browser
+        indirizzo = indirizzo_della_pagina(scelte.porta)
+        print("SAGE Home is running and already has the camera page: " + indirizzo + " (it opens in the browser). "
+              "You can close this window.")
+        if not scelte.senza_browser:
+            webbrowser.open(indirizzo)
+        return
     print("Connect the cameras: the page opens in the browser. Close this window when you are done.")
-    apri_pagina(backend, scelte.configurazione, scelte.zone, scelte.porta, not scelte.senza_browser, False)
+    mostra_la_pagina(server, not scelte.senza_browser)
+    try:
+        # finché si chiude la finestra (Ctrl+C)
+        threading.Event().wait()
+    finally:
+        chiudi_pagina(server)
 
 
 if __name__ == "__main__":
