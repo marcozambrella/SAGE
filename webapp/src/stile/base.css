@@ -9,6 +9,14 @@
 html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  /* La app è sempre chiara: con il tema scuro del sistema i menu a tendina non diventano neri su nero (Marco, 08/12) */
+  color-scheme: light;
+}
+
+/* Le voci dei menu a tendina le disegna il sistema: colori scritti, così si leggono con qualunque tema */
+option {
+  color: var(--testo);
+  background: var(--bianco);
 }
 
 body {

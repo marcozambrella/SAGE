@@ -1,9 +1,11 @@
-// Modulo veloce "Log a drink": ora (adesso, si può cambiare) e quanto, a bicchieri oppure in ml.
-// A bicchieri: ml = bicchieri × 200 ml, senza scegliere il contenitore (Marco, 03/12: niente contenitori).
+// Modulo veloce "Log a drink": ora (adesso, si può cambiare) e quanto, a bicchieri oppure in ml (o fl oz).
+// A bicchieri: ml = bicchieri × 200 ml (8 fl oz con le unità americane), senza scegliere il contenitore (Marco,
+// 03/12: niente contenitori). Si salva sempre in ml.
 import { useId, useState } from "react";
-import { millilitri } from "../formato";
-import { ML_BICCHIERE_NORMALE, type BevutaAMano } from "../inserimenti";
+import { millilitri, mlDalCampo, nomeUnita } from "../formato";
+import { mlDelBicchiere, type BevutaAMano } from "../inserimenti";
 import { nuovoId } from "../salvataggio";
+import { useUnita } from "../unita";
 import Campo from "./Campo";
 import Icona from "./Icona";
 import Pulsante from "./Pulsante";
@@ -17,14 +19,23 @@ type Proprieta = {
 
 export default function ModuloBevuta({ giorno, oraIniziale, onSalva, onAnnulla }: Proprieta) {
   const idScelta = useId();
+  const unita = useUnita();
   const [ora, setOra] = useState(oraIniziale);
   const [aBicchieri, setABicchieri] = useState(true);
   const [bicchieri, setBicchieri] = useState(1);
+  // Il numero scritto, nell'unità della casa (in once anche con i decimali)
   const [testoMl, setTestoMl] = useState("");
 
-  let ml = Number(testoMl);
+  const bicchiere = mlDelBicchiere(unita);
+  let ml = mlDalCampo(testoMl, unita);
   if (aBicchieri) {
-    ml = bicchieri * ML_BICCHIERE_NORMALE;
+    ml = bicchieri * bicchiere;
+  }
+  let nomeScelta = "Millilitres";
+  let segnaposto = "250";
+  if (unita === "usa") {
+    nomeScelta = "Fluid ounces";
+    segnaposto = "8";
   }
   const valido = ora !== "" && ml > 0 && ml <= 5000;
 
@@ -53,7 +64,7 @@ export default function ModuloBevuta({ giorno, oraIniziale, onSalva, onAnnulla }
           Glasses
         </button>
         <button type="button" className="segmento" aria-pressed={!aBicchieri} onClick={() => setABicchieri(false)}>
-          Millilitres
+          {nomeScelta}
         </button>
       </div>
 
@@ -83,13 +94,20 @@ export default function ModuloBevuta({ giorno, oraIniziale, onSalva, onAnnulla }
             </button>
           </div>
           <p className="testo-secondario">
-            A glass counts as {millilitri(ML_BICCHIERE_NORMALE)}: that is {millilitri(ml)}.
+            A glass counts as {millilitri(bicchiere, unita)}: that is {millilitri(ml, unita)}.
           </p>
         </div>
       )}
 
       {!aBicchieri && (
-        <Campo etichetta="How much" tipo="number" valore={testoMl} onCambia={setTestoMl} unita="ml" segnaposto="250" />
+        <Campo
+          etichetta="How much"
+          tipo="number"
+          valore={testoMl}
+          onCambia={setTestoMl}
+          unita={nomeUnita(unita)}
+          segnaposto={segnaposto}
+        />
       )}
 
       <div className="due-colonne">

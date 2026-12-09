@@ -2,7 +2,8 @@
 // 02/12), a che ora è andato a letto e si è alzato, e le
 // interruzioni, cioè le alzate notturne (API.md: sono i buchi tra un pezzo di sonno e l'altro).
 import type { ReportGiornaliero } from "../contratti";
-import { durata, oraDellaCasa } from "../formato";
+import { durata, oraDaMostrare } from "../formato";
+import { useUnita } from "../unita";
 
 type Proprieta = {
   report: ReportGiornaliero;
@@ -10,10 +11,11 @@ type Proprieta = {
 };
 
 export default function SonnoDellaNotte({ report, fusoOrario }: Proprieta) {
+  const unita = useUnita();
   let orari = "";
   if (report.addormentato_alle !== null && report.sveglio_alle !== null) {
-    const addormentato = oraDellaCasa(report.addormentato_alle, fusoOrario);
-    const sveglio = oraDellaCasa(report.sveglio_alle, fusoOrario);
+    const addormentato = oraDaMostrare(report.addormentato_alle, fusoOrario, unita);
+    const sveglio = oraDaMostrare(report.sveglio_alle, fusoOrario, unita);
     orari = "In bed at " + addormentato + " · got up at " + sveglio;
   }
   return (

@@ -1,6 +1,7 @@
 // Tabella con una riga per giorno: tutti i numeri dei grafici, leggibili anche senza passare il dito sui grafici.
 import type { RiassuntoGiorno } from "../contratti";
 import { durata, giornoBreve, millilitri } from "../formato";
+import { useUnita } from "../unita";
 
 // "—" per le notti in cui non si è visto dormire.
 function testoSonno(riga: RiassuntoGiorno): string {
@@ -17,6 +18,7 @@ type Proprieta = {
 };
 
 export default function TabellaGiorni({ giorni, mostraBagno }: Proprieta) {
+  const unita = useUnita();
   let giorniSimulati = 0;
   for (const riga of giorni) {
     if (riga.simulato) {
@@ -53,7 +55,7 @@ export default function TabellaGiorni({ giorni, mostraBagno }: Proprieta) {
                     </span>
                   )}
                 </th>
-                <td>{millilitri(riga.acqua_ml)}</td>
+                <td>{millilitri(riga.acqua_ml, unita)}</td>
                 <td>
                   {riga.dosi_in_orario} · {riga.dosi_in_ritardo} · {riga.dosi_saltate}
                 </td>

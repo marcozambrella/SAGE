@@ -8,8 +8,8 @@ import {
   messaggioErrore,
   salvaInserimentoSulServer,
 } from "./api";
-import type { Farmaco, QuantoMangiato, ReportPeriodo, RiassuntoGiorno } from "./contratti";
-import { minutiDallOrario, quanti } from "./formato";
+import type { Farmaco, QuantoMangiato, ReportPeriodo, RiassuntoGiorno, Unita } from "./contratti";
+import { millilitri, minutiDallOrario, ML_PER_ONCIA, quanti } from "./formato";
 
 // "niente" vuol dire che il pasto è stato saltato.
 export type QuantoMangiatoAMano = "niente" | QuantoMangiato;
@@ -52,6 +52,14 @@ export type InserimentoAMano = BevutaAMano | PastoAMano | DoseAMano;
 
 // Un bicchiere segnato a mano (API.md): i contenitori non si personalizzano più (Marco, 03/12).
 export const ML_BICCHIERE_NORMALE = 200;
+
+// Il bicchiere con le unità americane: 8 fl oz, il "cup" di chi beve in once (Marco, 08/12).
+export function mlDelBicchiere(unita: Unita): number {
+  if (unita === "usa") {
+    return Math.round(8 * ML_PER_ONCIA);
+  }
+  return ML_BICCHIERE_NORMALE;
+}
 
 // Gli inserimenti a mano della casa demo, nel browser.
 const CHIAVE_DEMO = "sage.inserimenti.demo";
@@ -245,14 +253,14 @@ export function aggiungiAlPeriodo(
   return nuovo;
 }
 
-// "2 glasses of 200 ml", oppure "" se è stata segnata in ml.
-export function testoBicchieri(bevuta: BevutaAMano): string {
+// "2 glasses of 200 ml" (o "of 8 fl oz"), oppure "" se è stata segnata in ml.
+export function testoBicchieri(bevuta: BevutaAMano, unita: Unita): string {
   if (bevuta.bicchieri === null) {
     return "";
   }
   // La capienza usata allora: le bevute vecchie potevano avere un bicchiere della personalizzazione.
   const numero = quanti(bevuta.bicchieri, "glass", "glasses");
-  return numero + " of " + Math.round(bevuta.ml / bevuta.bicchieri) + " ml";
+  return numero + " of " + millilitri(Math.round(bevuta.ml / bevuta.bicchieri), unita);
 }
 
 // Gli inserimenti a mano di una casa, con le due azioni che li cambiano: nella casa demo si salvano nel browser,

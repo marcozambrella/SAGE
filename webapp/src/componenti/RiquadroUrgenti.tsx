@@ -4,7 +4,8 @@
 import { Link } from "react-router";
 import type { Avviso } from "../contratti";
 import { iconaAvviso, indirizzoInHistory } from "../avvisi";
-import { oraDellaCasa } from "../formato";
+import { oraDaMostrare } from "../formato";
+import { useUnita } from "../unita";
 import Icona from "./Icona";
 
 type Proprieta = {
@@ -14,6 +15,7 @@ type Proprieta = {
 };
 
 export default function RiquadroUrgenti({ demo, avvisi, fusoOrario }: Proprieta) {
+  const unita = useUnita();
   if (avvisi.length === 0) {
     return null;
   }
@@ -29,7 +31,7 @@ export default function RiquadroUrgenti({ demo, avvisi, fusoOrario }: Proprieta)
         {avvisi.map((avviso) => (
           <li key={avviso.id} className="riga-attenzione">
             <span className="stato stato-critico">
-              <Icona nome={iconaAvviso(avviso.tipo)} dimensione={18} /> {oraDellaCasa(avviso.ora, fusoOrario)}
+              <Icona nome={iconaAvviso(avviso.tipo)} dimensione={18} /> {oraDaMostrare(avviso.ora, fusoOrario, unita)}
             </span>
             <div className="pila" style={{ gap: 8 }}>
               <strong>{avviso.testo}</strong>

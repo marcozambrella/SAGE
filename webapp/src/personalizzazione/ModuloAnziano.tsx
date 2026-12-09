@@ -1,5 +1,9 @@
 // Dati della persona seguita: nome e obiettivo d'acqua (niente note né anno di nascita, Marco 08/12: non servivano).
+// L'obiettivo si scrive nell'unità della casa (ml o fl oz, unita.ts) e si salva sempre in ml.
+import { useState } from "react";
 import type { Anziano } from "../contratti";
+import { millilitri, mlDalCampo, nomeUnita, quantitaNelCampo } from "../formato";
+import { useUnita } from "../unita";
 import Campo from "../componenti/Campo";
 
 type Proprieta = {
@@ -7,21 +11,20 @@ type Proprieta = {
   onCambia: (nuovo: Anziano) => void;
 };
 
-// Testo del campo numerico → numero; un campo vuoto diventa null.
-function numeroODiNull(testo: string): number | null {
-  if (testo.trim() === "") {
-    return null;
-  }
-  return Number(testo);
-}
-
 export default function ModuloAnziano({ valore, onCambia }: Proprieta) {
+  const unita = useUnita();
+  // Il testo del campo resta com'è scritto (es. "50." mentre si scrive 50.5 fl oz); i ml si ricalcolano a ogni tasto.
+  const [testoObiettivo, setTestoObiettivo] = useState(quantitaNelCampo(valore.obiettivo_acqua_ml, unita));
+  // Se cambia l'unità (ModuloUnita accanto) il campo si riscrive nella nuova, con lo stesso obiettivo in ml.
+  const [unitaDelTesto, setUnitaDelTesto] = useState(unita);
+  if (unitaDelTesto !== unita) {
+    setUnitaDelTesto(unita);
+    setTestoObiettivo(quantitaNelCampo(valore.obiettivo_acqua_ml, unita));
+  }
+
   function cambiaObiettivo(testo: string) {
-    let obiettivo = numeroODiNull(testo);
-    if (obiettivo === null) {
-      obiettivo = 0;
-    }
-    onCambia({ ...valore, obiettivo_acqua_ml: obiettivo });
+    setTestoObiettivo(testo);
+    onCambia({ ...valore, obiettivo_acqua_ml: mlDalCampo(testo, unita) });
   }
 
   return (
@@ -36,10 +39,10 @@ export default function ModuloAnziano({ valore, onCambia }: Proprieta) {
       <Campo
         etichetta="Daily water goal"
         tipo="number"
-        unita="ml"
-        valore={String(valore.obiettivo_acqua_ml)}
+        unita={nomeUnita(unita)}
+        valore={testoObiettivo}
         onCambia={cambiaObiettivo}
-        aiuto="Ask their doctor. Many older adults need about 1,500 ml a day."
+        aiuto={"Ask their doctor. Many older adults need about " + millilitri(1500, unita) + " a day."}
       />
     </div>
   );

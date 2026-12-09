@@ -1,10 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!--
+  Il logo di SAGE per la scheda del browser e le notifiche: la stessa campanella, con gli occhi più grossi e senza
+  bocca, così si legge anche a 16 px.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
-    <radialGradient id="g" cx="0.35" cy="0.3" r="0.8">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#e9e3db"/>
-    </radialGradient>
+    <filter id="argilla" x="-10%" y="-10%" width="120%" height="120%">
+      <feOffset in="SourceAlpha" dx="-3.5" dy="-4.55" result="su" />
+      <feGaussianBlur in="su" stdDeviation="2.8" result="su-sfumato" />
+      <feComposite in="SourceAlpha" in2="su-sfumato" operator="out" result="bordo-basso" />
+      <feFlood flood-color="#7a4a00" flood-opacity="0.2" />
+      <feComposite in2="bordo-basso" operator="in" result="ombra" />
+      <feOffset in="SourceAlpha" dx="3.5" dy="4.55" result="giu" />
+      <feGaussianBlur in="giu" stdDeviation="2.8" result="giu-sfumato" />
+      <feComposite in="SourceAlpha" in2="giu-sfumato" operator="out" result="bordo-alto" />
+      <feFlood flood-color="#ffffff" flood-opacity="0.65" />
+      <feComposite in2="bordo-alto" operator="in" result="luce" />
+      <feMerge>
+        <feMergeNode in="SourceGraphic" />
+        <feMergeNode in="ombra" />
+        <feMergeNode in="luce" />
+      </feMerge>
+    </filter>
+    <filter id="argilla-parti" x="-10%" y="-10%" width="120%" height="120%">
+      <feOffset in="SourceAlpha" dx="-1.8" dy="-2.34" result="su" />
+      <feGaussianBlur in="su" stdDeviation="1.44" result="su-sfumato" />
+      <feComposite in="SourceAlpha" in2="su-sfumato" operator="out" result="bordo-basso" />
+      <feFlood flood-color="#7a4a00" flood-opacity="0.2" />
+      <feComposite in2="bordo-basso" operator="in" result="ombra" />
+      <feOffset in="SourceAlpha" dx="1.8" dy="2.34" result="giu" />
+      <feGaussianBlur in="giu" stdDeviation="1.44" result="giu-sfumato" />
+      <feComposite in="SourceAlpha" in2="giu-sfumato" operator="out" result="bordo-alto" />
+      <feFlood flood-color="#ffffff" flood-opacity="0.65" />
+      <feComposite in2="bordo-alto" operator="in" result="luce" />
+      <feMerge>
+        <feMergeNode in="SourceGraphic" />
+        <feMergeNode in="ombra" />
+        <feMergeNode in="luce" />
+      </feMerge>
+    </filter>
+    <clipPath id="forma">
+      <rect width="100" height="100" rx="23" />
+    </clipPath>
   </defs>
-  <circle cx="32" cy="32" r="30" fill="url(#g)"/>
-  <path d="M32 46s-13-8.2-13-18.6a7.4 7.4 0 0 1 13-4.8 7.4 7.4 0 0 1 13 4.8C45 37.8 32 46 32 46z" fill="#c0512f"/>
+  <g clip-path="url(#forma)">
+    <rect width="100" height="100" fill="#a9d6b9" />
+    <ellipse cx="50" cy="92" rx="30" ry="4" fill="#0b1b3a" opacity="0.12" />
+    <g transform="translate(-10 -13) scale(0.6)">
+      <circle cx="100" cy="172" r="11" fill="#f0bb58" filter="url(#argilla-parti)" />
+      <circle cx="100" cy="40" r="9" fill="#f0bb58" filter="url(#argilla-parti)" />
+      <path d="M100 46 C128 46 142 68 144 96 C146 124 150 142 164 156 C168 160 166 166 160 166 H40 C34 166 32 160 36 156 C50 142 54 124 56 96 C58 68 72 46 100 46 Z" fill="#ffd98a" filter="url(#argilla)" />
+      <circle cx="89" cy="112" r="12" fill="#1d2738" />
+      <circle cx="121" cy="112" r="12" fill="#1d2738" />
+    </g>
+  </g>
 </svg>

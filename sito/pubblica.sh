@@ -3,8 +3,9 @@
 # Il sito è statico (niente build): gh-pages contiene esattamente ciò che si vede online, senza il codice del repo.
 #
 # Cosa fa:
-#   1. copia le due pagine (index.html e la guida download.html), stile.css e favicon.svg di questa cartella;
-#   2. aggiunge le schermate della web app da runs/sito-immagini/ (fuori da git: nel repo solo codice);
+#   1. copia le due pagine (index.html e la guida download.html), stile.css, la mascotte (mascotte.css e mascotte.js),
+#      favicon.svg e logo.svg di questa cartella;
+#   2. aggiunge le schermate citate dalle pagine da runs/sito-immagini/ (anche guida/; fuori da git: nel repo solo codice);
 #   3. mette l'indirizzo della web app su Render al posto di __WEB_APP__; se non c'è ancora, toglie i collegamenti
 #      alla web app (righe con data-web-app) e lascia la frase "in arrivo" (righe con data-senza-web-app);
 #   4. controlla che ogni file citato dalle pagine esista;
@@ -15,7 +16,7 @@
 #       INDIRIZZO_WEB_APP=https://... sito/pubblica.sh    con i collegamenti alla web app
 set -euo pipefail
 
-FILE_DEL_SITO=(index.html download.html stile.css favicon.svg)
+FILE_DEL_SITO=(index.html download.html stile.css favicon.svg logo.svg mascotte.css mascotte.js)
 PAGINE=(index.html download.html)
 solo_prova=false
 if [ "${1:-}" = "--prova" ]; then
@@ -43,10 +44,13 @@ for file in "${FILE_DEL_SITO[@]}"; do
   cp "$cartella_sito/$file" "$copia_sito/"
 done
 
-# 2. le schermate citate dalla pagina
-for immagine in $(grep -oE 'immagini/[A-Za-z0-9_.-]+\.jpg' "$copia_sito/index.html" | sort -u); do
-  if [ -f "$cartella_immagini/${immagine#immagini/}" ]; then
-    cp "$cartella_immagini/${immagine#immagini/}" "$copia_sito/immagini/"
+# 2. le schermate citate dalle due pagine, anche nelle sottocartelle (la guida usa immagini/guida/, Marco 08/12);
+#    quelle che mancano le segnala il controllo del punto 4
+for immagine in $(grep -ohE 'immagini/[A-Za-z0-9_./-]+\.jpg' "$copia_sito/index.html" "$copia_sito/download.html" | sort -u); do
+  percorso="${immagine#immagini/}"
+  if [ -f "$cartella_immagini/$percorso" ]; then
+    mkdir -p "$copia_sito/$(dirname "$immagine")"
+    cp "$cartella_immagini/$percorso" "$copia_sito/$immagine"
   fi
 done
 
@@ -69,7 +73,7 @@ done
 
 # 4. ogni file locale citato deve esserci
 mancanti=0
-citati=$(grep -ohE '(href|src)="[A-Za-z0-9_./-]+\.(css|svg|jpg|html)"' "$copia_sito/index.html" "$copia_sito/download.html" | cut -d'"' -f2 | sort -u)
+citati=$(grep -ohE '(href|src)="[A-Za-z0-9_./-]+\.(css|svg|jpg|html|js)"' "$copia_sito/index.html" "$copia_sito/download.html" | cut -d'"' -f2 | sort -u)
 for percorso in $citati; do
   if [ ! -f "$copia_sito/$percorso" ]; then
     echo "ERRORE: manca $percorso" >&2

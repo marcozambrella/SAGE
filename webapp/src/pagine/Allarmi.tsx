@@ -4,7 +4,7 @@
 // Casa demo: si possono provare, ma restano nel browser.
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router";
-import type { Avviso, Evento, Personalizzazione, RegoleAllarmi } from "../contratti";
+import type { Avviso, Evento, Personalizzazione, RegoleAllarmi, Unita } from "../contratti";
 import {
   allarmeUscita,
   leggiAllarmeUscitaDemo,
@@ -17,7 +17,8 @@ import AttivaNotifiche from "../componenti/AttivaNotifiche";
 import RiquadroUrgenti from "../componenti/RiquadroUrgenti";
 import SchedaAllarmeUscita from "../componenti/SchedaAllarmeUscita";
 import { leggiEventi, leggiPeriodo, leggiPersonalizzazione, messaggioErrore } from "../api";
-import { giornoDellaCasa, giornoLungo, quanti, spostaGiorno } from "../formato";
+import { giornoDellaCasa, giornoLungo, orario, quanti, spostaGiorno } from "../formato";
+import { useUnita } from "../unita";
 import Caricamento from "../componenti/Caricamento";
 import Icona from "../componenti/Icona";
 import Interruttore from "../componenti/Interruttore";
@@ -35,15 +36,16 @@ type Proprieta = {
 const GIORNI_DI_ALLARMI = 30;
 
 // "After 3 hours without seeing anyone, outside night hours 22:00 – 07:00."
-function testoInattivita(personalizzazione: Personalizzazione): string {
+function testoInattivita(personalizzazione: Personalizzazione, unita: Unita): string {
   const regole = personalizzazione.regole;
-  const notte = regole.orari_notte.dalle + " – " + regole.orari_notte.alle;
+  const notte = orario(regole.orari_notte.dalle, unita) + " – " + orario(regole.orari_notte.alle, unita);
   return (
     "After " + quanti(regole.ore_inattivita, "hour", "hours") + " with no one seen, outside night hours " + notte + "."
   );
 }
 
 function FasceVietate({ personalizzazione }: { personalizzazione: Personalizzazione }) {
+  const unita = useUnita();
   const fasce = personalizzazione.regole.orari_uscita_vietati;
   if (fasce.length === 0) {
     return <p className="testo-secondario">No no-exit hours set.</p>;
@@ -52,7 +54,7 @@ function FasceVietate({ personalizzazione }: { personalizzazione: Personalizzazi
     <div className="riga">
       {fasce.map((fascia, indice) => (
         <span key={indice} className="stato stato-neutro">
-          <Icona nome="porta" dimensione={18} /> {fascia.dalle} – {fascia.alle}
+          <Icona nome="porta" dimensione={18} /> {orario(fascia.dalle, unita)} – {orario(fascia.alle, unita)}
         </span>
       ))}
     </div>
@@ -67,6 +69,7 @@ export default function Allarmi({ demo, onSalva }: Proprieta) {
   const avvisi = useOutletContext<Avviso[] | null>();
   // Casa demo: la pausa o lo spegnimento decisi in questo browser; null se la famiglia non l'ha mai toccato.
   const [allarmeSalvato, setAllarmeSalvato] = useState<AllarmeUscita | null>(leggiAllarmeUscitaDemo());
+  const unita = useUnita();
 
   useEffect(() => {
     async function carica() {
@@ -159,7 +162,7 @@ export default function Allarmi({ demo, onSalva }: Proprieta) {
       </SchedaAllarmeUscita>
       <Scheda titolo="Inactivity alarm" icona="clessidra">
         <div className="pila">
-          <p className="testo-secondario">{testoInattivita(personalizzazione)}</p>
+          <p className="testo-secondario">{testoInattivita(personalizzazione, unita)}</p>
           {!demo && (
             <Link to="/settings" className="pulsante pulsante-secondario">
               <Icona nome="cursori" /> Change hours
@@ -183,7 +186,7 @@ export default function Allarmi({ demo, onSalva }: Proprieta) {
         </Scheda>
       )}
       {giorni.map((voce) => (
-        <Scheda key={voce.giorno} titolo={giornoLungo(voce.giorno)} icona="campanella">
+        <Scheda key={voce.giorno} titolo={giornoLungo(voce.giorno, unita)} icona="campanella">
           <ol className="linea-tempo">
             {voce.eventi.map((evento) => (
               <RigaEvento key={evento.id} demo={demo} evento={evento} personalizzazione={personalizzazione} />

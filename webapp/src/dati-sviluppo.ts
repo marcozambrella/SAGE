@@ -1071,11 +1071,13 @@ export function avvisiSviluppo(giorno: string): Avviso[] {
   // Promemoria dell'acqua alle 16: se fino ad allora ha bevuto meno di metà dell'obiettivo.
   const obiettivo = PERSONALIZZAZIONE_DEMO.anziano.obiettivo_acqua_ml;
   if (regole.promemoria_acqua_attivo && mlPrimaDelle16 < obiettivo / 2) {
+    // Come il backend: il testo dell'avviso è nell'unità della casa (quella demo è metrica).
+    const unita = PERSONALIZZAZIONE_DEMO.unita;
     const testo =
       "Only " +
-      millilitri(Math.round(mlPrimaDelle16 / 10) * 10) +
+      millilitri(Math.round(mlPrimaDelle16 / 10) * 10, unita) +
       " of water so far today: less than half of the " +
-      millilitri(obiettivo) +
+      millilitri(obiettivo, unita) +
       " goal";
     avvisi.push(avviso("avv-acqua-" + giorno, "acqua_poca", ora(giorno, "16:00"), testo, null));
   }

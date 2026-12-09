@@ -1,7 +1,21 @@
 // Come si mostrano ore, giorni e quantità. I testi dell'interfaccia sono in inglese (D13).
 // Le ore degli eventi si mostrano nel fuso orario della casa, non in quello del telefono di chi guarda.
+// Unità della casa (Marco, 08/12): "metrico" con ml, 24 ore e giorno/mese; "usa" con fl oz, 12 ore e mese/giorno.
+// Le quantità si salvano sempre in ml: l'unità cambia solo come si mostrano e come si scrivono nei campi.
+import type { Unita } from "./contratti";
 
 const LINGUA = "en-GB";
+
+// Millilitri in un'oncia liquida americana.
+export const ML_PER_ONCIA = 29.5735;
+
+// La lingua delle date che hanno giorno e mese: "14 December" oppure "December 14".
+function linguaDelleDate(unita: Unita): string {
+  if (unita === "usa") {
+    return "en-US";
+  }
+  return LINGUA;
+}
 
 // "08:07" da una data ISO con fuso, nel fuso orario della casa.
 export function oraDellaCasa(iso: string, fusoOrario: string): string {
@@ -12,6 +26,38 @@ export function oraDellaCasa(iso: string, fusoOrario: string): string {
     timeZone: fusoOrario,
   });
   return formato.format(new Date(iso));
+}
+
+// "08:07" (a 24 ore, come lo salvano server e moduli), oppure "8:07 AM" con le unità americane.
+export function orario(hhmm: string, unita: Unita): string {
+  if (unita !== "usa") {
+    return hhmm;
+  }
+  const ore = Number(hhmm.slice(0, 2));
+  const minuti = hhmm.slice(3, 5);
+  let parte = "AM";
+  if (ore >= 12) {
+    parte = "PM";
+  }
+  let ore12 = ore % 12;
+  if (ore12 === 0) {
+    ore12 = 12;
+  }
+  return ore12 + ":" + minuti + " " + parte;
+}
+
+// Un'ora tonda per gli assi: 6 → "06:00", oppure "6 AM" con le unità americane (corta, ci sta sul telefono).
+export function oraTonda(ora: number, unita: Unita): string {
+  const hhmm = String(ora).padStart(2, "0") + ":00";
+  if (unita !== "usa") {
+    return hhmm;
+  }
+  return orario(hhmm, unita).replace(":00", "");
+}
+
+// L'ora di un evento da mostrare, nel fuso della casa: "08:07" oppure "8:07 AM". Per i calcoli resta oraDellaCasa.
+export function oraDaMostrare(iso: string, fusoOrario: string, unita: Unita): string {
+  return orario(oraDellaCasa(iso, fusoOrario), unita);
 }
 
 // "AAAA-MM-GG" del giorno in cui è successo l'evento, nel fuso orario della casa.
@@ -36,9 +82,10 @@ function giornoComeData(giorno: string): Date {
   return new Date(giorno + "T12:00:00Z");
 }
 
-// "Monday 14 December"
-export function giornoLungo(giorno: string): string {
-  const formato = new Intl.DateTimeFormat(LINGUA, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+// "Monday 14 December", oppure "Monday, December 14" con le unità americane
+export function giornoLungo(giorno: string, unita: Unita): string {
+  const opzioni: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" };
+  const formato = new Intl.DateTimeFormat(linguaDelleDate(unita), opzioni);
   return formato.format(giornoComeData(giorno));
 }
 
@@ -59,9 +106,9 @@ export function giornoDelMese(giorno: string): string {
   return String(Number(giorno.slice(8, 10)));
 }
 
-// "14 Dec"
-export function giornoEMese(giorno: string): string {
-  const formato = new Intl.DateTimeFormat(LINGUA, { day: "numeric", month: "short", timeZone: "UTC" });
+// "14 Dec", oppure "Dec 14" con le unità americane
+export function giornoEMese(giorno: string, unita: Unita): string {
+  const formato = new Intl.DateTimeFormat(linguaDelleDate(unita), { day: "numeric", month: "short", timeZone: "UTC" });
   return formato.format(giornoComeData(giorno));
 }
 
@@ -91,9 +138,51 @@ export function percentuale(valore: number | null): string {
   return Math.round(valore) + "%";
 }
 
-// "1,150 ml"
-export function millilitri(valore: number): string {
-  return numero(valore) + " ml";
+// Il numero di una quantità d'acqua nell'unità della casa, senza l'unità: "1,150" (ml) oppure "39" (fl oz). Sotto le
+// 10 once resta un decimale ("6.8"): un sorso e un bicchiere piccolo non diventano lo stesso numero.
+export function numeroQuantita(ml: number, unita: Unita): string {
+  if (unita !== "usa") {
+    return numero(ml);
+  }
+  const once = ml / ML_PER_ONCIA;
+  if (once < 10) {
+    return String(Math.round(once * 10) / 10);
+  }
+  return numero(once);
+}
+
+// "ml" oppure "fl oz"
+export function nomeUnita(unita: Unita): string {
+  if (unita === "usa") {
+    return "fl oz";
+  }
+  return "ml";
+}
+
+// "1,150 ml" oppure "39 fl oz"
+export function millilitri(valore: number, unita: Unita): string {
+  return numeroQuantita(valore, unita) + " " + nomeUnita(unita);
+}
+
+// La quantità da mettere in un campo: ml interi, oppure once con al massimo un decimale.
+export function quantitaNelCampo(ml: number, unita: Unita): string {
+  if (unita === "usa") {
+    return String(Math.round((ml / ML_PER_ONCIA) * 10) / 10);
+  }
+  return String(Math.round(ml));
+}
+
+// Il numero scritto in un campo → ml da salvare (0 se il campo è vuoto o non è un numero). In once si possono scrivere
+// i decimali; i ml che ne escono si arrotondano.
+export function mlDalCampo(testo: string, unita: Unita): number {
+  const valore = Number(testo);
+  if (testo.trim() === "" || Number.isNaN(valore)) {
+    return 0;
+  }
+  if (unita === "usa") {
+    return Math.round(valore * ML_PER_ONCIA);
+  }
+  return valore;
 }
 
 // "1 h 05 min" oppure "18 min"

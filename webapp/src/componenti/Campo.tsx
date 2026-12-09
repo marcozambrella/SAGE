@@ -24,9 +24,12 @@ export default function Campo({
   obbligatorio = false,
 }: Proprieta) {
   const id = useId();
-  let modoTastiera: "numeric" | undefined = undefined;
+  let modoTastiera: "decimal" | undefined = undefined;
+  let passo: string | undefined = undefined;
   if (tipo === "number") {
-    modoTastiera = "numeric";
+    // Tastiera con il punto e qualunque decimale: le once si scrivono anche come 8.5 (Marco, 08/12)
+    modoTastiera = "decimal";
+    passo = "any";
   }
   return (
     <div className="campo">
@@ -38,6 +41,7 @@ export default function Campo({
           id={id}
           type={tipo}
           inputMode={modoTastiera}
+          step={passo}
           value={valore}
           placeholder={segnaposto}
           required={obbligatorio}

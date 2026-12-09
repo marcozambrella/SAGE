@@ -9,6 +9,7 @@ import { dosiDelGiornoDemo } from "../dosi";
 import { useFotoFarmaco } from "../foto";
 import { giornoLungo, percentuale, spostaGiorno } from "../formato";
 import { giorniDellaStriscia, useCasa, useReportDelGiorno } from "../giorni";
+import { useUnita } from "../unita";
 import { aggiungiAlPeriodo, useInserimenti } from "../inserimenti";
 import Caricamento from "../componenti/Caricamento";
 import Icona from "../componenti/Icona";
@@ -79,6 +80,7 @@ type Proprieta = {
 };
 
 export default function Farmaci({ demo }: Proprieta) {
+  const unita = useUnita();
   const { periodo, personalizzazione, giorno, setGiorno, errore } = useCasa(demo);
   const { report, errore: erroreReport } = useReportDelGiorno(demo, giorno);
   const [settimana, setSettimana] = useState<ReportPeriodo | null>(null);
@@ -146,7 +148,7 @@ export default function Farmaci({ demo }: Proprieta) {
 
   return (
     <div className="pila-larga entrata">
-      <TitoloPagina titolo="Medications" sotto={giornoLungo(giorno)} />
+      <TitoloPagina titolo="Medications" sotto={giornoLungo(giorno, unita)} />
       <StrisciaGiorni giorni={giorniDellaStriscia(periodo.al, periodo.dal)} giorno={giorno} onScegli={setGiorno} />
       {contenuto}
     </div>
