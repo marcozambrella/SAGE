@@ -20,7 +20,8 @@ alla bocca e ritorno:
 - gesto: la regola dei gesti (scheletro.py, Marco 25/11) con un polso vicino al naso, che tollera un fotogramma o due
   in cui la posa perde il polso, e un contenitore vicino alla testa intorno al gesto;
 - se il livello non si misura, i ml si stimano dai sorsi (Marco, 08/12): 20 ml a sorso, al massimo 100 ml, con
-  "stimato" (il backend non li ricalcola) e la confidenza piena (una stima bassa non è una bevuta meno sicura).
+  "stimato" (il backend non li ricalcola), senza dimezzare la confidenza (una stima bassa non è una bevuta meno sicura);
+- confidenza dalle prove pubbliche (CONFIDENZA_SORSO).
 """
 
 from dataclasses import dataclass
@@ -61,6 +62,16 @@ SECONDI_PRESO_PRIMA_DEL_SORSO = 30.0   # il contenitore lasciato dal suo posto a
 # Forma: una "cup" con il box alto almeno due volte la larghezza è una bottiglia. Bottiglie d'acqua da 0,5 e 1,5 L
 # sono alte da 3 a 4 volte la larghezza, bicchieri e tazze da 1 a 1,5 volte (i calici, "wine glass", restano calici)
 ALTA_E_STRETTA = 2.0
+# Confidenza dalle prove (coordinatore, 09/12), MAI dalla prova a casa:
+# - mano alla bocca con un contenitore vicino alla testa: su Charades (test) il 37% dei tratti della regola era una
+#   bevuta vera (BENCHMARKS.md, "Gestures");
+# - calo trovato confrontando il contenitore fermo prima e dopo: su bottiglie ferme di un video pubblico 5 cali falsi
+#   su 85 confronti (BENCHMARKS.md, "Drinks"). La bevuta è sbagliata solo se sbagliano tutti e due:
+#   1 - 0,63 × 5/85 = 0,96.
+# La riga del liquido in ogni fotogramma e la stima dai sorsi non hanno una misura dei falsi: restano a 0,37. Quanto
+# bene il rilevatore vede la tazza non conta: alla bocca la vede a 0,05-0,16 anche quando è una bevuta vera.
+CONFIDENZA_SORSO = 0.37
+CALI_FALSI = 5 / 85
 # Stima dai sorsi quando il livello non si misura (Marco, 08/12)
 ML_A_SORSO = 20
 ML_MASSIMI_STIMATI = 100
@@ -643,6 +654,9 @@ class AnalizzatoreBevuta:
         if dopo is not None and len(sorso.profili_prima) > 0 and len(dopo.profili) > 0:
             profilo_prima = mediana_dei_profili(sorso.profili_prima)
             percentuale = calo_dal_confronto(profilo_prima, mediana_dei_profili(dopo.profili), sorso.classe)
+        confidenza = CONFIDENZA_SORSO
+        if percentuale is not None and percentuale > 0:
+            confidenza = 1 - (1 - CONFIDENZA_SORSO) * CALI_FALSI
         if (percentuale is None or percentuale == 0) and dopo is not None:
             # la riga del liquido in ogni fotogramma, se si vede prima e dopo
             if len(sorso.frazioni_prima) > 0 and len(dopo.frazioni) > 0:
@@ -667,14 +681,14 @@ class AnalizzatoreBevuta:
             print("camera " + self.telecamera_id + ": drink seen, liquid level not visible: about " + str(ml)
                   + " ml from the sips")
         valori = valori.model_copy(update={"sorsi": sorso.sorsi})
-        fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="bevuta", confidenza=sorso.confidenza)
+        fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="bevuta", confidenza=confidenza)
         return EventoBevuta(
             id=str(uuid.uuid4()),
             tipo="bevuta",
             inizio=sorso.inizio,
             fine=sorso.ultima_alla_bocca,
             stanza=self.stanza,
-            confidenza=sorso.confidenza,
+            confidenza=confidenza,
             fonti=[fonte],
             foto_prova=foto_prova(sorso.immagine),
             valori=valori,

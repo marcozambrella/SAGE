@@ -140,7 +140,8 @@ def test_pasto_con_quanto_mangiato():
     assert evento.fine == INIZIO + datetime.timedelta(seconds=240)
     assert evento.valori.cibi == ["pizza"]
     assert evento.valori.quanto_mangiato == "meta"
-    assert evento.confidenza == pytest.approx(0.85)
+    # tutte le prove: bocconi e cibo nuovo, visto anche dal rilevatore, e sceso
+    assert evento.confidenza == pytest.approx(1.0)
     assert evento.foto_prova is not None
     assert leggi_evento(LETTORE_EVENTO.dump_python(evento, mode="json")) == evento
 
@@ -198,6 +199,7 @@ def test_cibo_visto_solo_dal_modello_del_piatto():
     eventi = scena(VUOTO + mangia(24, 10, []) + mangia(0, 8, []) + ripeti(None, 0, 10, []))
     assert len(eventi) == 1
     assert eventi[0].valori.quanto_mangiato == "tutto"
+    assert eventi[0].confidenza == pytest.approx(0.8)
 
 
 def test_senza_pesi_del_piatto_non_misurato():
@@ -253,8 +255,8 @@ def test_modello_vero_del_piatto():
 
 
 def test_piatto_non_misurato():
-    # quasi niente cibo all'inizio: quanto ha mangiato non si misura, confidenza dimezzata
+    # quasi niente cibo all'inizio: quanto ha mangiato non si misura, niente prova che il cibo è sceso
     eventi = scena(VUOTO + mangia(0, 18, [PIATTO]) + ripeti(None, 0, 10, [PIATTO]))
     assert len(eventi) == 1
     assert eventi[0].valori.quanto_mangiato is None
-    assert eventi[0].confidenza == pytest.approx(0.425)
+    assert eventi[0].confidenza == pytest.approx(0.7)

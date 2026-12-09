@@ -11,8 +11,8 @@ import pytest
 from contratti.configurazione import Personalizzazione, TelecameraLocale
 from contratti.eventi import LETTORE_EVENTO, leggi_evento
 
-from casa.bevuta import (AnalizzatoreBevuta, TracciaContenitore, alla_bocca, calo_dal_confronto, colori_delle_righe,
-                         contenitore_della_personalizzazione, frazione_piena_dai_pixel,
+from casa.bevuta import (CONFIDENZA_SORSO, AnalizzatoreBevuta, TracciaContenitore, alla_bocca, calo_dal_confronto,
+                         colori_delle_righe, contenitore_della_personalizzazione, frazione_piena_dai_pixel,
                          percentuale_scesa, valori_bevuta)
 from casa.percezione import Oggetto, Osservazione, Persona
 
@@ -212,7 +212,8 @@ def test_bevuta_dalla_bottiglia():
     assert evento.valori.altezza_contenitore_px == pytest.approx(60)
     assert evento.valori.livello_sceso_px == pytest.approx(12)
     assert evento.valori.livello_visibile
-    assert evento.confidenza == pytest.approx(0.7)
+    # gesto con il contenitore e calo dal confronto: sbagliata solo se sbagliano tutti e due
+    assert evento.confidenza == pytest.approx(1 - 0.63 * 5 / 85)
     assert evento.foto_prova is not None
     assert leggi_evento(LETTORE_EVENTO.dump_python(evento, mode="json")) == evento
 
@@ -230,14 +231,14 @@ def test_un_attimo_alla_bocca_non_e_un_sorso():
 
 def test_livello_non_visibile_stima_dai_sorsi():
     # la bottiglia rimessa giù è tutta uguale (il liquido sembra salito: non è un calo): bevuta vista, livello non
-    # misurato, 20 ml dal sorso (Marco, 08/12) e la confidenza piena (coordinatore, 09/12)
+    # misurato, 20 ml dal sorso (Marco, 08/12) e la confidenza del gesto, non dimezzata (coordinatore, 09/12)
     eventi = scena_bevuta(3, 100)
     assert len(eventi) == 1
     assert eventi[0].valori.ml == 20
     assert eventi[0].valori.stimato
     assert eventi[0].valori.sorsi == 1
     assert not eventi[0].valori.livello_visibile
-    assert eventi[0].confidenza == pytest.approx(0.7)
+    assert eventi[0].confidenza == pytest.approx(CONFIDENZA_SORSO)
 
 
 def test_livello_non_visibile_arriva_al_backend():
@@ -321,17 +322,12 @@ def test_contenitore_visto_male_intorno_al_gesto():
     assert scena_gesti([(True, False)] * 4 + [(False, False)] * 3) == []
 
 
-def test_confidenza_della_tazza_la_piu_alta_intorno_al_gesto():
-    # gesto ai secondi 3-4 con la tazza coperta (0,08) al secondo 4; livello mai visto: stima dai sorsi, confidenza
-    # non più dimezzata (coordinatore, 09/12)
+def test_la_confidenza_non_dipende_da_quanto_si_vede_la_tazza():
+    # gesto ai secondi 3-4 con la tazza coperta (0,08) al secondo 4; livello mai visto: stima dai sorsi. La confidenza
+    # è quella della regola su Charades (coordinatore, 09/12), con la tazza vista a 0,08 o a 0,7
     sequenza = [(False, False)] * 3 + [(True, False), (True, True)] + [(False, False)] * 3
-    assert scena_gesti(sequenza)[0].confidenza == pytest.approx(0.08)
-    # la stessa tazza sul tavolo al secondo 2 (0,7): conta la più alta, poi la minore con la persona (0,9)
-    assert scena_gesti(sequenza, [2])[0].confidenza == pytest.approx(0.7)
-    # sul tavolo al secondo 0, 3 s prima del gesto: non conta
-    assert scena_gesti(sequenza, [0])[0].confidenza == pytest.approx(0.08)
-    # sul tavolo al secondo 6, 2 s dopo il gesto: conta
-    assert scena_gesti(sequenza, [6])[0].confidenza == pytest.approx(0.7)
+    assert scena_gesti(sequenza)[0].confidenza == pytest.approx(CONFIDENZA_SORSO)
+    assert scena_gesti(sequenza, [2])[0].confidenza == pytest.approx(CONFIDENZA_SORSO)
 
 
 def test_un_fotogramma_o_due_senza_polso_restano_un_sorso():

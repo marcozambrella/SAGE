@@ -9,7 +9,8 @@ from contratti.configurazione import TelecameraLocale
 from contratti.eventi import LETTORE_EVENTO, TIPI_URGENTI, leggi_evento
 
 from casa import caduta
-from casa.caduta import AnalizzatoreCaduta
+from casa.caduta import (CONFIDENZA_CLASSIFICATORE_SICURO, CONFIDENZA_CONFERMATA, CONFIDENZA_SENZA_CONFERMA,
+                         AnalizzatoreCaduta)
 from casa.percezione import Osservazione, Persona
 
 ROMA = ZoneInfo("Europe/Rome")
@@ -79,7 +80,8 @@ def test_caduta_allarme_subito_poi_secondi_a_terra():
     assert allarme.fine is None
     assert allarme.valori.secondi_a_terra is None
     assert allarme.foto_prova is not None
-    assert allarme.confidenza == 0.8
+    # senza classificatore: nessuna prova pubblica per questo percorso (non la confidenza della persona, 0,8)
+    assert allarme.confidenza == CONFIDENZA_SENZA_CONFERMA
     assert leggi_evento(LETTORE_EVENTO.dump_python(allarme, mode="json")) == allarme
     # rialzata: stesso inizio (il backend lo coordina con l'allarme), fine e secondi a terra; in piedi dal secondo 9,
     # per l'isteresi non è più a terra dal secondo 10
@@ -163,6 +165,7 @@ def test_caduta_confermata_dal_classificatore():
     eventi = scena_ibrida(ClassificatoreFinto(True, 5, 3), [IN_PIEDI] * 3 + [A_TERRA] * 5)
     assert len(eventi) == 1
     assert eventi[0].inizio == INIZIO + datetime.timedelta(seconds=3)
+    assert eventi[0].confidenza == CONFIDENZA_CONFERMATA
 
 
 def test_senza_conferma_niente_allarme_se_si_rialza():
@@ -174,6 +177,7 @@ def test_senza_conferma_allarme_dopo_30_secondi_a_terra():
     eventi = scena_ibrida(ClassificatoreFinto(False, 5, 3), [IN_PIEDI] * 3 + [A_TERRA] * 35)
     assert len(eventi) == 1
     assert eventi[0].tipo == "caduta"
+    assert eventi[0].confidenza == CONFIDENZA_SENZA_CONFERMA
 
 
 def test_il_classificatore_da_solo_non_fa_partire_niente():
@@ -251,6 +255,7 @@ def test_classificatore_molto_sicuro_allarme_senza_geometria():
     assert eventi[0].tipo == "caduta"
     assert eventi[0].inizio == INIZIO + datetime.timedelta(seconds=5)
     assert eventi[0].fine is None
+    assert eventi[0].confidenza == CONFIDENZA_CLASSIFICATORE_SICURO
     # con 5 finestre sole no
     assert scena_ibrida(ClassificatoreFinto(True, 5, 3, molto_sicuro=True), [IN_PIEDI] * 5) == []
 

@@ -70,6 +70,11 @@ COPERTURA_MINIMA = 0.02            # meno cibo di così: non c'è cibo
 PIXEL_MINIMI_VISIBILI = 100        # meno pixel del piatto visibili di così (persone davanti): non si misura
 CONFIDENZA_CIBO = 0.25
 LATO_MODELLO_CIBO = 640
+# Confidenza dalle prove (coordinatore, 09/12), come il farmaco: pesi scelti a priori e MAI dalla prova a casa. Non
+# c'è un video pubblico di pasti interi ripresi da una telecamera fissa per tararli (BENCHMARKS.md, "Meals").
+CONFIDENZA_PASTO = 0.5           # il minimo per l'evento: 3 bocconi in 3 minuti, 2 minuti a tavola, cibo nuovo
+PIU_CIBO_DEL_RILEVATORE = 0.2    # il piatto o il cibo nuovo l'ha visto anche il rilevatore, non solo il modello
+PIU_CIBO_SCESO = 0.3             # il cibo nel piatto è sceso almeno di un terzo (categoria meta o tutto)
 # la percentuale del piatto non è abbastanza precisa per un numero: tre categorie (Marco, 25/11, API.md)
 SOGLIA_META = 35.0
 SOGLIA_TUTTO = 75.0
@@ -146,13 +151,13 @@ class Pasto:
     aperto: datetime.datetime | None   # primo gesto della finestra che ha aperto il pasto: l'inizio del pasto
     gesti: list                        # inizio di ogni mano alla bocca a tavola
     ultima_a_tavola: datetime.datetime
-    confidenza: float
     prima: list                        # coperture all'inizio, appena a tavola si vede cibo
     dopo: list                         # coperture appena la persona si alza
     ultima_misura: datetime.datetime | None
     ultima_scena: Scena | None         # l'ultimo momento a tavola: la fine, se il piatto sparisce o il video finisce
     cibi: list
-    piatto_visto: bool
+    piatto_visto: bool                 # cibo nuovo visto dal rilevatore o dal modello del piatto
+    dal_rilevatore: bool               # cibo nuovo visto dal rilevatore
     immagine: np.ndarray
 
 
@@ -390,16 +395,16 @@ class AnalizzatorePasto:
         if len(a_tavola) > 0:
             tavolo.ultima_persona = ora
             if pasto is None:
-                pasto = Pasto(zona.id, ora, None, [], ora, 0.0, [], [], None, None, [], False, immagine)
+                pasto = Pasto(zona.id, ora, None, [], ora, [], [], None, None, [], False, False, immagine)
                 self.pasti[zona.id] = pasto
             pasto.ultima_a_tavola = ora
             pasto.ultima_scena = scena
             pasto.dopo = []  # si è rimessa a tavola: il "dopo" ricomincia quando si alza
             for persona in a_tavola:
-                pasto.confidenza = max(pasto.confidenza, persona.confidenza)
                 self.conta_i_gesti(tavolo, pasto, persona, ora)
             for oggetto in cibi:
                 pasto.piatto_visto = True
+                pasto.dal_rilevatore = True
                 if oggetto.classe in CIBI_COCO and oggetto.classe not in pasto.cibi:
                     pasto.cibi.append(oggetto.classe)
             # inizio del pasto: si riguarda finché si vede cibo, poi qualche misura ravvicinata
@@ -472,7 +477,9 @@ class AnalizzatorePasto:
         durata = (pasto.ultima_a_tavola - pasto.aperto).total_seconds()
         if durata < SECONDI_MINIMI_PASTO:
             return None  # troppo poco per un pasto
-        confidenza = pasto.confidenza
+        confidenza = CONFIDENZA_PASTO
+        if pasto.dal_rilevatore:
+            confidenza = confidenza + PIU_CIBO_DEL_RILEVATORE
         categoria = None
         cibo_dopo = None
         if len(pasto.prima) > 0:
@@ -481,8 +488,9 @@ class AnalizzatorePasto:
             cibo_prima = statistics.median(pasto.prima)
             percentuale = (cibo_prima - cibo_dopo) / cibo_prima * 100
             categoria = quanto_mangiato(percentuale)
+            if categoria != "meno_di_meta":
+                confidenza = confidenza + PIU_CIBO_SCESO
         else:
-            confidenza = confidenza / 2  # pasto visto, quanto ha mangiato non si misura
             print("camera " + self.telecamera_id + ": meal seen, how much was eaten not measured")
         fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="pasto", confidenza=confidenza)
         return EventoPasto(

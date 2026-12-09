@@ -335,6 +335,32 @@ What stays for the owner: fall detection keeps running with the old bed zone whe
 next to the bed could be ignored, lying in bed could alarm after 30 s); at night with infrared the scene may not be
 recognised (only "not decided", it never stops anything unless the infrared view has detail and differs for 3 checks).
 
+## Confidence of each event (9 December 2026)
+
+The confidence an event carries now comes from what the rule saw and from public measurements, not from how sure
+the person detector was. The weights never come from the home test.
+
+| Analyzer | Confidence | Source |
+|---|---|---|
+| Fall, fast fall confirmed by the classifier | 0.91 | public validation, pose n and s together: 29 of 31 alarms of this kind were right, (29 + 1) / (31 + 2) |
+| Fall, classifier very sure on its own | 0.94 | same: 29 of 30, (29 + 1) / (30 + 2) |
+| Fall, 30 s on the floor without confirmation, or no classifier | 0.5 | no alarm of this kind in the public clips (too short): no evidence |
+| Drink, level drop found by the before/after comparison | 0.96 | wrong only if both the gesture (63% wrong on Charades) and the drop (5 false drops in 85 still-bottle comparisons) are wrong |
+| Drink, level from the per-frame liquid line, or estimated from sips | 0.37 | precision of the drinking rule on the Charades test split |
+| Medication | 0.5 + evidence, up to 1 | weights chosen beforehand (no public medication-taking videos), unchanged |
+| Meal | 0.5, + 0.2 if the object detector saw the new food, + 0.3 if the food went down by a third or more | weights chosen beforehand: there is no public video of whole meals from a fixed camera |
+
+Per path on the public splits (fall alarms, right / total; validation was used for the numbers above):
+
+| Pose | Validation | Test |
+|---|---|---|
+| n | confirmed 3/3, classifier alone 27/28 | confirmed 10/11, classifier alone 12/13 |
+| s | confirmed 26/28, classifier alone 2/2 | confirmed 22/24, classifier alone 1/1 |
+
+Public clips are full of falls, so at home, where falls are rare, the real share of right alarms is lower than
+these numbers. Other analyzers (door, bathroom, night, sleep, agitation, inactivity) keep the detector's confidence
+for the person: there is no public measurement for their rules yet.
+
 ## Reproducing the numbers
 
 Kernels run on Kaggle (`allenamento/kaggle/lancia.sh <name>`, then `allenamento/kaggle/segui.sh <name>` downloads the

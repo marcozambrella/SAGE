@@ -54,6 +54,15 @@ SECONDI_A_TERRA_SENZA_CONFERMA = 30.0
 # con la s (agente di allenamento, 25/11, insieme alle 3 finestre di fila in principale.py)
 ANGOLO_A_TERRA_CONFERMATA = 70.0
 SECONDI_STESSO_ALLARME = 10.0      # allarmi o conferme sicure della stessa persona più vicini di così: uno solo
+# Confidenza dell'allarme (coordinatore, 09/12): quante volte un allarme dello stesso percorso era giusto sulla
+# validazione pubblica (BENCHMARKS.md, posa n e s insieme, codice di casa com'è), con la regola di Laplace
+# (giusti + 1) / (allarmi + 2) perché gli allarmi sono pochi. MAI dalla prova a casa. I filmati pubblici sono pieni di
+# cadute: a casa, dove cadere è raro, la precisione vera è più bassa.
+CONFIDENZA_CONFERMATA = 0.91             # caduta rapida + conferma del classificatore: 29 giusti su 31
+CONFIDENZA_CLASSIFICATORE_SICURO = 0.94  # il classificatore molto sicuro da solo: 29 giusti su 30
+# a terra da 30 s senza conferma, o senza classificatore: nessun allarme così nei filmati pubblici (troppo corti),
+# quindi nessuna prova: (0 + 1) / (0 + 2)
+CONFIDENZA_SENZA_CONFERMA = 0.5
 # isteresi su "a terra" (coordinatore, 25/11; valore dell'agente di allenamento sulla validazione pubblica)
 SECONDI_IN_PIEDI_PER_RIALZARSI = 1.0
 # box che arriva a meno di questa frazione del lato dal bordo: la persona è tagliata. 1% perché il box del tracker
@@ -303,7 +312,8 @@ class AnalizzatoreCaduta:
                 inizio = ora
                 if stato.a_terra_da is not None:
                     inizio = stato.a_terra_da
-                eventi.append(self.evento_caduta(inizio, None, None, persona.confidenza, osservazione.immagine))
+                eventi.append(self.evento_caduta(inizio, None, None, CONFIDENZA_CLASSIFICATORE_SICURO,
+                                                 osservazione.immagine))
             nel_letto = zona_della_persona(persona, self.letti, larghezza, altezza) is not None
             # l'isteresi si aggiorna a ogni fotogramma, anche nel letto
             if self.a_terra_con_isteresi(stato, persona, ora, larghezza, altezza) and not nel_letto:
@@ -316,17 +326,19 @@ class AnalizzatoreCaduta:
                     stato.a_terra_da = ora
                     stato.caduta_rapida = caduta_rapida
                     stato.confidenza = 0.0
-                stato.confidenza = max(stato.confidenza, persona.confidenza)
                 secondi_a_terra = (ora - stato.a_terra_da).total_seconds()
                 if stato.caduta_rapida:
                     pronta = secondi_a_terra >= SECONDI_A_TERRA and self.confermata(stato, persona, secondi_a_terra)
                 else:
                     pronta = secondi_a_terra >= SECONDI_A_TERRA_SENZA_CONFERMA
+                if conferma_sicura:
+                    stato.confidenza = max(stato.confidenza, CONFIDENZA_CLASSIFICATORE_SICURO)
                 if not stato.segnalata and pronta:
                     # con un allarme negli ultimi 10 s (quello del classificatore molto sicuro) non si rimanda, ma la
                     # caduta conta già segnalata: alla rialzata parte l'evento di fine
                     stato.segnalata = True
                     stato.immagine = osservazione.immagine
+                    stato.confidenza = max(stato.confidenza, self.confidenza_dell_allarme(stato, secondi_a_terra))
                     if not self.allarme_recente(stato, ora):
                         stato.ultimo_allarme = ora
                         eventi.append(self.evento(stato, None))
@@ -383,6 +395,14 @@ class AnalizzatoreCaduta:
             if a_terra(persona, larghezza, altezza) and fuori_dal_letto:
                 return True
         return False
+
+    def confidenza_dell_allarme(self, stato: StatoPersona, secondi_a_terra: float) -> float:
+        """Il percorso dell'allarme della geometria: con la conferma del classificatore o senza (vedi
+        CONFIDENZA_CONFERMATA)."""
+        confermata = self.classificatore is not None and stato.caduta_rapida
+        if confermata and secondi_a_terra < SECONDI_A_TERRA_SENZA_CONFERMA:
+            return CONFIDENZA_CONFERMATA
+        return CONFIDENZA_SENZA_CONFERMA
 
     def evento(self, stato: StatoPersona, fine: datetime.datetime | None) -> EventoCaduta:
         secondi_a_terra = None
