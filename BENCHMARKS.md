@@ -328,6 +328,29 @@ swapped). Before the two-sided "liquid before, air after" check there were 8. Wi
 also only made around a real sip. There is no public video with measured sips, so the amounts themselves are only
 checked on drawn test bottles (`tests/test_casa_bevuta.py`).
 
+## Drinks without seeing the bottle at the mouth (second home test, 9 December 2026)
+
+In the second home test a 1.5 L clear bottle was never seen at the mouth (tilted, covered by the hand), so no sip was
+counted. A sip now also counts when a container that stood still on the table was touched by a hand (a wrist within
+0.3 shoulder widths, at most 2 s before it left its place) and is still away, within reach, during the hand-to-mouth
+gesture; every gesture while it is away is one more sip. When it comes back as a new track (moved), the one standing
+still within reach with the most similar pixel height is taken (never more than twice as tall or half as tall), and
+the level is compared as before. Containers whose centre is inside the pill box zone are ignored: the detector
+sometimes sees the pill box as a cup, and the hand touching it before a bite looked like a drink.
+
+The whole drink analyzer on the Charades skeletons (pose n) and objects (yolo26n from 0.05) of 1,064 videos, 8.6 hours,
+440 drinking actions; an event is right if it overlaps a drinking action within 2 s:
+
+| Rule | Drinking actions caught | Events | Right | Wrong per hour |
+|---|---|---|---|---|
+| before (container seen at the head) | 253 | 531 | 243 (46%) | 33.6 |
+| now (also: picked up and still away) | 265 | 561 | 255 (45%) | 35.7 |
+| only the new path (picked up, never seen at the head) | | 36 | 17 (47%) | 2.2 |
+
+Seeing the container at the head did not make a sip more likely to be right (45-46% with it, 47% without), so it does
+not raise the confidence. In Charades the level cannot be measured (no images stored), so only the timing is checked
+here; the public Intel `bottle-detection` video has nobody drinking, so no sip can start there.
+
 ## Meals: at the table, bites, new food (9 December 2026)
 
 "At the table" is now a hand point or a hip inside the table zone, outside the pill box zone enlarged 1.5 times (the

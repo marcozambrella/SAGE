@@ -18,7 +18,12 @@ alla bocca e ritorno:
   qualcosa davanti). Se la fascia non si trova si prova la riga del liquido in ogni fotogramma (aria sopra, liquido
   sotto: frazione_piena_dai_pixel);
 - gesto: la regola dei gesti (scheletro.py, Marco 25/11) con un polso vicino al naso, che tollera un fotogramma o due
-  in cui la posa perde il polso, e un contenitore vicino alla testa intorno al gesto;
+  in cui la posa perde il polso, e un contenitore vicino alla testa intorno al gesto; oppure, senza vedere il
+  contenitore alla bocca (seconda prova a casa, 09/12: una bottiglia trasparente inclinata e coperta dalla mano il
+  rilevatore non la vede), un contenitore che la mano ha preso dal suo posto ed è ancora via, a portata della persona.
+  Ogni gesto mentre il contenitore è via è un sorso;
+- rimesso giù: la stessa traccia di nuovo ferma, o una traccia nata dopo il gesto, ferma e a portata (spostato il
+  contenitore il rilevatore lo vede come una traccia nuova); tra più candidati quella di altezza più simile;
 - se il livello non si misura, i ml si stimano dai sorsi (Marco, 08/12): 20 ml a sorso, al massimo 100 ml, con
   "stimato" (il backend non li ricalcola), senza dimezzare la confidenza (una stima bassa non è una bevuta meno sicura);
 - confidenza dalle prove pubbliche (CONFIDENZA_SORSO).
@@ -40,6 +45,7 @@ from casa.percezione import Osservazione, Oggetto, Persona, foto_prova
 from casa.scheletro import (SECONDI_BUCO_DEL_GESTO, SECONDI_INTORNO_AL_GESTO, Gesto, VistaOggetto, alza_la_massima,
                             distanza_dal_box, gesto_dopo, mano_alla_bocca, massime_delle_viste, misura,
                             oggetto_alla_testa, polsi, vicino_alla_persona, viste_recenti)
+from casa.zone import dentro_zona, zone_del_tipo
 
 # classe del rilevatore pre-allenato (COCO) → tipi di contenitore compatibili, nell'ordine in cui si cercano nella
 # personalizzazione ("cup" in COCO comprende anche i bicchieri d'acqua)
@@ -69,9 +75,15 @@ ALTA_E_STRETTA = 2.0
 #   su 85 confronti (BENCHMARKS.md, "Drinks"). La bevuta è sbagliata solo se sbagliano tutti e due:
 #   1 - 0,63 × 5/85 = 0,96.
 # La riga del liquido in ogni fotogramma e la stima dai sorsi non hanno una misura dei falsi: restano a 0,37. Quanto
-# bene il rilevatore vede la tazza non conta: alla bocca la vede a 0,05-0,16 anche quando è una bevuta vera.
+# bene il rilevatore vede la tazza non conta: alla bocca la vede a 0,05-0,16 anche quando è una bevuta vera. Nemmeno
+# vederla alla bocca conta: su Charades (1064 video, analizzatore intero) i sorsi col contenitore visto alla testa
+# erano giusti nel 45-46% dei casi, quelli col solo contenitore preso dalla mano nel 47% (BENCHMARKS.md, "Drinks").
 CONFIDENZA_SORSO = 0.37
 CALI_FALSI = 5 / 85
+# Un contenitore preso: toccato da una mano (in_mano) al massimo SECONDI_INTORNO_AL_GESTO prima di lasciare il suo
+# posto, così una persona che ci passa davanti e lo copre non lo "prende". Rimesso giù: mai una traccia alta più del
+# doppio o meno della metà (un bicchiere è alto 10-12 cm, una bottiglia da 1,5 L 30-33 cm)
+RAPPORTO_ALTEZZE_MASSIMO = 2.0
 # Stima dai sorsi quando il livello non si misura (Marco, 08/12)
 ML_A_SORSO = 20
 ML_MASSIMI_STIMATI = 100
@@ -320,6 +332,7 @@ class TracciaContenitore:
     frazioni: list                     # frazione_piena_dai_pixel da fermo, le ultime MISURE_PER_LIVELLO
     preso: datetime.datetime | None    # quando ha lasciato il suo posto da fermo
     posto: np.ndarray                  # il box dell'ultima volta che era fermo
+    toccata: datetime.datetime | None  # l'ultima volta che una mano lo teneva
 
     def classe(self) -> str:
         """Il tipo dai voti; una "cup" alta e stretta è una bottiglia."""
@@ -382,6 +395,7 @@ class AnalizzatoreBevuta:
         self.telecamera_id = telecamera.id
         self.stanza = telecamera.stanza
         self.personalizzazione = personalizzazione
+        self.portapillole = zone_del_tipo(telecamera, "portapillole")
         self.contenitori = {}     # numero → TracciaContenitore
         self.prossimo_numero = 1
         self.sorsi = {}           # id traccia della persona → Sorso in corso
@@ -425,7 +439,8 @@ class AnalizzatoreBevuta:
         candidati = []
         for oggetto in osservazione.oggetti + osservazione.contenitori_incerti:
             if oggetto.classe in TIPI_DA_CLASSE and oggetto.confidenza >= CONFIDENZA_PER_RESTARE:
-                candidati.append(oggetto)
+                if not self.sul_portapillole(oggetto, osservazione.immagine):
+                    candidati.append(oggetto)
         # prima i più sicuri
         candidati.sort(key=confidenza_di)
         candidati.reverse()
@@ -435,7 +450,7 @@ class AnalizzatoreBevuta:
                 if oggetto.confidenza < CONFIDENZA_PER_NASCERE:
                     continue
                 traccia = TracciaContenitore(self.prossimo_numero, oggetto.box, {}, 0.0, ora, None, ora, None, [], [],
-                                             None, oggetto.box)
+                                             None, oggetto.box, None)
                 self.contenitori[traccia.numero] = traccia
                 self.prossimo_numero = self.prossimo_numero + 1
             self.aggiorna_la_traccia(traccia, oggetto, osservazione)
@@ -445,6 +460,16 @@ class AnalizzatoreBevuta:
                 traccia.fermo_da = None
                 traccia.preso = ora
         self.dimentica_i_contenitori(ora)
+
+    def sul_portapillole(self, oggetto: Oggetto, immagine: np.ndarray) -> bool:
+        """Il centro del box in una zona portapillole: il rilevatore vede a volte il portapillole come una tazza
+        (seconda prova a casa, 09/12), e la mano che lo tocca prima di un boccone non è una bevuta."""
+        x = float(oggetto.box[0] + oggetto.box[2]) / 2
+        y = float(oggetto.box[1] + oggetto.box[3]) / 2
+        for zona in self.portapillole:
+            if dentro_zona(x, y, zona, immagine.shape[1], immagine.shape[0]):
+                return True
+        return False
 
     def traccia_del_box(self, box: np.ndarray) -> TracciaContenitore | None:
         scelta = None
@@ -464,6 +489,7 @@ class AnalizzatoreBevuta:
         for persona in osservazione.persone:
             if alla_bocca(persona, oggetto) or in_mano(persona, oggetto):
                 fermo = False
+                traccia.toccata = ora
         traccia.voti[oggetto.classe] = traccia.voti.get(oggetto.classe, 0.0) + oggetto.confidenza
         traccia.confidenza = max(traccia.confidenza, oggetto.confidenza)
         traccia.box = oggetto.box
@@ -499,15 +525,21 @@ class AnalizzatoreBevuta:
         for numero in vecchi:
             self.contenitori.pop(numero)
 
-    def contenitore_preso(self, persona: Persona, ora: datetime.datetime) -> TracciaContenitore | None:
+    def contenitore_preso(self, persona: Persona, ora: datetime.datetime,
+                          solo_con_la_mano: bool) -> TracciaContenitore | None:
         """Il contenitore portato alla bocca: tra quelli lasciati dal loro posto da poco e a portata della persona,
-        quello preso per ultimo."""
+        quello preso per ultimo. solo_con_la_mano: solo quelli che una mano teneva poco prima di sparire."""
         scelta = None
         for traccia in self.contenitori.values():
             if traccia.preso is None or traccia.fermo_da is not None:
                 continue
             if (ora - traccia.preso).total_seconds() > SECONDI_PRESO_PRIMA_DEL_SORSO:
                 continue
+            if solo_con_la_mano:
+                if traccia.toccata is None:
+                    continue
+                if (traccia.preso - traccia.toccata).total_seconds() > SECONDI_INTORNO_AL_GESTO:
+                    continue
             if not vicino_alla_persona(persona, traccia.posto):
                 continue
             if scelta is None or traccia.preso > scelta.preso:
@@ -516,16 +548,25 @@ class AnalizzatoreBevuta:
 
     def contenitore_rimesso_giu(self, sorso: Sorso) -> TracciaContenitore | None:
         """La traccia del contenitore bevuto se è di nuovo ferma; se è stato rimesso giù altrove (una traccia nuova)
-        quella nata dopo il sorso, ferma e a portata di dove beveva."""
+        tra quelle nate dopo il sorso, ferme e a portata di dove beveva, quella di altezza più simile."""
         traccia = self.contenitori.get(sorso.numero_contenitore)
         if traccia is not None and traccia.fermo_da is not None and traccia.fermo_da > sorso.ultima_alla_bocca:
             return traccia
+        scelta = None
+        rapporto_scelto = RAPPORTO_ALTEZZE_MASSIMO
         for altra in self.contenitori.values():
             if altra.nata < sorso.inizio or altra.fermo_da is None or altra.fermo_da <= sorso.ultima_alla_bocca:
                 continue
-            if a_portata(sorso.box_persona, altra.box):
-                return altra
-        return None
+            if not a_portata(sorso.box_persona, altra.box):
+                continue
+            altezza = float(altra.box[3] - altra.box[1])
+            if altezza <= 0 or sorso.altezza_px <= 0:
+                continue
+            rapporto = max(altezza / sorso.altezza_px, sorso.altezza_px / altezza)
+            if rapporto <= rapporto_scelto:
+                scelta = altra
+                rapporto_scelto = rapporto
+        return scelta
 
     def segui_il_gesto(self, persona: Persona, osservazione: Osservazione) -> None:
         """La regola dei gesti per una persona; quando il gesto e il contenitore ci sono tutti e due è un sorso."""
@@ -568,15 +609,31 @@ class AnalizzatoreBevuta:
                 sorso.ultima_alla_bocca = ora
                 sorso.finito = False
             return
-        vista = self.contenitori_alla_testa.get(id_traccia)
-        if vista is None or not gesto.abbastanza_lungo() or not gesto.oggetto_visto_intorno(vista.ora):
+        if not gesto.abbastanza_lungo():
             return
+        vista = self.contenitori_alla_testa.get(id_traccia)
+        alla_testa = vista is not None and gesto.oggetto_visto_intorno(vista.ora)
+        sorso = self.sorsi.get(id_traccia)
+        via = sorso is not None and self.contenitore_rimesso_giu(sorso) is None
+        preso = None
+        if not alla_testa and not via:
+            preso = self.contenitore_preso(persona, ora, True)
+            if preso is None:
+                return
         gesto.confermato = True
-        contenitore = max(massime.get(vista.oggetto.classe, 0.0), vista.oggetto.confidenza)
-        self.sorso_dal_gesto(persona, gesto, vista.oggetto, contenitore, ora)
+        oggetto = None
+        contenitore = 0.0
+        if alla_testa:
+            oggetto = vista.oggetto
+            contenitore = max(massime.get(vista.oggetto.classe, 0.0), vista.oggetto.confidenza)
+        elif preso is not None:
+            contenitore = preso.confidenza
+        self.sorso_dal_gesto(persona, gesto, oggetto, preso, contenitore, ora)
 
-    def sorso_dal_gesto(self, persona: Persona, gesto: Gesto, oggetto: Oggetto, confidenza_contenitore: float,
+    def sorso_dal_gesto(self, persona: Persona, gesto: Gesto, oggetto: Oggetto | None,
+                        preso: TracciaContenitore | None, confidenza_contenitore: float,
                         ora: datetime.datetime) -> None:
+        """Un sorso: il contenitore visto alla testa (oggetto) o quello preso dalla mano (preso)."""
         id_traccia = persona.id_traccia
         confidenza = min(persona.confidenza, confidenza_contenitore)
         sorso = self.sorsi.get(id_traccia)
@@ -587,12 +644,16 @@ class AnalizzatoreBevuta:
             sorso.sorsi = sorso.sorsi + 1
             sorso.confidenza = max(sorso.confidenza, confidenza)
             return
-        classe = oggetto.classe
-        altezza = float(oggetto.box[3] - oggetto.box[1])
+        if preso is None:
+            preso = self.contenitore_preso(persona, ora, False)
+        classe = None
+        altezza = 0.0
+        if oggetto is not None:
+            classe = oggetto.classe
+            altezza = float(oggetto.box[3] - oggetto.box[1])
         numero = None
         profili = []
         frazioni = []
-        preso = self.contenitore_preso(persona, ora)
         if preso is not None:
             classe = preso.classe()
             altezza = float(preso.posto[3] - preso.posto[1])

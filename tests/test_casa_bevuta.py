@@ -389,7 +389,7 @@ def test_ogni_contenitore_ha_il_suo_livello():
 
 def test_forma_alta_e_stretta_e_una_bottiglia():
     traccia = TracciaContenitore(1, np.array([0, 0, 20, 60], np.float32), {"cup": 1.4, "bottle": 0.6}, 0.7, None,
-                                 None, None, None, [], [], None, np.zeros(4, np.float32))
+                                 None, None, None, [], [], None, np.zeros(4, np.float32), None)
     assert traccia.classe() == "bottle"
     traccia.box = np.array([0, 0, 30, 40], np.float32)
     assert traccia.classe() == "cup"
@@ -417,3 +417,88 @@ def test_confronto_tra_prima_e_dopo():
     assert calo_dal_confronto(profilo(112), profilo(124, True), "bottle") is None
     # niente di cambiato
     assert calo_dal_confronto(profilo(112), profilo(112), "bottle") == 0.0
+
+
+def scena_presa(passi: list, con_tazza_nuova: bool = False, telecamera: TelecameraLocale = CUCINA) -> list:
+    """Un passo al secondo: passi[i] = (mano, x della bottiglia o None se non si vede, riga del liquido). mano è
+    "giu", "bottiglia" (il polso destro sulla bottiglia sul tavolo) o "bocca". La bottiglia alla bocca non si vede
+    mai (seconda prova a casa, 09/12: trasparente, inclinata e coperta dalla mano). con_tazza_nuova: quando la
+    bottiglia torna compare anche una tazza bassa, ferma e a portata."""
+    analizzatore = AnalizzatoreBevuta(telecamera, PERSONALIZZAZIONE)
+    inizio = datetime.datetime(2026, 12, 1, 10, 0, tzinfo=ROMA)
+    eventi = []
+    tornata = False
+    for indice in range(len(passi)):
+        ora = inizio + datetime.timedelta(seconds=indice)
+        mano = passi[indice][0]
+        x_bottiglia = passi[indice][1]
+        persona = persona_al_tavolo(mano == "bocca")
+        oggetti = []
+        immagine = np.full((200, 200, 3), 60, np.uint8)
+        if x_bottiglia is not None:
+            immagine = immagine_con_bottiglia(passi[indice][2], x_bottiglia)
+            box = np.array([x_bottiglia, 100, x_bottiglia + 20, 160], np.float32)
+            oggetti.append(Oggetto("bottle", box, 0.7))
+            if mano == "bottiglia":
+                persona.keypoint[10] = [x_bottiglia + 2, 130, 0.9]
+            if x_bottiglia != 150:
+                tornata = True
+        if con_tazza_nuova and tornata:
+            immagine[140:160, 62:82] = 100
+            immagine[150:160, 62:82] = 200
+            oggetti.append(Oggetto("cup", np.array([62, 140, 82, 160], np.float32), 0.7))
+        osservazione = Osservazione("cucina", "kitchen", ora, immagine, [persona], oggetti)
+        eventi = eventi + analizzatore.elabora(osservazione)
+    eventi = eventi + analizzatore.fine()
+    return eventi
+
+
+# 6 s la bottiglia ferma sul tavolo (piena all'80%), 1 s la mano sopra
+PRIMA_DELLA_PRESA = [("giu", 150, 112)] * 6 + [("bottiglia", 150, 112)]
+
+
+@pytest.mark.parametrize("con_tazza_nuova", [False, True])
+def test_bevuta_dalla_bottiglia_presa_senza_vederla_alla_bocca(con_tazza_nuova):
+    # coordinatore, 09/12: la bottiglia lascia il suo posto con la mano, la mano va alla bocca mentre è via, poi
+    # torna sul tavolo dall'altra parte (una traccia nuova) al 60%: bevuta, livello prima e dopo. Con una tazza
+    # comparsa insieme si sceglie il contenitore di altezza simile (la bottiglia, non la tazza)
+    passi = (PRIMA_DELLA_PRESA + [("bocca", None, 0)] * 3 + [("giu", None, 0)] + [("giu", 36, 124)] * 15)
+    eventi = scena_presa(passi, con_tazza_nuova)
+    assert len(eventi) == 1
+    evento = eventi[0]
+    inizio = datetime.datetime(2026, 12, 1, 10, 0, tzinfo=ROMA)
+    assert evento.inizio == inizio + datetime.timedelta(seconds=7)
+    assert evento.valori.contenitore == "bottiglia"
+    assert evento.valori.percentuale == pytest.approx(20)
+    assert not evento.valori.stimato
+    assert evento.confidenza == pytest.approx(1 - (1 - CONFIDENZA_SORSO) * 5 / 85)
+
+
+def test_bottiglia_coperta_senza_mano_non_e_presa():
+    # la bottiglia sparisce senza che una mano la tocchi (qualcuno ci passa davanti) e intanto un polso va alla
+    # bocca: non è una bevuta
+    passi = [("giu", 150, 112)] * 7 + [("bocca", None, 0)] * 3 + [("giu", 150, 112)] * 15
+    assert scena_presa(passi) == []
+
+
+def test_il_portapillole_visto_come_tazza_non_e_una_bevuta():
+    # seconda prova a casa, 09/12: il rilevatore vede il portapillole come una tazza; la mano lo tocca e va alla bocca
+    # (un boccone): con la zona portapillole lì sopra non è un contenitore da bere
+    con_portapillole = TelecameraLocale.model_validate({
+        "id": "cucina", "nome": "Kitchen", "stanza": "kitchen", "sorgente": "x.mp4", "analizzatori": ["bevuta"],
+        "zone": [{"id": "pillole", "tipo": "portapillole",
+                  "punti": [[0.72, 0.45], [0.88, 0.45], [0.88, 0.85], [0.72, 0.85]]}],
+    })
+    passi = PRIMA_DELLA_PRESA + [("bocca", None, 0)] * 3 + [("giu", None, 0)] + [("giu", 36, 124)] * 15
+    assert scena_presa(passi, telecamera=con_portapillole) == []
+
+
+def test_i_sorsi_mentre_la_bottiglia_e_via():
+    # due volte alla bocca mentre la bottiglia è via, e non torna più: stima dai sorsi, 2 × 20 ml
+    passi = (PRIMA_DELLA_PRESA + [("bocca", None, 0)] * 3 + [("giu", None, 0)] * 2 + [("bocca", None, 0)] * 3
+             + [("giu", None, 0)] * 65)
+    eventi = scena_presa(passi)
+    assert len(eventi) == 1
+    assert eventi[0].valori.sorsi == 2
+    assert eventi[0].valori.ml == 40
+    assert eventi[0].valori.stimato
