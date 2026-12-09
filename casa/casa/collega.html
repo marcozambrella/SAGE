@@ -3,13 +3,15 @@
   Pagina per collegare le telecamere (Marco, 07/12), servita da casa/collega.py solo su 127.0.0.1. Per ogni telecamera
   della web app: da dove arriva il video (trovato nella rete o scritto a mano), l'immagine dal vivo e le zone da
   disegnare a clic. Salva configurazione.json e zone.json sul PC: gli indirizzi non vanno mai al server (D21).
-  Stesso stile del sito (variabili copiate da sito/stile.css); nessuna libreria, parla solo con collega.py.
+  Stesso materiale "nuvola" della web app e del sito (Marco, 08/12: variabili copiate da sito/stile.css, niente più
+  terracotta); nessuna libreria, parla solo con collega.py.
   Testi per la famiglia in inglese.
 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e8f0f3" />
     <title>Connect the cameras · SAGE Home</title>
     <!-- nessuna icona: così il browser non la chiede a collega.py -->
     <link rel="icon" href="data:," />
@@ -21,18 +23,40 @@
     />
     <style>
       :root {
-        --latte: #f4f0ea;
-        --latte-chiaro: #fcfaf7;
-        --latte-scuro: #e9e3db;
-        --testo: #2f2a27;
-        --testo-secondario: #675e57;
-        --accento: #c0512f;
-        --accento-tenue: #fbe3d8;
-        --accento-testo: #a8462a;
+        /* sempre chiara: con il tema scuro del sistema il menu delle zone era nero su nero (Marco, 08/12) */
+        color-scheme: light;
+        --latte: #e8f0f3;
+        --latte-scuro: #dde6eb;
+        --bianco: #ffffff;
+        --testo: #232a33;
+        --testo-secondario: #4b5663;
+        --accento: #2365b5;
+        --accento-tenue: #e3eefa;
+        --accento-testo: #1d5aa3;
         --critico-fondo: #f8d8d2;
         --critico-testo: #a1281c;
-        --buono-testo: #2f6b3a;
-        --ombra: 118, 90, 68;
+        --buono-testo: #1e6a32;
+        --ombra: 44, 64, 86;
+        --ombra-gonfia:
+          inset 0 -4px 7px -2px rgba(255, 255, 255, 0.95),
+          inset 0 -18px 28px -20px rgba(var(--ombra), 0.16),
+          0 30px 60px -36px rgba(var(--ombra), 0.34),
+          0 10px 24px -16px rgba(var(--ombra), 0.16);
+        --ombra-gonfia-piccola:
+          inset 0 -3px 5px -1px rgba(255, 255, 255, 0.95),
+          inset 0 2px 3px rgba(255, 255, 255, 1),
+          0 12px 20px -12px rgba(var(--ombra), 0.42),
+          0 24px 40px -22px rgba(var(--ombra), 0.24);
+        --ombra-incavata:
+          inset 0 4px 10px rgba(var(--ombra), 0.13),
+          inset 0 -2px 4px rgba(255, 255, 255, 0.9);
+        --ombra-accento:
+          inset 0 -3px 5px -1px rgba(150, 200, 255, 0.7),
+          inset 0 2px 3px rgba(255, 255, 255, 0.35),
+          0 12px 20px -12px rgba(24, 76, 140, 0.6),
+          0 24px 40px -22px rgba(24, 76, 140, 0.4);
+        --vinile: radial-gradient(130% 100% at 50% 0%, #ffffff 0%, #fbfcfd 36%, #e9eff4 72%, #d5dee6 100%);
+        --vinile-blu: radial-gradient(130% 100% at 50% 0%, #3374c4 0%, #2766b6 38%, #1f5ca6 72%, #184c8c 100%);
         --carattere-titoli: "Fredoka", "Nunito", system-ui, sans-serif;
         --carattere-testo: "Nunito", system-ui, sans-serif;
       }
@@ -45,12 +69,16 @@
       }
       body {
         margin: 0;
+        min-height: 100vh;
         font-family: var(--carattere-testo);
         font-size: 17px;
         font-weight: 500;
         line-height: 1.5;
         color: var(--testo);
-        background: var(--latte);
+        background-color: var(--latte);
+        background-image:
+          radial-gradient(90vmax 60vmax at 50% -12%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 70%),
+          linear-gradient(180deg, #edf4f7 0%, #e3eef1 60%, #d9e8eb 100%);
       }
       .pagina {
         max-width: 860px;
@@ -58,7 +86,7 @@
         padding: 28px 16px 64px;
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: 22px;
       }
       h1,
       h2,
@@ -81,27 +109,26 @@
       p {
         margin: 0;
       }
+      a {
+        color: var(--accento-testo);
+      }
+      :focus-visible {
+        outline: 3px solid var(--accento);
+        outline-offset: 3px;
+      }
       .testata {
         display: flex;
         align-items: center;
         gap: 14px;
       }
+      /* la campanella color burro della web app, disegnata qui: la pagina non chiede altri file a collega.py */
       .logo {
+        display: block;
         width: 52px;
         height: 52px;
-        border-radius: 50%;
-        background: var(--accento);
-        display: grid;
-        place-items: center;
         flex-shrink: 0;
-      }
-      .logo svg {
-        width: 28px;
-        height: 28px;
-        fill: none;
-        stroke: #fff;
-        stroke-width: 2;
-        stroke-linejoin: round;
+        border-radius: 23%;
+        box-shadow: 0 8px 12px -4px rgba(var(--ombra), 0.3);
       }
       .occhiello {
         color: var(--accento-testo);
@@ -116,11 +143,12 @@
       .piccolo {
         font-size: 15px;
       }
+      /* le schede: superfici di vinile bianco, morbide, con l'ombra larga sotto */
       .scheda {
-        background: var(--latte-chiaro);
-        border-radius: 26px;
-        padding: 20px;
-        box-shadow: 6px 8px 22px rgba(var(--ombra), 0.14);
+        background: linear-gradient(180deg, #ffffff 0%, #fbfdfe 55%, #f2f6f9 100%);
+        border-radius: 30px;
+        padding: 24px;
+        box-shadow: var(--ombra-gonfia);
         display: flex;
         flex-direction: column;
         gap: 12px;
@@ -137,62 +165,92 @@
         gap: 10px;
         align-items: flex-end;
       }
+      /* pulsanti gonfi come nella web app: bianchi, il principale blu */
       .pulsante {
-        font: inherit;
-        font-weight: 800;
+        font-family: var(--carattere-titoli);
+        font-size: 17px;
+        font-weight: 600;
         border: none;
         border-radius: 999px;
-        padding: 10px 18px;
+        min-height: 48px;
+        padding: 10px 22px;
         cursor: pointer;
-        background: var(--latte-scuro);
         color: var(--testo);
+        background: var(--vinile);
+        box-shadow: var(--ombra-gonfia-piccola);
+        transition: transform 0.15s ease;
       }
+      .pulsante:active {
+        transform: translateY(2px) scale(0.98);
+      }
+      /* spento non è gonfio: piatto e grigio */
       .pulsante:disabled {
-        opacity: 0.5;
         cursor: default;
+        color: #66717d;
+        background: var(--latte-scuro);
+        box-shadow: none;
+        transform: none;
       }
       .pulsante-principale {
-        background: var(--accento);
-        color: #fff;
+        color: #ffffff;
+        background: var(--vinile-blu);
+        box-shadow: var(--ombra-accento);
       }
+      /* le telecamere trovate nella rete: pastiglie piccole da cliccare */
       .suggerimento {
         font: inherit;
         font-size: 15px;
-        font-weight: 700;
-        border: 2px solid var(--accento-tenue);
+        font-weight: 800;
+        border: none;
         border-radius: 999px;
-        padding: 6px 14px;
-        background: #fff;
+        padding: 8px 16px;
         color: var(--accento-testo);
+        background: radial-gradient(130% 100% at 50% 0%, #ffffff 0%, #f4f8fd 40%, var(--accento-tenue) 100%);
+        box-shadow: var(--ombra-gonfia-piccola);
         cursor: pointer;
       }
       .campo {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 6px;
         font-weight: 700;
         font-size: 15px;
         flex: 1 1 220px;
         min-width: 0;
       }
+      /* campi e menu scavati nella superficie, senza linee; colori scritti, così si leggono con qualunque tema */
       .campo input,
       select {
         font: inherit;
         font-weight: 600;
-        padding: 9px 14px;
-        border-radius: 14px;
-        border: 2px solid var(--latte-scuro);
-        background: #fff;
+        min-height: 48px;
+        padding: 10px 16px;
+        border-radius: 18px;
+        border: none;
+        background: var(--latte);
+        box-shadow: var(--ombra-incavata);
         color: var(--testo);
         min-width: 0;
       }
+      select {
+        color-scheme: light;
+        cursor: pointer;
+      }
+      option {
+        color: var(--testo);
+        background: var(--bianco);
+      }
+      /* un riquadro dentro una scheda (utente e password, la zona in corso): appena più grigio, quasi piatto */
       .riquadro {
-        border: 2px dashed var(--latte-scuro);
-        border-radius: 20px;
-        padding: 14px;
+        border-radius: 22px;
+        padding: 16px;
         display: flex;
         flex-direction: column;
         gap: 10px;
+        background: linear-gradient(180deg, #f7fafc 0%, #eef3f7 100%);
+        box-shadow:
+          inset 0 2px 3px rgba(255, 255, 255, 1),
+          0 8px 16px -12px rgba(var(--ombra), 0.32);
       }
       details summary {
         cursor: pointer;
@@ -216,12 +274,14 @@
       }
       canvas {
         width: 100%;
-        border-radius: 18px;
-        background: #000;
+        border-radius: 22px;
+        background: #1d2738;
+        box-shadow: 0 16px 30px -18px rgba(var(--ombra), 0.5);
       }
       canvas.disegnando {
         cursor: crosshair;
         outline: 4px solid var(--accento);
+        outline-offset: 2px;
       }
       .lista {
         list-style: none;
@@ -229,7 +289,7 @@
         padding: 0;
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 8px;
       }
       .lista li {
         display: flex;
@@ -243,14 +303,30 @@
         border-radius: 50%;
         flex-shrink: 0;
       }
+      @media (prefers-reduced-motion: reduce) {
+        .pulsante {
+          transition: none;
+        }
+      }
     </style>
   </head>
   <body>
     <main class="pagina">
       <header class="testata">
-        <span class="logo">
-          <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>
-        </span>
+        <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+          <rect width="100" height="100" rx="23" fill="#a9d6b9" />
+          <g transform="translate(-10 -13) scale(0.6)">
+            <circle cx="100" cy="172" r="11" fill="#f0bb58" />
+            <circle cx="100" cy="40" r="9" fill="#f0bb58" />
+            <path
+              d="M100 46 C128 46 142 68 144 96 C146 124 150 142 164 156 C168 160 166 166 160 166 H40 C34 166 32 160 36 156 C50 142 54 124 56 96 C58 68 72 46 100 46 Z"
+              fill="#ffd98a"
+            />
+            <circle cx="89" cy="112" r="8" fill="#1d2738" />
+            <circle cx="121" cy="112" r="8" fill="#1d2738" />
+            <path d="M99 128 Q105 134 111 128" fill="none" stroke="#1d2738" stroke-width="4" stroke-linecap="round" />
+          </g>
+        </svg>
         <div>
           <p class="occhiello">SAGE Home</p>
           <h1 id="titolo">Connect the cameras</h1>
