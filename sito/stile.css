@@ -83,7 +83,6 @@ body {
   background-image:
     radial-gradient(90vmax 60vmax at 50% -12%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 70%),
     linear-gradient(180deg, #edf4f7 0%, #e3eef1 60%, #d9e8eb 100%);
-  background-attachment: fixed;
 }
 
 h1,
@@ -745,8 +744,77 @@ kbd {
 .lista-guida {
   display: grid;
   gap: 8px;
+  margin: 0;
   padding-left: 22px;
   color: var(--testo-secondario);
+}
+
+/* le parti della guida di un altro sistema: le nasconde lo script (attributo hidden) */
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Guida con le immagini (Marco, 08/12): passi brevi, ognuno con la sua schermata ---------- */
+.foto-guida {
+  margin: 18px 0 0;
+}
+
+.foto-guida img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--raggio-medio);
+  background: var(--latte-scuro);
+  box-shadow: 0 16px 30px -18px rgba(var(--ombra), 0.45);
+}
+
+.foto-guida figcaption {
+  margin-top: 10px;
+  color: var(--testo-secondario);
+  font-size: 15px;
+}
+
+/* le schermate del telefono: non più larghe di un telefono vero */
+.foto-media img {
+  max-width: 520px;
+}
+
+.foto-stretta img {
+  max-width: 260px;
+}
+
+.foto-avviso {
+  margin: 0 0 12px;
+}
+
+/* Windows, Mac, Linux sopra i passi: tre pastiglie, quella scelta in blu */
+.scegli-sistema {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 24px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--latte-scuro);
+  box-shadow: var(--ombra-incavata);
+}
+
+.scegli-sistema button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 999px;
+  font-family: var(--carattere-titoli);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--testo-secondario);
+  background: transparent;
+  cursor: pointer;
+}
+
+.scegli-sistema button[aria-pressed="true"] {
+  color: var(--bianco);
+  background: var(--vinile-blu);
+  box-shadow: var(--ombra-accento);
 }
 
 @media (prefers-reduced-motion: reduce) {
