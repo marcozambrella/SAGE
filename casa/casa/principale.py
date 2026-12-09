@@ -26,6 +26,7 @@ import datetime
 import os
 from pathlib import Path
 import time
+import webbrowser
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
@@ -42,7 +43,8 @@ from casa.bevuta import AnalizzatoreBevuta
 from casa.bottiglia_giorno import AnalizzatoreBottigliaGiorno
 from casa.caduta import AnalizzatoreCaduta, in_piedi
 from casa.classificatore_cadute import ClassificatoreCadute
-from casa.collega import aspetta_il_salvataggio, avvia_pagina, chi_ha_la_pagina, chiudi_pagina, indirizzo_della_pagina
+from casa.collega import (aspetta_il_salvataggio, avvia_pagina, chi_ha_la_pagina, chiudi_pagina, indirizzo_della_pagina,
+                          mostra_la_pagina)
 from casa.configurazione import aggiungi_zone, dentro_fascia, leggi_configurazione
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
 from casa.ferme import PersoneFerme
@@ -1354,6 +1356,8 @@ def main(argomenti: list | None = None) -> None:
                               "sage.env); mai per tarare soglie o allenare")
     lettore.add_argument("--diagnostica", action="store_true",
                          help="lo stesso registro della modalità prova, senza tenere i fotogrammi")
+    lettore.add_argument("--apri-pagina", action="store_true",
+                         help="apre nel browser la pagina delle telecamere (doppio clic Connect cameras)")
     scelte = lettore.parse_args(argomenti)
 
     silenzia_avvisi()
@@ -1367,6 +1371,11 @@ def main(argomenti: list | None = None) -> None:
     # volte e si contenderebbero la webcam)
     pagina = avvia_pagina(backend, scelte.configurazione, scelte.zone, PORTA_PAGINA, True)
     if pagina is None:
+        # "Connect cameras" con SAGE Home già acceso (Marco, 09/12): basta aprire la sua pagina
+        if scelte.apri_pagina and chi_ha_la_pagina(PORTA_PAGINA) == "sage-home":
+            print("SAGE Home is already running: the camera page opens in the browser. You can close this window.")
+            webbrowser.open(indirizzo_della_pagina(PORTA_PAGINA))
+            return
         if chi_ha_la_pagina(PORTA_PAGINA) == "collega":
             print("The Connect cameras window is open: save the cameras there and close that window, then start "
                   "SAGE Home again. " + aiuto("problem-already"))
@@ -1374,6 +1383,11 @@ def main(argomenti: list | None = None) -> None:
             print("SAGE Home is already running in another window: there is no need to start it again. "
                   + aiuto("problem-already"))
         return
+    # "Connect cameras" con SAGE Home spento (Marco, 09/12): parte SAGE Home, che tiene la pagina, così le telecamere
+    # salvate si guardano subito e non c'è una pagina da sola che blocca l'avvio. La prima volta la apre già avvia().
+    if scelte.apri_pagina and Path(scelte.configurazione).exists():
+        print("Leave this window open: SAGE Home watches the cameras while it is open.")
+        mostra_la_pagina(pagina, True)
     try:
         avvia(scelte, backend, pagina)
     finally:

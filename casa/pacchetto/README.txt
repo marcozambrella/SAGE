@@ -13,7 +13,8 @@ How to start
    connect each camera, draw its zones and press Save. SAGE Home then starts by itself.
 3. Leave the window open and the computer on.
 
-To change the cameras later, double-click "Connect cameras": SAGE Home picks up the changes by itself.
+To change the cameras later, double-click "Connect cameras" (it also starts SAGE Home if it is off): SAGE Home uses
+the changes right away.
 
 The first time, the computer may ask whether you trust the file:
 - Windows: click More info, then Run anyway.

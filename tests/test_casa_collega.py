@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 import pytest
 
-from casa import collega
+from casa import collega, principale
 from casa.collega import (Richiesta, ServerPagina, Stato, aspetta_il_salvataggio, avvia_pagina, chi_ha_la_pagina,
                           chiudi_pagina, con_credenziali, risponde_rtsp,
                           trova_indirizzo, zone_richieste)
@@ -356,3 +356,49 @@ def test_solo_chi_risponde_rtsp_e_una_telecamera(monkeypatch, risposta, telecame
     threading.Thread(target=rispondi_una_volta, args=(presa, risposta), daemon=True).start()
     assert risponde_rtsp("127.0.0.1") is telecamera
     presa.close()
+
+
+class Registra:
+    """Ricorda le chiamate al posto di webbrowser.open e di avvia."""
+
+    def __init__(self):
+        self.chiamate = []
+
+    def __call__(self, *argomenti):
+        self.chiamate.append(argomenti)
+
+
+def prepara_main(monkeypatch, tmp_path) -> tuple:
+    porta = porta_libera()
+    monkeypatch.setattr(principale, "PORTA_PAGINA", porta)
+    monkeypatch.delenv("INDIRIZZO_BACKEND", raising=False)
+    monkeypatch.delenv("TOKEN_CASA", raising=False)
+    browser = Registra()
+    monkeypatch.setattr(principale.webbrowser, "open", browser)
+    monkeypatch.setattr(collega.webbrowser, "open", browser)
+    avviato = Registra()
+    monkeypatch.setattr(principale, "avvia", avviato)
+    configurazione = tmp_path / "configurazione.json"
+    configurazione.write_text("{}", encoding="utf-8")
+    argomenti = ["--configurazione", str(configurazione), "--zone", str(tmp_path / "zone.json"),
+                 "--env", str(tmp_path / "chiave.env"), "--apri-pagina"]
+    return porta, browser, avviato, argomenti
+
+
+def test_connect_cameras_con_sage_home_acceso_apre_solo_la_pagina(monkeypatch, tmp_path):
+    # Marco, 09/12: la pagina aperta da sola bloccava SAGE Home; ora "Connect cameras" passa da SAGE Home
+    porta, browser, avviato, argomenti = prepara_main(monkeypatch, tmp_path)
+    acceso = avvia_pagina(None, str(tmp_path / "c.json"), str(tmp_path / "z.json"), porta, True)
+    principale.main(argomenti)
+    chiudi_pagina(acceso)
+    assert browser.chiamate == [("http://127.0.0.1:" + str(porta) + "/",)]
+    assert avviato.chiamate == []
+
+
+def test_connect_cameras_con_sage_home_spento_lo_accende(monkeypatch, tmp_path):
+    porta, browser, avviato, argomenti = prepara_main(monkeypatch, tmp_path)
+    principale.main(argomenti)
+    assert browser.chiamate == [("http://127.0.0.1:" + str(porta) + "/",)]
+    assert len(avviato.chiamate) == 1
+    # chiusa la finestra, la porta torna libera
+    assert chi_ha_la_pagina(porta) is None

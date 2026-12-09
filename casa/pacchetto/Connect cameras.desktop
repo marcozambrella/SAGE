@@ -6,5 +6,5 @@ Type=Application
 Name=Connect cameras
 Comment=Connect the cameras and draw their zones
 Icon=camera-web
-Exec=bash -c "bash \\"\\${0%%/*}/program/sage.sh\\" casa.collega --configurazione ../configurazione.json --zone ../zone.json --env ../sage.env; echo; read -r -p 'Press Enter to close this window. ' risposta" %k
+Exec=bash -c "bash \\"\\${0%%/*}/program/sage.sh\\" casa --apri-pagina --configurazione ../configurazione.json --zone ../zone.json --env ../sage.env; echo; read -r -p 'Press Enter to close this window. ' risposta" %k
 Terminal=true
