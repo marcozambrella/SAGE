@@ -13,6 +13,7 @@ dependencies = [
     # i modelli YOLO esportati in ONNX (Marco, 09/12): sulla CPU di casa circa il 40% più veloci di torch, stesse
     # uscite. Ultralytics li fa girare con ONNX Runtime; il classificatore delle cadute resta torch
     "onnxruntime",
+    "onnx",  # Ultralytics lo controlla quando carica un .onnx: se manca prova a installarlo da internet
     "python-dotenv",  # token e indirizzo del backend dal file .env (mai nel repo)
     "open_clip_torch",  # embedding CLIP congelati per riconoscere le scatole dei farmaci dalle foto (come ARGO)
 ]
