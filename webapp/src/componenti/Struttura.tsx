@@ -6,6 +6,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import Icona, { type NomeIcona } from "./Icona";
 import Caricamento from "./Caricamento";
 import Logo from "./Logo";
+import MascotteCheSpunta from "./MascotteCheSpunta";
 import { USA_DATI_SVILUPPO } from "../api";
 import { useAvvisi } from "../avvisi";
 import type { Unita } from "../contratti";
@@ -80,6 +81,9 @@ export default function Struttura({ demo, nomeAnziano, unita }: Proprieta) {
     }
   }
 
+  // La mascotte che spunta dai bordi su tutte le pagine tranne Today, che ha la sua in mezzo (Marco, 08/12)
+  const suToday = posizione.pathname === prefisso + "/today";
+
   return (
     <ContestoUnita value={unita}>
       <div className="struttura">
@@ -113,6 +117,9 @@ export default function Struttura({ demo, nomeAnziano, unita }: Proprieta) {
             </Suspense>
           </main>
         </div>
+
+        {/* key: cambiando pagina riparte da capo, così non resta sopra il contenuto nuovo */}
+        {!suToday && <MascotteCheSpunta key={posizione.pathname} />}
 
         <nav className="barra-basso" aria-label="Main pages">
           {VOCI_PRINCIPALI.map((voce) => (
