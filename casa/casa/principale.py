@@ -45,6 +45,7 @@ from casa.classificatore_cadute import ClassificatoreCadute
 from casa.collega import aspetta_il_salvataggio, avvia_pagina, chi_ha_la_pagina, chiudi_pagina, indirizzo_della_pagina
 from casa.configurazione import aggiungi_zone, dentro_fascia, leggi_configurazione
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
+from casa.ferme import PersoneFerme
 from casa.impostazioni import (CARTELLA_FOTO_SCARICATE, ControlloImpostazioni, aspetta_personalizzazione,
                                scarica_foto_farmaci)
 from casa.inattivita import AnalizzatoreInattivita
@@ -372,7 +373,12 @@ class Telecamera:
     pieno_fino_a: datetime.datetime | None = None    # di notte a ritmo pieno fino a quest'ora
     a_terra_ultimo_analizzato: bool = False          # di notte: qualcuno a terra fuori dal letto
     in_piedi_ultimo_analizzato: int = 0              # di notte: quante persone in piedi
+    ferme: PersoneFerme = field(default_factory=PersoneFerme)   # persone mai mosse da quando sono comparse
     ripassando: bool = False                         # dentro un ripasso (per il registro della modalità prova)
+
+
+# gli analizzatori che non guardano le persone mai mosse (ferme.py); inattività, bottiglia e segni nemmeno
+ANALIZZATORI_SENZA_PERSONE_FERME = (AnalizzatoreCaduta, AnalizzatoreFarmaco, AnalizzatorePasto, AnalizzatoreBevuta)
 
 
 @dataclass
@@ -457,15 +463,18 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         if risparmio:
             sorgente_piccola = telecamera_locale.sorgente_piccola
         tracker = None
+        ferme = PersoneFerme()
         if stessa_sorgente(aperte, telecamera_locale):
             vecchia = aperte[telecamera_locale.id][1]
             sorgente = vecchia.sorgente
             tracker = vecchia.tracker
+            ferme = vecchia.ferme
         else:
             sorgente = apri_sorgente(telecamera_locale, fps, sorgente_piccola, inizio)
         segni = RilevatoreSegni(telecamera_locale, configurazione.personalizzazione.regole.portone_zona_id)
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
                                 segni, tracker)
+        telecamera.ferme = ferme
         telecamera.inattivita = inattivita
         telecamera.bottiglia = bottiglia
         telecamera.notte = configurazione.personalizzazione.regole.orari_notte
@@ -607,7 +616,7 @@ def controlla_le_telecamere_in_standby(inattivita: AnalizzatoreInattivita, ora: 
         if not telecamera.in_standby:
             continue
         immagine = immagine_di(telecamera.letti[-1].fotogramma)
-        persone = percezione.persone_senza_tracker(immagine)
+        persone = telecamera.ferme.fuori_dai_posti_fermi(percezione.persone_senza_tracker(immagine))
         if len(persone) > 0:
             osservazione = Osservazione(telecamera.id, telecamera.stanza, ora, immagine, persone, [])
             registra(inattivita.elabora(osservazione), registro, backend)
@@ -638,6 +647,7 @@ def scrivi_nel_diario(telecamera: Telecamera, letto: Letto, modo: str, osservazi
                 stato = diagnostica.riassunto(analizzatore.stato_per_il_diario())
                 stati[type(analizzatore).__name__] = stato
         riga["analizzatori"] = stati
+        riga["persone_ferme"] = telecamera.ferme.per_il_diario()
     diario.fotogramma(riga)
 
 
@@ -661,10 +671,16 @@ def analizza(telecamera: Telecamera, letto: Letto, percezione, ora_inizio: datet
     diagnostica.tempi["lettura_ms"] = round((time.perf_counter() - partenza) * 1000, 1)
     osservazione = percezione.osserva(immagine, telecamera.tracker, telecamera.usa_oggetti, telecamera.id,
                                       telecamera.stanza, ora)
+    # le persone mai mosse da quando sono comparse (un vestito appeso) non contano per cadute, inattività, pasti,
+    # farmaci, bevute e i loro segni (coordinatore, 09/12; ferme.py)
+    senza_ferme = telecamera.ferme.togli(osservazione)
     eventi = []
     for analizzatore in telecamera.analizzatori:
         partenza_analizzatore = time.perf_counter()
-        for evento in analizzatore.elabora(osservazione):
+        vista = osservazione
+        if isinstance(analizzatore, ANALIZZATORI_SENZA_PERSONE_FERME):
+            vista = senza_ferme
+        for evento in analizzatore.elabora(vista):
             eventi.append(evento)
         nome = type(analizzatore).__name__ + "_ms"
         diagnostica.tempi[nome] = round((time.perf_counter() - partenza_analizzatore) * 1000, 1)
@@ -674,12 +690,12 @@ def analizza(telecamera: Telecamera, letto: Letto, percezione, ora_inizio: datet
     # altrimenti un ripasso li butterebbe senza rifarli
     # anche la bottiglia è fuori dallo stato copiato: i suoi eventi partono subito
     if telecamera.bottiglia is not None:
-        registra(telecamera.bottiglia.elabora(osservazione), registro, backend)
+        registra(telecamera.bottiglia.elabora(senza_ferme), registro, backend)
     if telecamera.inattivita is not None:
-        if len(osservazione.persone) == 0 and telecamera.inattivita.scade(ora):
+        if len(senza_ferme.persone) == 0 and telecamera.inattivita.scade(ora):
             controlla_le_telecamere_in_standby(telecamera.inattivita, ora, percezione, registro, backend)
-        registra(telecamera.inattivita.elabora(osservazione), registro, backend)
-    segno = telecamera.segni.c_e_un_segno(osservazione)
+        registra(telecamera.inattivita.elabora(senza_ferme), registro, backend)
+    segno = telecamera.segni.c_e_un_segno(senza_ferme)
     if segno:
         telecamera.veloce_fino_a = ora + datetime.timedelta(seconds=SECONDI_DOPO_IL_SEGNO)
     telecamera.secondi_ultimo_analizzato = fotogramma.secondi

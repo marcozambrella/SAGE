@@ -190,6 +190,81 @@ The pose-n numbers were not re-measured with the new standby. The Intel sample v
 github.com/intel-iot-devkit/sample-videos and are not in this repository. The still scene was generated with
 `ffmpeg -loop 1 -framerate 30 -i frame.png -t 180 -vf "noise=alls=4:allf=t,format=yuv420p" -c:v libx264 -preset veryfast -crf 23 -g 60 still.mp4`.
 
+### Where the time goes per analyzed frame (9 December 2026)
+
+Public clip `cq6iFxy0G0M` (CCTV, from the ARGO project's public videos) scaled to 1920×1080 at 15 fps, one camera
+with caduta, bevuta, farmaco, pasto, inattività, agitazione, alzata notturna and sonno, table, pill box and bed
+zones, pose n and the object detector, PC not idle (another SAGE window open). 300 analyzed frames in 46.5 s, so
+155 ms per frame:
+
+| Part | ms per frame |
+|---|---|
+| pose n + object detector, one after the other | 155 (pose 83, objects 69) |
+| pose n + object detector, objects in a second thread (now) | 141, same outputs |
+| reading the JPEG from disk | 9 |
+| tracker | 0.3 |
+| all analyzers together | about 3 (falls 1.5, of which one fall-classifier window 3.5 ms every 0.5 s per person) |
+| copy of the state for going back one second, fresh tracker | 6 |
+| copy of the state with 1000 removed tracks (after hours of work), before / now | 26 / 1 |
+| Python garbage collector | 0.7 |
+
+Torch thread count (4 by default, one per physical core): 2 threads 192 ms, 3 threads 170 ms, 4 threads 162 ms,
+6 threads 166 ms, 8 threads 199 ms, with the capture thread decoding and saving at the same time. The default stays.
+
+The fall classifier is not worth running less often: it costs 3.5 ms per window. The 30 ms per frame of the fall
+analyzer seen in the 9 December home test could not be reproduced on public video (1.5 ms).
+
+What would cut more, for the owner to decide (none of these is in the code):
+- **ONNX Runtime with the same weights**: pose n 74 → 43 ms, objects 65 → 36 ms (input shape left free, so every
+  camera shape gives the same input as now), the same boxes, keypoints and confidences on 60 frames (largest
+  difference 0.001 pixels). The earlier "ONNX is slower" result above used a square 640×640 export. Needs
+  `onnxruntime` in the home package and the `.onnx` files made by `casa/crea_zip.sh`. Does not change accuracy.
+- **Fewer frames after a sign** (10 per second for 5 s now): with about 150-230 ms per frame this PC cannot keep up
+  with 10 per second (1.5-2.3 s of work per second of video) and lags while someone is at the table. 5 per second
+  would keep up but halves the frames seen by the hand-to-mouth and fall rules: changes accuracy.
+- **Object detector every other frame**: saves about 35 ms per frame on average, but containers and food are seen
+  half as often: changes accuracy.
+
+### Capture: frames saved per second (9 December 2026)
+
+Home test: camera at 14.9 fps, 0 frames skipped, but 6.4 frames saved per second instead of 10. The 0.1 s grid takes
+the first frame at or after each line, so with frames 67 ms apart every line gets one frame (10 per second) as long
+as the capture times are right. They were not: the capture time comes from the stream clock (PTS) only while it stays
+within 2 s of the PC clock, otherwise from the moment the frame arrives. When the PC is busy the capture thread falls
+behind, frames arrive in bursts, and with arrival times one frame per burst survived; MJPEG over HTTP (phone camera
+apps) has no PTS at all and FFmpeg assumes 25 fps, which at 15 fps gives a clock 40% slow and 6 frames per second.
+Now the PTS is kept while it lags the PC clock by up to 30 s (only a PTS that runs ahead of the clock by more than 5 s
+re-anchors), and `http://` cameras use the arrival time. In a test with a 2.5 s stall of the capture thread, the old
+rule kept 28 frames of 40, the new one 40. The test-mode capture log now also has frames saved per second and the
+share of capture times taken from the PTS.
+
+## Never-moving people (9 December 2026)
+
+In the home test a dress hanging on the wall was a "person" at about 75% for more than 15 minutes. A track that has
+not moved since it appeared, for 10 minutes, is now ignored by the fall, inactivity, meal, medication and drink rules
+(and their signs) until it moves; a re-created track on the same spot (IoU ≥ 0.7) stays ignored. Someone who moved
+and then stays still is never ignored.
+
+Movement thresholds from the jitter of really still people: the Ultralytics sample photos `bus.jpg` and `zidane.jpg`
+repeated for 30 s at 10 fps with camera noise (σ 4) and the capture JPEG (quality 85), pose n and s with the tracker.
+
+| Jitter relative to the first box height | single frame, worst | held for a whole second, worst |
+|---|---|---|
+| box centre | 4.4% | 0.4% |
+| box size | 4.6% | 1.0% |
+| any confident keypoint (visibility ≥ 0.5) | 10.2% | 3.2% |
+
+"Moved" means: for at least 1 s, box centre or size off by more than 5%, or a confident keypoint off by more than 10%
+of the first box height (5× and 3× the held jitter). A wrist going to the mouth moves by a third of the box height
+or more.
+
+The 10 minutes are an **owner decision**: they come after the fall alarm (30 s) and the medication window (2 minutes)
+and before the 15 minutes of the dress. The risk is a real person who stays completely still for 10 minutes on a
+track that was born while they were already still (SAGE Home started while they slept on the sofa, or someone walked
+in front of them and the tracker lost them): from then on the five rules ignore them until they move, so for example
+the inactivity alarm (3 hours by day) could come while they sleep in view. A shorter time hides false people sooner
+but catches more real still people.
+
 ## Reproducing the numbers
 
 Kernels run on Kaggle (`allenamento/kaggle/lancia.sh <name>`, then `allenamento/kaggle/segui.sh <name>` downloads the
