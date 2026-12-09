@@ -14,7 +14,7 @@ from contratti.configurazione import ConfigurazioneCasa
 from contratti.eventi import leggi_evento
 
 from casa.invio import Backend
-from casa.percezione import POSA_PREDEFINITA, Osservazione, Persona
+from casa.percezione import POSA_PREDEFINITA, POSE, Osservazione, Persona
 from casa.principale import (PESI_CADUTE, Specialisti, carica_specialisti, elabora, leggi_backend, ora_di_inizio,
                              prepara_telecamere)
 from casa.registro import RegistroLocale
@@ -166,7 +166,7 @@ def test_ore_dei_fotogrammi_seguono_il_video(tmp_path, fps):
         assert len(secondi) == 200
 
 
-POSA_N = "pesi/yolo26n-pose.pt"
+POSA_N = POSE["n"]
 
 
 @pytest.mark.skipif(not Path(PESI_CADUTE[POSA_PREDEFINITA].percorso).exists()

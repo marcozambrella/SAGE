@@ -34,6 +34,7 @@ from contratti.account import (
     Membro,
     Registrazione,
     Sessione,
+    StatoProgramma,
     TokenProgramma,
     UnisciCasa,
     Utente,
@@ -220,6 +221,8 @@ def casa_pubblica(archivio: ArchivioDatabase, casa_id: int) -> Casa:
         membri=membri,
         programma_collegato=riga.impronta_token is not None,
         ultimo_contatto=riga.ultimo_contatto,
+        ritardo_secondi=riga.ritardo_secondi,
+        ritardo_aggiornato=riga.ritardo_aggiornato,
     )
 
 
@@ -768,6 +771,17 @@ def foto_farmaco_per_il_programma(
     if jpeg is None:
         raise HTTPException(status_code=404, detail="No photo with this id")
     return Response(content=jpeg, media_type="image/jpeg")
+
+
+@app.post("/programma-casa/stato", status_code=204, response_class=Response)
+def ricevi_stato(
+    request: Request,
+    stato: StatoProgramma,
+    casa_id: Annotated[int, Depends(casa_del_programma)],
+) -> Response:
+    """Ogni minuto il programma di casa dice quanto è indietro l'analisi (Marco, 08/12): la web app lo mostra."""
+    request.app.state.archivio.segna_ritardo(casa_id, stato.ritardo_secondi, adesso())
+    return Response(status_code=204)
 
 
 @app.post("/programma-casa/eventi", response_model=RispostaEventi)

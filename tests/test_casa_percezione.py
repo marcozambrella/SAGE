@@ -70,6 +70,9 @@ def test_contenitori_incerti_a_parte(percezione):
 def test_tracker_senza_compensazione_del_movimento(percezione):
     tracker = percezione.nuovo_tracker()
     assert tracker.args.gmc_method == "none"
+    # tracker_casa.yaml (coordinatore, 09/12): tracce che nascono da 0,6 e restano 50 fotogrammi analizzati
+    assert tracker.new_track_thresh == 0.6
+    assert tracker.max_time_lost == 50
 
 
 def test_foto_prova_piccola():

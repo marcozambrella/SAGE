@@ -10,15 +10,23 @@ spenta: le telecamere di casa sono fisse e in ARGO costava ~11 ms a fotogramma.
 import base64
 from dataclasses import dataclass, field
 import datetime
+from pathlib import Path
+import time
 
 import cv2
 import numpy as np
 
+from casa import diagnostica
+
 # posa media (s), scelta di Marco (25/11): con le regole delle cadute ne prende di più (sul test pubblico 21 su 39
-# contro 15 della n, stessi falsi allarmi). La n resta per il tempo reale: --posa pesi/yolo26n-pose.pt
-POSA_PREDEFINITA = "pesi/yolo26s-pose.pt"
+# contro 15 della n, stessi falsi allarmi). La n, quasi metà del tempo, quando l'analisi resta indietro (Marco, 08/12:
+# cambio automatico in principale.py)
+POSE = {"s": "pesi/yolo26s-pose.pt", "n": "pesi/yolo26n-pose.pt"}
+POSA_PREDEFINITA = POSE["s"]
 RILEVATORE_PREDEFINITO = "pesi/yolo26n.pt"
-TRACKER_PREDEFINITO = "tracktrack.yaml"  # il default di `.track` in Ultralytics 8.4, come in ARGO
+# TrackTrack (il default di `.track` in Ultralytics 8.4, come in ARGO) con le tracce che nascono e restano più
+# facilmente, per non cambiare id nelle cadute: i valori e il perché sono nel file (coordinatore, 09/12)
+TRACKER_PREDEFINITO = str(Path(__file__).parent / "tracker_casa.yaml")
 
 # cibi che il rilevatore pre-allenato (COCO) conosce: i nomi sono già in inglese come vuole la web app (D13)
 CIBI_COCO = ("banana", "apple", "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake")
@@ -75,18 +83,30 @@ class Osservazione:
 
 
 class Percezione:
-    """Tiene caricati i modelli. Il rilevatore di oggetti si carica solo se qualche telecamera ne ha bisogno."""
+    """Tiene caricati i modelli. Il rilevatore di oggetti si carica solo se qualche telecamera ne ha bisogno. Si
+    possono caricare più pose (carica_posa) e passare dall'una all'altra (usa_posa) senza ricaricarle."""
 
     def __init__(self, percorso_posa: str = POSA_PREDEFINITA, percorso_rilevatore: str | None = None,
                  tracker: str = TRACKER_PREDEFINITO, lato_immagine: int = 640):
         from ultralytics import YOLO  # lento da importare: solo quando serve davvero
 
         self.posa = YOLO(percorso_posa)
+        self.percorso_posa = percorso_posa   # la posa in uso
+        self.pose = {percorso_posa: self.posa}
         self.rilevatore = None
         if percorso_rilevatore is not None:
             self.rilevatore = YOLO(percorso_rilevatore)
         self.percorso_tracker = tracker
         self.lato_immagine = lato_immagine
+
+    def carica_posa(self, percorso_posa: str) -> None:
+        from ultralytics import YOLO
+
+        self.pose[percorso_posa] = YOLO(percorso_posa)
+
+    def usa_posa(self, percorso_posa: str) -> None:
+        self.posa = self.pose[percorso_posa]
+        self.percorso_posa = percorso_posa
 
     def nuovo_tracker(self):
         """Un tracker nuovo per ogni telecamera, come `.track` al primo fotogramma di un video."""
@@ -157,8 +177,14 @@ class Percezione:
 
     def osserva(self, immagine: np.ndarray, tracker, con_oggetti: bool, telecamera_id: str, stanza: str,
                 ora: datetime.datetime) -> Osservazione:
+        # i tempi di ogni modello per la modalità prova (diagnostica.py)
+        partenza = time.perf_counter()
         risultato = self.posa_del_fotogramma(immagine)
+        dopo_la_posa = time.perf_counter()
         persone = self.persone_tracciate(risultato, tracker, immagine)
+        dopo_il_tracker = time.perf_counter()
+        diagnostica.tempi["posa_ms"] = round((dopo_la_posa - partenza) * 1000, 1)
+        diagnostica.tempi["tracker_ms"] = round((dopo_il_tracker - dopo_la_posa) * 1000, 1)
         oggetti = []
         contenitori_incerti = []
         if con_oggetti:
@@ -167,6 +193,7 @@ class Percezione:
                     oggetti.append(oggetto)
                 else:
                     contenitori_incerti.append(oggetto)
+            diagnostica.tempi["oggetti_ms"] = round((time.perf_counter() - dopo_il_tracker) * 1000, 1)
         return Osservazione(telecamera_id, stanza, ora, immagine, persone, oggetti, contenitori_incerti,
                             persone_rilevate(risultato))
 

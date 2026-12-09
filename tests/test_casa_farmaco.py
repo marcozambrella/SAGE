@@ -2,6 +2,7 @@
 posto di CLIP (il colore medio dell'immagine): così il test non carica modelli."""
 
 import datetime
+import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,11 +13,13 @@ import pytest
 from contratti.configurazione import Personalizzazione, TelecameraLocale
 from contratti.eventi import LETTORE_EVENTO, leggi_evento
 
+from casa import diagnostica
 from casa.aspetto_zona import AreaZona
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
 from casa.percezione import Oggetto, Osservazione, Persona
 from casa.principale import PESI_FARMACI
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
+from casa.scheletro import mani
 
 ROMA = ZoneInfo("Europe/Rome")
 INIZIO = datetime.datetime(2026, 12, 1, 8, 0, tzinfo=ROMA)
@@ -134,7 +137,9 @@ def test_presa_dal_portapillole_e_mano_alla_bocca(riconoscitore):
     assert evento.valori.mano_alla_bocca
     assert evento.valori.farmaco_id == "donepezil"
     assert evento.valori.somiglianza >= 0.75
-    assert evento.confidenza == pytest.approx(0.85)
+    assert not evento.valori.bevuta_dopo
+    # presa e bocca 0,5 + portapillole aperto 0,1 + riconosciuto 0,1 (sotto lo 0,85 della persona)
+    assert evento.confidenza == pytest.approx(0.7)
     assert leggi_evento(LETTORE_EVENTO.dump_python(evento, mode="json")) == evento
 
 
@@ -230,6 +235,9 @@ def scena_con_rilevatore(sequenza: list, modello: ModelloFarmaciFinto, riconosci
         osservazione = Osservazione("cucina", "kitchen", ora, immagine, [persona(passo[0])], passo[3])
         for evento in analizzatore.elabora(osservazione):
             eventi.append(evento)
+    # gli eventi che aspettano ancora la bevuta (90 s) partono a fine video
+    for evento in analizzatore.fine():
+        eventi.append(evento)
     return eventi
 
 
@@ -258,14 +266,20 @@ def test_senza_scatole_viste_i_ritagli_della_mano():
     assert riconoscitore.ritagli[0].shape == (40, 40, 3)  # lato = larghezza delle spalle intorno al polso
 
 
-def test_con_il_rilevatore_serve_il_farmaco_vicino_alla_testa():
+def test_farmaci_det_non_obbligatorio_alza_la_confidenza():
+    # coordinatore, 09/12: senza il farmaco visto alla testa l'evento parte lo stesso; visto vicino alla persona (anche
+    # sul tavolo, nel riquadro della testa) alza la confidenza di 0,15 × la sua confidenza (0,6)
     sequenza = ripeti("giu", False, 3) + ripeti("portapillole", True, 2) + ripeti("bocca", True, 3)
     niente = ModelloFarmaciFinto([])
-    assert scena_con_rilevatore(sequenza, niente, None) == []
+    eventi = scena_con_rilevatore(sequenza, niente, None)
+    assert len(eventi) == 1
+    assert eventi[0].confidenza == pytest.approx(0.6)  # presa e bocca 0,5 + portapillole aperto 0,1
+    # la testa si guarda nella presa (secondi 5 e 6) e fino a 2 s dopo il gesto (secondo 7)
     assert niente.chiamate_testa == 3
-    lontana = ModelloFarmaciFinto([PILLOLA_SUL_TAVOLO])
-    assert scena_con_rilevatore(sequenza, lontana, None) == []
-    assert len(scena_con_rilevatore(sequenza, ModelloFarmaciFinto(), None)) == 1
+    lontana = scena_con_rilevatore(sequenza, ModelloFarmaciFinto([PILLOLA_SUL_TAVOLO]), None)
+    assert lontana[0].confidenza == pytest.approx(0.69)
+    alla_bocca = scena_con_rilevatore(sequenza, ModelloFarmaciFinto(), None)
+    assert alla_bocca[0].confidenza == pytest.approx(0.69)
 
 
 def col_segno() -> ModelloFarmaciFinto:
@@ -275,19 +289,20 @@ def col_segno() -> ModelloFarmaciFinto:
 
 def test_il_farmaco_conta_da_2_s_prima_a_2_s_dopo_il_gesto():
     presa = ripeti("giu", False, 3) + ripeti("portapillole", True, 2)  # presa dal secondo 3
-    # pillola vista al secondo 6, gesto ai secondi 7-8: 1 s prima, conta
+    # pillola vista al secondo 6, gesto ai secondi 7-8: 1 s prima, conta (0,6 + 0,15 × 0,6)
     prima = presa + ripeti("giu", True, 2) + ripeti("bocca", True, 2)
-    assert len(scena_con_rilevatore(prima, col_segno(), None, {6: SEGNO})) == 1
+    assert scena_con_rilevatore(prima, col_segno(), None, {6: SEGNO})[0].confidenza == pytest.approx(0.69)
     # vista al secondo 5, gesto ai secondi 9-10: 4 s prima, non conta
     troppo_prima = presa + ripeti("giu", True, 4) + ripeti("bocca", True, 2)
-    assert scena_con_rilevatore(troppo_prima, col_segno(), None, {5: SEGNO}) == []
-    # gesto ai secondi 5-6, vista al secondo 8 (2 s dopo): conta, e l'evento parte lì
+    assert scena_con_rilevatore(troppo_prima, col_segno(), None, {5: SEGNO})[0].confidenza == pytest.approx(0.6)
+    # gesto ai secondi 5-6, vista al secondo 8 (2 s dopo): conta; la fine dell'evento resta il gesto
     dopo = presa + ripeti("bocca", True, 2) + ripeti("giu", True, 3)
     eventi = scena_con_rilevatore(dopo, col_segno(), None, {8: SEGNO})
     assert len(eventi) == 1
-    assert eventi[0].fine == INIZIO + datetime.timedelta(seconds=8)
+    assert eventi[0].confidenza == pytest.approx(0.69)
+    assert eventi[0].fine == INIZIO + datetime.timedelta(seconds=6)
     # vista al secondo 9 (3 s dopo): non conta
-    assert scena_con_rilevatore(dopo, col_segno(), None, {9: SEGNO}) == []
+    assert scena_con_rilevatore(dopo, col_segno(), None, {9: SEGNO})[0].confidenza == pytest.approx(0.6)
 
 
 def test_confidenza_del_farmaco_la_piu_alta_intorno_al_gesto():
@@ -295,21 +310,122 @@ def test_confidenza_del_farmaco_la_piu_alta_intorno_al_gesto():
     blister = Oggetto("blister", np.array([62, 75, 80, 88], np.float32), 0.9)
     pillola_coperta = Oggetto("pillola", PILLOLA_ALLA_BOCCA.box, 0.1)
     presa = ripeti("giu", False, 3) + ripeti("portapillole", False, 2)
-    # blister al secondo 6, gesto ai secondi 7-8 con la pillola al secondo 8: conta il blister
+    # blister al secondo 6, gesto ai secondi 7-8 con la pillola al secondo 8: conta il blister (0,5 + 0,15 × 0,9)
     sequenza = presa + ripeti("giu", False, 2) + ripeti("bocca", False, 2)
     modello = ModelloFarmaciFinto(per_segno={SEGNO: [blister], SEGNO - 1: [pillola_coperta]})
     eventi = scena_con_rilevatore(sequenza, modello, None, {6: SEGNO, 8: SEGNO - 1})
     assert len(eventi) == 1
-    assert eventi[0].confidenza == pytest.approx(0.85)  # la minore tra la persona (0,85) e il blister (0,9)
-    # senza il blister resta la pillola vista male
+    assert eventi[0].confidenza == pytest.approx(0.635)
+    # senza il blister resta la pillola vista male (0,5 + 0,15 × 0,1)
     modello = ModelloFarmaciFinto(per_segno={SEGNO - 1: [pillola_coperta]})
     eventi = scena_con_rilevatore(sequenza, modello, None, {8: SEGNO - 1})
-    assert eventi[0].confidenza == pytest.approx(0.1)
+    assert eventi[0].confidenza == pytest.approx(0.515)
     # blister al secondo 5 e gesto dal secondo 8: 3 s prima, non conta
     sequenza = presa + ripeti("giu", False, 3) + ripeti("bocca", False, 2)
     modello = ModelloFarmaciFinto(per_segno={SEGNO: [blister], SEGNO - 1: [pillola_coperta]})
     eventi = scena_con_rilevatore(sequenza, modello, None, {5: SEGNO, 9: SEGNO - 1})
-    assert eventi[0].confidenza == pytest.approx(0.1)
+    assert eventi[0].confidenza == pytest.approx(0.515)
+
+
+def eventi_coi_secondi(persone: list, oggetti: dict | None = None) -> list:
+    """Un passo al secondo, portapillole chiuso: persone[i] = la persona al secondo i. oggetti: secondo → oggetti.
+    (secondo, evento), con secondo None per quelli partiti a fine video."""
+    if oggetti is None:
+        oggetti = {}
+    analizzatore = AnalizzatoreFarmaco(CUCINA, None)
+    risultato = []
+    for secondo in range(len(persone)):
+        ora = INIZIO + datetime.timedelta(seconds=secondo)
+        osservazione = Osservazione("cucina", "kitchen", ora, fotogramma(False, False), [persone[secondo]],
+                                    oggetti.get(secondo, []))
+        for evento in analizzatore.elabora(osservazione):
+            risultato.append((secondo, evento))
+    for evento in analizzatore.fine():
+        risultato.append((None, evento))
+    return risultato
+
+
+def con_gomito(polso: list, gomito: list | None) -> Persona:
+    """Come persona("giu") ma con il polso destro (e il gomito, se c'è) dove si vuole."""
+    giu = persona("giu")
+    keypoint = giu.keypoint.copy()
+    keypoint[10] = [polso[0], polso[1], 0.9]
+    if gomito is not None:
+        keypoint[8] = [gomito[0], gomito[1], 0.9]
+    return Persona(1, giu.box, giu.confidenza, keypoint)
+
+
+def con_id(persona_vista: Persona, id_traccia: int, box: list | None = None) -> Persona:
+    nuovo_box = persona_vista.box
+    if box is not None:
+        nuovo_box = np.array(box, np.float32)
+    return Persona(id_traccia, nuovo_box, persona_vista.confidenza, persona_vista.keypoint)
+
+
+def test_punto_della_mano_nel_portapillole_allargato():
+    # portapillole 140-160 × 100-120, allargato 135-165 × 95-125. Polso in 128 (fuori anche dalla zona allargata),
+    # gomito in 108: la mano è in 128 + 0,4 × 20 = 136, dentro la zona allargata: è una presa
+    assert mani(con_gomito([128, 110], [108, 110]))[0] == pytest.approx([90, 150])  # la sinistra, senza gomito: il polso
+    assert mani(con_gomito([128, 110], [108, 110]))[1] == pytest.approx([136, 110])
+    giu = [persona("giu")] * 3
+    bocca = [persona("bocca")] * 2
+    assert len(eventi_coi_secondi(giu + [con_gomito([128, 110], [108, 110])] * 2 + bocca)) == 1
+    # senza il gomito conta il polso, fuori dalla zona allargata: niente presa
+    assert eventi_coi_secondi(giu + [con_gomito([128, 110], None)] * 2 + bocca) == []
+    # polso in 137 senza gomito: fuori dalla zona (140) ma dentro quella allargata
+    assert len(eventi_coi_secondi(giu + [con_gomito([137, 110], None)] * 2 + bocca)) == 1
+
+
+def test_la_presa_passa_alla_traccia_nuova():
+    # presa con l'id 1, poi il tracker cambia id (2) mentre la mano va alla bocca: la presa passa alla traccia nuova
+    presa = [persona("giu")] * 3 + [persona("portapillole")] * 2
+    bocca_id_2 = [con_id(persona("bocca"), 2)] * 2
+    assert len(eventi_coi_secondi(presa + bocca_id_2)) == 1
+    # la traccia nuova lontana (il box non tocca quello di prima) è un'altra persona
+    lontana = [con_id(persona("bocca"), 2, [170, 20, 199, 190])] * 2
+    assert eventi_coi_secondi(presa + lontana) == []
+
+
+def test_la_bevuta_dopo_la_pillola():
+    # pillola alla bocca ai secondi 5-6, mano giù, poi un sorso dalla bottiglia ai secondi 9-10: bevuta_dopo, più
+    # confidenza (0,5 + 0,15) e l'evento parte subito, senza aspettare i 90 s
+    bottiglia_alla_bocca = [Oggetto("bottle", np.array([105, 30, 120, 90], np.float32), 0.7)]
+    presa = [persona("giu")] * 3 + [persona("portapillole")] * 2 + [persona("bocca")] * 2
+    sequenza = presa + [persona("giu")] * 2 + [persona("bocca")] * 2 + [persona("giu")] * 3
+    eventi = eventi_coi_secondi(sequenza, {9: bottiglia_alla_bocca, 10: bottiglia_alla_bocca})
+    assert len(eventi) == 1
+    assert eventi[0][0] == 10
+    assert eventi[0][1].valori.bevuta_dopo
+    assert eventi[0][1].confidenza == pytest.approx(0.65)
+    assert eventi[0][1].fine == INIZIO + datetime.timedelta(seconds=6)
+    # un'altra volta la mano alla bocca senza contenitore non è una bevuta: parte a fine video, senza bevuta_dopo
+    eventi = eventi_coi_secondi(sequenza)
+    assert eventi[0][0] is None
+    assert not eventi[0][1].valori.bevuta_dopo
+
+
+def test_l_evento_aspetta_la_bevuta_al_massimo_90_secondi():
+    presa = [persona("giu")] * 3 + [persona("portapillole")] * 2 + [persona("bocca")] * 2
+    eventi = eventi_coi_secondi(presa + [persona("giu")] * 100)
+    # gesto durato abbastanza al secondo 6: parte al secondo 96
+    assert len(eventi) == 1
+    assert eventi[0][0] == 96
+    assert not eventi[0][1].valori.bevuta_dopo
+
+
+def test_la_presa_senza_bocca_va_nel_diario(monkeypatch, tmp_path):
+    diario = diagnostica.Diario(tmp_path, False)
+    monkeypatch.setattr(diagnostica, "diario", diario)
+    sequenza = [persona("giu")] * 3 + [persona("portapillole")] * 2 + [persona("giu")] * 125
+    assert eventi_coi_secondi(sequenza) == []
+    # e una presa a metà a fine video
+    assert eventi_coi_secondi([persona("giu")] * 3 + [persona("portapillole")] * 2) == []
+    diario.chiudi()
+    righe = (tmp_path / "scartati.jsonl").read_text().splitlines()
+    assert len(righe) == 2
+    assert json.loads(righe[0])["motivo"] == "no hand to the mouth within 2 minutes"
+    assert json.loads(righe[0])["inizio"] == (INIZIO + datetime.timedelta(seconds=3)).isoformat()
+    assert json.loads(righe[1])["motivo"] == "the video ended before the hand went to the mouth"
 
 
 @pytest.mark.skipif(not Path(PESI_FARMACI).exists(), reason="pesi dei farmaci non presenti (fuori dal repo)")

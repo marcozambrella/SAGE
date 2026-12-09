@@ -40,6 +40,11 @@ class BackendFinto(BaseHTTPRequestHandler):
             "autorizzazione": self.headers["Authorization"],
             "corpo": corpo,
         })
+        if self.path == "/programma-casa/stato" and BackendFinto.codice_errore is None:
+            # come il backend vero: 204, senza contenuto
+            self.send_response(204)
+            self.end_headers()
+            return
         codice = 200
         risposta = corpo
         if self.command == "POST":
@@ -232,3 +237,14 @@ def test_a_lotti(tmp_path, indirizzo_backend):
     for richiesta in BackendFinto.richieste:
         dimensioni.append(len(richiesta["corpo"]))
     assert dimensioni == [EVENTI_PER_RICHIESTA, EVENTI_PER_RICHIESTA, 7]
+
+
+def test_stato_del_programma(indirizzo_backend, capsys):
+    # ogni minuto quanto è indietro l'analisi (Marco, 08/12): il backend risponde 204 senza contenuto
+    backend = Backend(indirizzo_backend, TOKEN)
+    assert backend.invia_stato(154.46)
+    richiesta = BackendFinto.richieste[0]
+    assert richiesta["percorso"] == "/programma-casa/stato"
+    assert richiesta["corpo"] == {"ritardo_secondi": 154.5}
+    assert richiesta["autorizzazione"] == "Bearer " + TOKEN
+    assert "No connection" not in capsys.readouterr().out

@@ -370,6 +370,11 @@ class AnalizzatoreBevuta:
         stanza è ferma."""
         return len(self.sorsi) > 0 or len(self.gesti) > 0
 
+    def stato_per_il_diario(self) -> dict:
+        """Lo stato in breve per la modalità prova (diagnostica.py)."""
+        return {"sorsi": self.sorsi, "gesti": self.gesti, "contenitori_alla_testa": self.contenitori_alla_testa,
+                "misure_recenti": self.misure_recenti}
+
     def fine(self) -> list[EventoBevuta]:
         eventi = []
         # i sorsi nascono solo da gesti abbastanza lunghi: valgono tutti

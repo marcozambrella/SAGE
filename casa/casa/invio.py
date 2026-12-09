@@ -1,7 +1,8 @@
 """Invio al backend secondo contratti/API.md, con l'header `Authorization: Bearer <token casa>`:
 - PUT /programma-casa/personalizzazione: la Personalizzazione del file locale (senza sorgenti né zone, D21);
 - GET (scarica): impostazioni e foto dei farmaci delle case dei clienti (impostazioni.py);
-- POST /programma-casa/eventi: lista di eventi → {ricevuti, nuovi}.
+- POST /programma-casa/eventi: lista di eventi → {ricevuti, nuovi};
+- POST /programma-casa/stato: ogni minuto quanto è indietro l'analisi (Marco, 08/12) → 204.
 Gli urgenti partono subito, gli altri a lotti ogni SECONDI_TRA_LOTTI. Se il backend non risponde (rete, tempo
 scaduto, errore 5xx) gli eventi restano nel registro locale e si rimandano al giro dopo. Se li rifiuta perché
 l'evento è sbagliato (400, 422) rimandarli uguali non serve: diventano "rifiutati" nel registro, con il messaggio,
@@ -18,6 +19,7 @@ import urllib.request
 
 from pydantic import TypeAdapter
 
+from contratti.account import StatoProgramma
 from contratti.configurazione import Personalizzazione
 from contratti.eventi import Evento
 
@@ -74,7 +76,11 @@ class Backend:
                                            method=metodo)
         try:
             with urllib.request.urlopen(richiesta, timeout=SECONDI_ATTESA_RISPOSTA) as risposta:
-                dati = json.loads(risposta.read())
+                contenuto = risposta.read()
+            # 204 (stato del programma): nessun contenuto
+            dati = None
+            if len(contenuto) > 0:
+                dati = json.loads(contenuto)
             self.risponde()
             return Risposta("ok", dati)
         except urllib.error.HTTPError as errore:
@@ -120,6 +126,12 @@ class Backend:
     def invia_eventi(self, eventi: list) -> Risposta:
         corpo = LETTORE_LISTA_EVENTI.dump_json(eventi)
         return self.richiesta("POST", "/programma-casa/eventi", corpo)
+
+    def invia_stato(self, ritardo_secondi: float) -> bool:
+        """Quanto è indietro l'analisi (Marco, 08/12): la web app lo mostra alla famiglia."""
+        corpo = StatoProgramma(ritardo_secondi=round(ritardo_secondi, 1)).model_dump_json().encode("utf-8")
+        risposta = self.richiesta("POST", "/programma-casa/stato", corpo)
+        return risposta.esito == "ok"
 
 
 def invia_in_sospeso(registro: RegistroLocale, backend: Backend, solo_urgenti: bool) -> int:

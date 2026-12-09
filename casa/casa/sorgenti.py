@@ -4,18 +4,32 @@ telefono come telecamera IP, webcam.
 Ogni sorgente dà al massimo `fps` fotogrammi al secondo, ognuno con i secondi passati dall'inizio della sorgente:
 il programma li trasforma in ore vere sommandoli all'ora di inizio (vedi principale.py).
 Gli indirizzi delle sorgenti restano sul PC di casa: non finiscono mai negli eventi né nei messaggi (D21).
+
+Telecamere dal vivo (Marco, 08/12: "la telecamera salva i fotogrammi su disco e i modelli li analizzano in ordine,
+senza perderne nessuno"): un thread per telecamera legge tutti i fotogrammi, ne tiene 10 al secondo sull'ora di
+cattura, li salva in JPEG nella cartella dei fotogrammi e li mette in una coda senza limiti. L'analisi prende sempre
+il più vecchio: nei momenti affollati resta indietro ma non perde niente. Il file si cancella quando il fotogramma
+esce dalla memoria dell'analisi (principale.py).
 """
 
+from collections import deque
 from dataclasses import dataclass
 import math
+from pathlib import Path
 import queue
+import shutil
+import statistics
 import threading
 import time
 
 import cv2
 import numpy as np
 
+from contratti.configurazione import TelecameraLocale
+
+from casa import diagnostica
 from casa.aiuto import aiuto
+from casa.standby import ControlloPixel
 
 PREFISSI_DAL_VIVO = ("rtsp://", "rtsps://", "http://", "https://")
 # Riconnessione di un flusso dal vivo caduto: attesa che raddoppia a ogni tentativo, al massimo un minuto.
@@ -29,11 +43,39 @@ FILI_DECODIFICA = 1
 # aspettare il ciclo; due assorbono le differenze di tempo tra un fotogramma e l'altro senza tenere memoria inutile.
 FOTOGRAMMI_IN_ANTICIPO = 2
 
+# Fotogrammi delle telecamere dal vivo in attesa dell'analisi, uno per file: <cartella>/<id telecamera>/
+CARTELLA_FOTOGRAMMI = Path("data/fotogrammi")
+# JPEG a piena risoluzione, qualità 85: su questo PC (Ryzen 5 3500U) ~7 ms per un 1080p, ~100-250 KB (circa 7 GB
+# all'ora a 10 al secondo); i modelli vedono quasi gli stessi pixel del flusso
+QUALITA_JPEG = 85
+# Ora di cattura dal PTS dello stream, agganciata all'orologio del PC alla connessione. Se il PTS manca, torna indietro
+# o si allontana dall'orologio più di così, si riaggancia all'orologio (il PTS di alcune webcam non vale niente).
+SCARTO_MASSIMO_PTS = 2.0
+# Limiti del disco: sotto tanti GB liberi o sopra tanti GB di arretrato non si salva più (un buco nel video, detto
+# una volta sola) finché non torna lo spazio
+GB_LIBERI_MINIMI = 10
+GB_ARRETRATO_MASSIMO = 30
+SECONDI_TRA_CONTROLLI_DISCO = 10.0
+GB = 1024 ** 3
+
 
 @dataclass
 class Fotogramma:
-    immagine: np.ndarray  # BGR, (altezza, larghezza, 3)
-    secondi: float        # dall'inizio della sorgente
+    immagine: np.ndarray | None   # BGR, (altezza, larghezza, 3); None se è su disco (si legge con immagine_di)
+    secondi: float                # dall'inizio della sorgente
+    percorso: str | None = None   # JPEG su disco (telecamere dal vivo)
+    cambiata: bool | None = None  # controllo dei pixel già fatto dal thread di cattura (None: da fare)
+
+
+def immagine_di(fotogramma: Fotogramma) -> np.ndarray:
+    """L'immagine del fotogramma: in memoria per i file video, letta dal disco per le telecamere dal vivo (ogni volta:
+    così in memoria non restano decine di immagini 1080p)."""
+    if fotogramma.immagine is not None:
+        return fotogramma.immagine
+    immagine = cv2.imread(fotogramma.percorso, cv2.IMREAD_COLOR)
+    if immagine is None:
+        raise RuntimeError("a saved video frame could not be read")
+    return immagine
 
 
 def e_dal_vivo(sorgente: str) -> bool:
@@ -83,6 +125,7 @@ class VideoRegistrato:
             # prendono gli stessi istanti che si sarebbero presi leggendo il file da capo
             self.prossimo_secondo = math.floor((da_secondi + 0.001) / self.passo) * self.passo
         self.finita = False              # la usa solo il ciclo: True dopo aver ricevuto la fine del video
+        self.prossimo = None             # il fotogramma già preso dalla coda da prossimi_secondi
         # coda piccola: il thread va avanti al massimo di FOTOGRAMMI_IN_ANTICIPO e poi aspetta, senza buttarne
         self.coda = queue.Queue(maxsize=FOTOGRAMMI_IN_ANTICIPO)
         self.fermo = threading.Event()   # per fermare il thread prima della fine del file (programma chiuso)
@@ -119,8 +162,23 @@ class VideoRegistrato:
             self.cattura.release()
             self.coda.put(None)
 
+    def prossimi_secondi(self) -> float | None:
+        """I secondi del prossimo fotogramma, per analizzare le telecamere in ordine di tempo (principale.py): il
+        fotogramma si prende dalla coda e si tiene da parte per `leggi`. None a fine video."""
+        if self.prossimo is None and not self.finita:
+            self.prossimo = self.coda.get()
+            if self.prossimo is None:
+                self.finita = True
+        if self.prossimo is None:
+            return None
+        return self.prossimo.secondi
+
     def leggi(self) -> Fotogramma | None:
         """Il prossimo fotogramma da elaborare; None a fine video (e da lì `finita` è True)."""
+        if self.prossimo is not None:
+            fotogramma = self.prossimo
+            self.prossimo = None
+            return fotogramma
         if self.finita:
             return None
         fotogramma = self.coda.get()
@@ -136,6 +194,7 @@ class VideoRegistrato:
             self.coda.get_nowait()
         self.lettore.join(timeout=5)
         self.finita = True
+        self.prossimo = None
 
 
 def prossima_attesa(attesa: float) -> float:
@@ -144,88 +203,235 @@ def prossima_attesa(attesa: float) -> float:
 
 
 class FlussoDalVivo:
-    """RTSP, telefono o webcam. Un thread legge di continuo e tiene solo l'ultimo fotogramma: così il ritardo non
-    cresce quando l'elaborazione è più lenta della telecamera. `leggi` non aspetta mai, perché lo stesso ciclo
-    serve tutte le telecamere.
+    """RTSP, telefono o webcam (Marco, 08/12: fotogrammi su disco, analizzati in ordine, nessuno perso). Un thread legge
+    tutti i fotogrammi con grab() e decodifica solo quelli sulla griglia di 1/fps secondi dell'ora di cattura; su
+    questi fa il controllo dei pixel dello standby (standby.py), li salva in JPEG nella sua cartella e li mette in coda.
+    `leggi` dà il più vecchio in attesa e non aspetta mai, perché lo stesso ciclo serve tutte le telecamere.
 
     Un flusso dal vivo non finisce: se cade (rete, telecamera spenta, webcam staccata) il thread riapre la sorgente
     con attese crescenti (1, 2, 4, ... fino a 60 s). Per la famiglia (Marco, 07/12) tre messaggi soli: collegata,
-    video perso, video tornato; niente riga a ogni tentativo. `messaggi` False per il flusso grande di FlussoConPiccolo,
-    che si riapre a ogni risveglio: i messaggi li dà il piccolo, sempre aperto."""
+    video perso, video tornato; niente riga a ogni tentativo."""
 
-    def __init__(self, sorgente: str, fps: float, telecamera_id: str, apri_nel_thread: bool = False,
-                 messaggi: bool = True):
+    def __init__(self, sorgente: str, fps: float, nome: str, cartella: Path, inizio: float):
         self.sorgente = sorgente
-        self.telecamera_id = telecamera_id   # nei messaggi: il nome della telecamera, mai l'indirizzo
-        self.messaggi = messaggi
-        self.cattura = None
-        if not apri_nel_thread:
-            self.cattura = apri_cattura(sorgente, telecamera_id)
+        self.nome = nome                 # nei messaggi: il nome della telecamera, mai l'indirizzo
+        self.cartella = cartella
+        # avanzi di un giro finito male (corrente staccata): non sono più di nessuno
+        if cartella.exists():
+            shutil.rmtree(cartella)
+        cartella.mkdir(parents=True)
         self.passo = 1.0 / fps
-        self.inizio = time.monotonic()
-        self.ultimo_dato = None          # time.monotonic() dell'ultimo fotogramma dato
-        self.ultima_immagine = None
-        self.numero_arrivato = 0         # fotogrammi letti dal thread
-        self.numero_dato = 0             # numero dell'ultimo fotogramma dato (per non ridare lo stesso)
+        self.inizio = inizio             # time.monotonic() dell'ora di inizio del programma: secondi = da lì
+        self.cattura = None
+        self.prossimo_secondo = 0.0      # griglia dei fotogrammi da tenere, sull'ora di cattura
+        self.ancora_pts = None           # PTS (s) e secondi del fotogramma su cui è agganciato il tempo
+        self.ancora_secondi = 0.0
+        self.ultimo_pts = None
+        self.ultimi_secondi = 0.0
+        self.pts_buono = True            # False dopo uno scarto dall'orologio, fino alla prossima connessione
+        self.pixel = ControlloPixel()
+        self.numero = 0                  # fotogrammi salvati: il numero nel nome del file
+        self.arrivati = 0                # fotogrammi letti dalla telecamera
         self.persa = False               # caduta e non ancora ricollegata
         self.finita = False              # resta False: c'è solo per avere la stessa interfaccia di VideoRegistrato
+        self.in_attesa = deque()         # (Fotogramma, byte del file) in ordine di cattura
+        self.byte_in_attesa = 0
+        self.spazio_finito = False       # sotto i limiti del disco: non si salva (detto una volta sola)
+        self.ultimo_controllo_disco = None
+        self.statistiche = nuove_statistiche()
         self.serratura = threading.Lock()
         self.fermo = threading.Event()   # per fermare il thread (anche mentre aspetta un nuovo tentativo)
         self.lettore = threading.Thread(target=self.ricevi, daemon=True)
         self.lettore.start()
 
     def ricevi(self) -> None:
-        if self.cattura is None:
-            # flusso grande riaperto al risveglio: si apre qui perché ci vuole qualche secondo e il ciclo, che serve
-            # tutte le telecamere, non deve aspettare; se non si apre, ci pensano i tentativi qui sotto
-            self.cattura = nuova_cattura(self.sorgente)
+        # aperta qui: ci vogliono alcuni secondi e una telecamera spenta all'avvio non deve fermare il programma
+        self.cattura = nuova_cattura(self.sorgente)
         attesa = ATTESA_MINIMA_SECONDI
         while not self.fermo.is_set():
-            riuscito, immagine = self.cattura.read()
-            if riuscito:
+            if self.cattura.grab():
                 if self.persa:
-                    self.scrivi(self.telecamera_id + ": the video is back.")
+                    print(self.nome + ": the video is back.")
                     self.persa = False
                     attesa = ATTESA_MINIMA_SECONDI
-                elif self.numero_arrivato == 0:
-                    self.scrivi(self.telecamera_id + ": connected.")
-                with self.serratura:
-                    self.ultima_immagine = immagine
-                    self.numero_arrivato = self.numero_arrivato + 1
+                elif self.arrivati == 0:
+                    print(self.nome + ": connected.")
+                self.arrivati = self.arrivati + 1
+                self.tieni_se_e_il_turno()
                 continue
             # caduta (o riapertura non riuscita): si chiude, si aspetta e si riprova
             if not self.persa:
-                self.scrivi(self.telecamera_id + ": no video. SAGE Home keeps trying by itself: check that the camera "
-                            "is on and connected to the home Wi-Fi. " + aiuto("problem-camera"))
+                print(self.nome + ": no video. SAGE Home keeps trying by itself: check that the camera is on and "
+                      "connected to the home Wi-Fi. " + aiuto("problem-camera"))
             self.persa = True
             self.cattura.release()
             self.fermo.wait(attesa)
             attesa = prossima_attesa(attesa)
             self.cattura = nuova_cattura(self.sorgente)
+            # dopo una riconnessione il PTS riparte da capo: il tempo si riaggancia all'orologio
+            self.ancora_pts = None
+            self.pts_buono = True
+            with self.serratura:
+                self.statistiche["riconnessioni"] = self.statistiche["riconnessioni"] + 1
         self.cattura.release()
 
-    def scrivi(self, messaggio: str) -> None:
-        if self.messaggi:
-            print(messaggio)
+    def ora_di_cattura(self) -> float:
+        """Secondi dall'inizio del fotogramma appena preso: dal PTS dello stream, che dà l'intervallo vero tra i
+        fotogrammi anche quando arrivano a gruppi dalla rete; dall'orologio se il PTS non va bene. Mai indietro,
+        arrotondati al millesimo (come nel nome del file: la modalità prova li rilegge uguali)."""
+        adesso = time.monotonic() - self.inizio
+        pts = self.cattura.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+        secondi = adesso
+        dal_pts = False
+        if self.pts_buono and self.ancora_pts is not None and pts > self.ultimo_pts:
+            secondi_pts = self.ancora_secondi + pts - self.ancora_pts
+            if abs(secondi_pts - adesso) <= SCARTO_MASSIMO_PTS:
+                secondi = secondi_pts
+                dal_pts = True
+            else:
+                # il PTS non segue l'orologio: negli stream MJPEG via HTTP non c'è e ffmpeg suppone 25 fotogrammi al
+                # secondo (prova a mano del 09/12: ora indietro fino a 2 s, poi un salto, ogni 5 s). Riagganciarlo
+                # non serve: fino alla prossima connessione vale l'orologio
+                self.pts_buono = False
+        if dal_pts:
+            with self.serratura:
+                self.statistiche["intervalli_pts"].append(pts - self.ultimo_pts)
+        else:
+            self.ancora_pts = pts
+            self.ancora_secondi = adesso
+        self.ultimo_pts = pts
+        if secondi < self.ultimi_secondi:
+            secondi = self.ultimi_secondi
+        self.ultimi_secondi = secondi
+        return round(secondi, 3)
 
-    def ferma(self) -> None:
-        self.fermo.set()
-        self.lettore.join(timeout=5)
+    def tieni_se_e_il_turno(self) -> None:
+        """Il fotogramma appena preso con grab(): se è sulla griglia si decodifica, si controllano i pixel, si salva
+        e va in coda. Gli altri non si decodificano nemmeno."""
+        secondi = self.ora_di_cattura()
+        # un millesimo di tolleranza, come per i file
+        if secondi + 0.001 < self.prossimo_secondo:
+            return
+        riuscito, immagine = self.cattura.retrieve()
+        if not riuscito:
+            return
+        self.prossimo_secondo = self.prossimo_secondo + self.passo
+        # primo fotogramma, telecamera più lenta di fps o dopo un buco: la griglia riparte da questo fotogramma,
+        # altrimenti il prossimo arriverebbe subito dopo
+        if self.prossimo_secondo <= secondi + 0.001:
+            self.prossimo_secondo = secondi + self.passo
+        cambiata = self.pixel.guarda(immagine, secondi)
+        if not self.c_e_spazio():
+            with self.serratura:
+                self.statistiche["saltati"] = self.statistiche["saltati"] + 1
+            return
+        partenza = time.perf_counter()
+        riuscito, dati = cv2.imencode(".jpg", immagine, [cv2.IMWRITE_JPEG_QUALITY, QUALITA_JPEG])
+        codificato = time.perf_counter()
+        nome_file = str(self.numero).zfill(8) + "_" + str(round(secondi * 1000)) + ".jpg"
+        percorso = self.cartella / nome_file
+        try:
+            percorso.write_bytes(dati.tobytes())
+        except OSError:
+            # disco pieno o staccato: il fotogramma si perde, ma il thread (e la telecamera) vanno avanti
+            with self.serratura:
+                self.statistiche["saltati"] = self.statistiche["saltati"] + 1
+            return
+        scritto = time.perf_counter()
+        self.numero = self.numero + 1
+        with self.serratura:
+            self.in_attesa.append((Fotogramma(None, secondi, str(percorso), cambiata), len(dati)))
+            self.byte_in_attesa = self.byte_in_attesa + len(dati)
+            self.statistiche["salvati"] = self.statistiche["salvati"] + 1
+            self.statistiche["ms_codifica"] = self.statistiche["ms_codifica"] + (codificato - partenza) * 1000
+            self.statistiche["ms_scrittura"] = self.statistiche["ms_scrittura"] + (scritto - codificato) * 1000
+
+    def c_e_spazio(self) -> bool:
+        """False sotto GB_LIBERI_MINIMI liberi o sopra GB_ARRETRATO_MASSIMO di arretrato. Il disco si guarda ogni
+        SECONDI_TRA_CONTROLLI_DISCO; il messaggio si scrive solo all'inizio del buco."""
+        adesso = time.monotonic()
+        if self.ultimo_controllo_disco is not None:
+            if adesso - self.ultimo_controllo_disco < SECONDI_TRA_CONTROLLI_DISCO:
+                return not self.spazio_finito
+        self.ultimo_controllo_disco = adesso
+        liberi = shutil.disk_usage(self.cartella).free
+        with self.serratura:
+            arretrato = self.byte_in_attesa
+        disco_pieno = liberi < GB_LIBERI_MINIMI * GB
+        troppo_indietro = arretrato > GB_ARRETRATO_MASSIMO * GB
+        finito = disco_pieno or troppo_indietro
+        if finito and not self.spazio_finito:
+            if disco_pieno:
+                print(self.nome + ": the disk of this computer is almost full, so SAGE Home skips some video until "
+                      "there is space again. Free at least " + str(GB_LIBERI_MINIMI) + " GB. " + aiuto("problem-disk"))
+            else:
+                print(self.nome + ": SAGE Home is too far behind, so it skips some video until it catches up.")
+        self.spazio_finito = finito
+        return not finito
+
+    def prossimi_secondi(self) -> float | None:
+        """I secondi del fotogramma più vecchio in attesa; None se non ce n'è."""
+        with self.serratura:
+            if len(self.in_attesa) == 0:
+                return None
+            return self.in_attesa[0][0].secondi
 
     def leggi(self) -> Fotogramma | None:
-        """L'ultimo fotogramma arrivato se è il suo turno (al massimo fps al secondo), altrimenti None."""
-        adesso = time.monotonic()
-        if self.ultimo_dato is not None and adesso - self.ultimo_dato < self.passo:
-            return None
+        """Il fotogramma più vecchio in attesa, None se non ce n'è."""
         with self.serratura:
-            nuovo = self.numero_arrivato > self.numero_dato
-            immagine = self.ultima_immagine
-            numero = self.numero_arrivato
-        if not nuovo:
-            return None
-        self.numero_dato = numero
-        self.ultimo_dato = adesso
-        return Fotogramma(immagine, adesso - self.inizio)
+            if len(self.in_attesa) == 0:
+                return None
+            fotogramma, byte = self.in_attesa.popleft()
+            self.byte_in_attesa = self.byte_in_attesa - byte
+        return fotogramma
+
+    def ritardo(self, fotogramma: Fotogramma) -> float:
+        """Secondi tra la cattura del fotogramma e adesso."""
+        return time.monotonic() - self.inizio - fotogramma.secondi
+
+    def lascia(self, fotogramma: Fotogramma) -> None:
+        """Il fotogramma è uscito dalla memoria dell'analisi: il suo file non serve più (in modalità prova si tiene,
+        diagnostica.py)."""
+        diagnostica.lascia_fotogramma(Path(fotogramma.percorso))
+
+    def statistiche_del_minuto(self) -> dict:
+        """Fotogrammi salvati e saltati, tempi medi di codifica e scrittura, riconnessioni e scarto degli intervalli
+        del PTS dall'ultima chiamata (per la modalità prova)."""
+        with self.serratura:
+            statistiche = self.statistiche
+            self.statistiche = nuove_statistiche(self.arrivati)
+        adesso = time.monotonic()
+        secondi = adesso - statistiche["da"]
+        fps_telecamera = 0.0
+        if secondi > 0:
+            fps_telecamera = round((self.arrivati - statistiche["arrivati_prima"]) / secondi, 1)
+        salvati = statistiche["salvati"]
+        riassunto = {"fps_telecamera": fps_telecamera, "salvati": salvati, "saltati": statistiche["saltati"],
+                     "in_attesa": len(self.in_attesa), "riconnessioni": statistiche["riconnessioni"],
+                     "ms_codifica": 0.0, "ms_scrittura": 0.0, "scarto_pts_ms": 0.0}
+        if salvati > 0:
+            riassunto["ms_codifica"] = round(statistiche["ms_codifica"] / salvati, 1)
+            riassunto["ms_scrittura"] = round(statistiche["ms_scrittura"] / salvati, 1)
+        intervalli = statistiche["intervalli_pts"]
+        if len(intervalli) > 1:
+            riassunto["scarto_pts_ms"] = round(statistics.pstdev(intervalli) * 1000, 1)
+        return riassunto
+
+    def ferma(self) -> None:
+        """Ferma il thread; i fotogrammi ancora in attesa non si analizzano più e i loro file si lasciano."""
+        self.fermo.set()
+        self.lettore.join(timeout=5)
+        with self.serratura:
+            rimasti = list(self.in_attesa)
+            self.in_attesa.clear()
+            self.byte_in_attesa = 0
+        for fotogramma, byte in rimasti:
+            self.lascia(fotogramma)
+
+
+def nuove_statistiche(arrivati: int = 0) -> dict:
+    return {"da": time.monotonic(), "arrivati_prima": arrivati, "salvati": 0, "saltati": 0, "riconnessioni": 0,
+            "ms_codifica": 0.0, "ms_scrittura": 0.0, "intervalli_pts": []}
 
 
 def ingrandito(fotogramma: Fotogramma, larghezza: int, altezza: int) -> Fotogramma:
@@ -255,6 +461,11 @@ class VideoConCopiaPiccola:
         self.finita = False
         self.larghezza = 0    # misura dei fotogrammi grandi
         self.altezza = 0
+
+    def prossimi_secondi(self) -> float | None:
+        secondi = self.video.prossimi_secondi()
+        self.finita = self.video.finita
+        return secondi
 
     def leggi(self) -> Fotogramma | None:
         fotogramma = self.video.leggi()
@@ -289,75 +500,55 @@ class VideoConCopiaPiccola:
         self.video.ferma()
 
 
-class FlussoConPiccolo:
-    """Telecamera dal vivo con il flusso piccolo per lo standby (Marco, 03/12). Il piccolo resta sempre aperto (costa
-    poco); il grande si chiude in standby e si riapre al risveglio, nel suo thread. Un flusso dal vivo non si può
-    riavvolgere e il grande, chiuso, non ha il secondo prima: il ritorno indietro rianalizza i fotogrammi piccoli in
-    memoria, ingranditi, e si usano i piccoli ingranditi anche finché il grande non arriva (qualche secondo). Il
-    modello della posa rimpicciolisce comunque l'immagine a 640 di lato, quindi vede quasi la stessa cosa.
-    I due flussi non sono sincronizzati al fotogramma: i loro fotogrammi non si accoppiano mai, conta solo che i
-    secondi partano dallo stesso istante."""
+class CartellaDiFotogrammi:
+    """I fotogrammi tenuti dalla modalità prova (diagnostica.py), da rianalizzare con casa.rivedi: i file
+    <numero>_<millisecondi>.jpg in ordine, con i secondi del nome (gli stessi del vivo). I file non si toccano."""
 
-    def __init__(self, sorgente: str, sorgente_piccola: str, fps: float, telecamera_id: str):
-        self.sorgente = sorgente
-        self.fps = fps
-        self.telecamera_id = telecamera_id
-        # aperti nei loro thread: una telecamera spenta all'avvio non ferma il programma, si riprova da soli
-        self.grande = FlussoDalVivo(sorgente, fps, telecamera_id, apri_nel_thread=True, messaggi=False)
-        self.piccolo = FlussoDalVivo(sorgente_piccola, fps, telecamera_id, apri_nel_thread=True)
-        self.piccolo.inizio = self.grande.inizio
-        self.in_standby = False
-        self.grande_arrivato = True   # False dal risveglio finché il grande non dà il primo fotogramma
-        self.finita = False           # un flusso dal vivo non finisce
-        self.larghezza = 0            # misura dei fotogrammi grandi
-        self.altezza = 0
+    def __init__(self, cartella: Path):
+        self.in_attesa = deque()
+        for percorso in sorted(cartella.glob("*.jpg")):
+            millisecondi = int(percorso.stem.split("_")[1])
+            self.in_attesa.append(Fotogramma(None, millisecondi / 1000, str(percorso)))
+        self.finita = False
+
+    def prossimi_secondi(self) -> float | None:
+        if len(self.in_attesa) == 0:
+            self.finita = True
+            return None
+        return self.in_attesa[0].secondi
 
     def leggi(self) -> Fotogramma | None:
-        if self.in_standby:
-            return self.piccolo.leggi()
-        fotogramma = self.grande.leggi()
-        if fotogramma is not None:
-            self.grande_arrivato = True
-            self.altezza = fotogramma.immagine.shape[0]
-            self.larghezza = fotogramma.immagine.shape[1]
-            return fotogramma
-        if self.grande_arrivato:
+        if len(self.in_attesa) == 0:
+            self.finita = True
             return None
-        piccolo = self.piccolo.leggi()
-        if piccolo is None:
-            return None
-        return ingrandito(piccolo, self.larghezza, self.altezza)
+        return self.in_attesa.popleft()
 
-    def passa_alla_piccola(self, ultimi_secondi: float) -> None:
-        """Standby: si chiude il grande e si legge il piccolo."""
-        self.grande.ferma()
-        self.in_standby = True
-
-    def passa_alla_grande(self, piccoli: list) -> list:
-        """Risveglio: si riapre il grande; per il secondo prima i piccoli in memoria, ingranditi."""
-        self.grande = FlussoDalVivo(self.sorgente, self.fps, self.telecamera_id, apri_nel_thread=True, messaggi=False)
-        self.grande.inizio = self.piccolo.inizio
-        self.grande_arrivato = False
-        self.in_standby = False
-        grandi = []
-        for piccolo in piccoli:
-            grandi.append(ingrandito(piccolo, self.larghezza, self.altezza))
-        return grandi
+    def lascia(self, fotogramma: Fotogramma) -> None:
+        return  # la registrazione della prova resta com'è
 
     def ferma(self) -> None:
-        self.grande.ferma()
-        self.piccolo.ferma()
+        self.in_attesa.clear()
 
 
-def apri_sorgente(sorgente: str, fps: float, telecamera_id: str, sorgente_piccola: str | None = None):
-    """VideoRegistrato o FlussoDalVivo: tutte e due hanno `leggi()`, `finita` e `ferma()`. Con il flusso piccolo per
-    lo standby VideoConCopiaPiccola o FlussoConPiccolo, che hanno anche `passa_alla_piccola` e `passa_alla_grande`.
+def apri_sorgente(telecamera: TelecameraLocale, fps: float, sorgente_piccola: str | None, inizio: float):
+    """FlussoDalVivo per le telecamere dal vivo, che salva i fotogrammi in CARTELLA_FOTOGRAMMI/<id> con i secondi da
+    `inizio` (time.monotonic() dell'ora di inizio del programma). Per i file VideoRegistrato o, con la copia piccola
+    per lo standby, VideoConCopiaPiccola. Tutte hanno `prossimi_secondi()`, `leggi()`, `finita` e `ferma()`.
     I flussi dal vivo si aprono nel loro thread (Marco, 07/12): se la telecamera è spenta quando parte il programma
-    (per esempio dopo un'interruzione di corrente) il programma non si ferma e la ricollega appena torna."""
+    (per esempio dopo un'interruzione di corrente) il programma non si ferma e la ricollega appena torna. Il loro
+    flusso piccolo non si usa più (Marco, 08/12): si salva il grande e lo standby guarda i pixel nel thread."""
+    # nei messaggi il nome della telecamera: è quello che la famiglia conosce (Marco, 07/12)
+    if e_dal_vivo(telecamera.sorgente):
+        return FlussoDalVivo(telecamera.sorgente, fps, telecamera.nome, CARTELLA_FOTOGRAMMI / telecamera.id, inizio)
+    # una cartella di fotogrammi della modalità prova (casa.rivedi)
+    if Path(telecamera.sorgente).is_dir():
+        return CartellaDiFotogrammi(Path(telecamera.sorgente))
     if sorgente_piccola is not None:
-        if e_dal_vivo(sorgente):
-            return FlussoConPiccolo(sorgente, sorgente_piccola, fps, telecamera_id)
-        return VideoConCopiaPiccola(sorgente, sorgente_piccola, fps, telecamera_id)
-    if e_dal_vivo(sorgente):
-        return FlussoDalVivo(sorgente, fps, telecamera_id, apri_nel_thread=True)
-    return VideoRegistrato(sorgente, fps, telecamera_id)
+        return VideoConCopiaPiccola(telecamera.sorgente, sorgente_piccola, fps, telecamera.nome)
+    return VideoRegistrato(telecamera.sorgente, fps, telecamera.nome)
+
+
+def cancella_avanzi() -> None:
+    """All'avvio: i fotogrammi rimasti da un giro finito male (corrente staccata) non sono più di nessuno."""
+    if CARTELLA_FOTOGRAMMI.exists():
+        shutil.rmtree(CARTELLA_FOTOGRAMMI)

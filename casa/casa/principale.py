@@ -33,6 +33,7 @@ from dotenv import load_dotenv
 from contratti.configurazione import ConfigurazioneCasa, FasciaOraria, Personalizzazione, TelecameraLocale
 from contratti.eventi import TIPI_URGENTI
 
+from casa import diagnostica
 from casa.agitazione import AnalizzatoreAgitazione
 from casa.aiuto import aiuto, silenzia_avvisi, tieni_sveglio, trova_chiave, un_solo_sage
 from casa.alzata_notturna import AnalizzatoreAlzataNotturna, AnalizzatorePresenzaNotturna
@@ -49,12 +50,13 @@ from casa.impostazioni import (CARTELLA_FOTO_SCARICATE, ControlloImpostazioni, a
 from casa.inattivita import AnalizzatoreInattivita
 from casa.invio import SECONDI_TRA_LOTTI, Backend, invia_in_sospeso
 from casa.pasto import AnalizzatorePasto, ModelloPiatto
-from casa.percezione import POSA_PREDEFINITA, RILEVATORE_PREDEFINITO, Osservazione, Percezione
+from casa.percezione import POSE, RILEVATORE_PREDEFINITO, Osservazione, Percezione
 from casa.registro import RegistroLocale
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
 from casa.segni import RilevatoreSegni
 from casa.sonno import AnalizzatoreSonno, RilevatoreLetti
-from casa.sorgenti import Fotogramma, FlussoConPiccolo, VideoConCopiaPiccola, apri_sorgente, e_dal_vivo
+from casa.sorgenti import (Fotogramma, FlussoDalVivo, VideoConCopiaPiccola, apri_sorgente, cancella_avanzi, e_dal_vivo,
+                           immagine_di)
 from casa.standby import ControlloPixel
 from casa.uscita import AnalizzatoreUscita, ModelloPorta
 from casa.zone import zone_del_tipo
@@ -76,8 +78,9 @@ SECONDI_DOPO_IL_SEGNO = 5.0        # si resta a 10 al secondo fino a tanto dopo 
 # - standby: la scena è ferma da qualche secondo (standby.py) e nessun analizzatore aspetta che passi del tempo
 #   (in_corso: mai con una persona a terra dopo una caduta). Niente modelli, solo il controllo dei pixel; gli
 #   analizzatori restano com'erano, quindi chi non si vede in standby non è sparito. Appena i pixel cambiano si
-#   rianalizza da un secondo prima. Con sorgente_piccola (Marco, 03/12) in standby si legge il flusso piccolo, che
-#   costa un decimo, e al risveglio si torna al grande (sorgenti.py);
+#   rianalizza da un secondo prima. Per le telecamere dal vivo il controllo dei pixel lo fa il thread che salva i
+#   fotogrammi (Marco, 08/12), e al risveglio il secondo prima si rilegge dal disco. Per i file della demo con
+#   sorgente_piccola (Marco, 03/12) in standby si legge la copia piccola e al risveglio si torna al grande;
 # - di notte (orari_notte), a scena non ferma, un fotogramma ogni 3 s. Se tra due analizzati qualcuno compare o
 #   sparisce, il momento si cerca per bisezione nei fotogrammi in memoria e si rianalizza a ritmo pieno da un secondo
 #   prima; con qualcuno a terra fuori dal letto si rianalizza a ritmo pieno tutto l'intervallo (il classificatore
@@ -133,6 +136,15 @@ PESI_CADUTE = {
     "pesi/yolo26n-pose.pt": PesiCadute("pesi/cadute_n_5fps_2s.pt", 0.94, 3, 0.995, 2),
     "pesi/yolo26s-pose.pt": PesiCadute("pesi/cadute_s_5fps_2s.pt", 0.94, 3, 0.995, 6),
 }
+# Cambio di posa (Marco, 08/12): sopra tanti secondi di ritardo la n; si torna alla s a ritardo zero.
+SECONDI_PER_PASSARE_A_N = 30.0
+# Ritardo detto nella finestra (Marco, 08/12): oltre 2 minuti, poi ogni 10 minuti finché dura; "caught up" sotto 10 s.
+SECONDI_PER_DIRE_IL_RITARDO = 120.0
+SECONDI_TRA_AVVISI_DI_RITARDO = 600.0
+SECONDI_DI_RITARDO_RECUPERATO = 10.0
+# Riavvio per impostazioni o zone nuove (Marco, 08/12): prima si finisce la coda, ma al massimo per tanto.
+SECONDI_MASSIMI_PER_FINIRE = 600.0
+SECONDI_TRA_RIGHE_DI_CATTURA = 60.0   # modalità prova: cattura.jsonl ogni minuto
 
 
 @dataclass
@@ -179,19 +191,113 @@ def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str) -> Special
         else:
             print("detector weights missing (" + RILEVATORE_PREDEFINITO + "): the bed is the bed zone")
     if "caduta" in nomi:
-        pesi = PESI_CADUTE.get(posa)
-        if pesi is None:
-            print("no fall classifier for the pose " + posa + ": geometric rule only")
-        elif Path(pesi.percorso).exists():
-            classificatore = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila, pesi.soglia_sicura,
-                                                  pesi.finestre_sicure)
-            if classificatore.posa == Path(posa).stem:
-                specialisti.cadute = classificatore
-            else:
-                print("fall classifier trained on another pose: geometric rule only")
-        else:
-            print("fall classifier missing (" + pesi.percorso + "): geometric rule only")
+        specialisti.cadute = classificatore_cadute(posa)
     return specialisti
+
+
+def classificatore_cadute(posa: str) -> ClassificatoreCadute | None:
+    """Il classificatore delle cadute allenato sugli scheletri della posa; None (solo la regola geometrica) se manca."""
+    pesi = PESI_CADUTE.get(posa)
+    if pesi is None:
+        print("no fall classifier for the pose " + posa + ": geometric rule only")
+        return None
+    if not Path(pesi.percorso).exists():
+        print("fall classifier missing (" + pesi.percorso + "): geometric rule only")
+        return None
+    classificatore = ClassificatoreCadute(pesi.percorso, pesi.soglia, pesi.finestre_di_fila, pesi.soglia_sicura,
+                                          pesi.finestre_sicure)
+    if classificatore.posa != Path(posa).stem:
+        print("fall classifier trained on another pose: geometric rule only")
+        return None
+    return classificatore
+
+
+class CambioPosa:
+    """La posa in uso (Marco, 08/12): la s finché l'analisi sta al passo; sopra SECONDI_PER_PASSARE_A_N di ritardo la
+    n (quasi metà del tempo), se nessuna caduta è in corso; di nuovo la s solo quando tutte le code sono vuote (ritardo
+    tornato a zero), e anche qui mai a metà di una caduta. Con --posa s o n, e con i video registrati, non cambia."""
+
+    def __init__(self, posa: str, automatico: bool, classificatori: dict, registrata: dict | None = None):
+        self.posa = posa                       # "s" o "n"
+        self.automatico = automatico
+        self.classificatori = classificatori   # "s" / "n" → ClassificatoreCadute, o None senza pesi
+        # casa.rivedi --posa registrata: (id telecamera, nome del file del fotogramma) → la posa usata dal vivo
+        self.registrata = registrata
+
+    def scegli(self, ritardo: float, code_vuote: bool, caduta: bool, telecamera_id: str | None,
+               fotogramma: Fotogramma | None) -> str | None:
+        """La posa a cui passare prima di analizzare il fotogramma preso dalla coda (None se non ce n'è), o None se si
+        resta: quella registrata dal vivo per lo stesso fotogramma, oppure la regola del ritardo."""
+        if self.registrata is None:
+            return self.da_cambiare(ritardo, code_vuote, caduta)
+        if fotogramma is None or fotogramma.percorso is None:
+            return None
+        posa = self.registrata.get((telecamera_id, Path(fotogramma.percorso).name))
+        if posa is None or posa == self.posa:
+            return None
+        return posa
+
+    def da_cambiare(self, ritardo: float, code_vuote: bool, caduta: bool) -> str | None:
+        """La posa a cui passare adesso, o None se si resta."""
+        if not self.automatico or caduta:
+            return None
+        if self.posa == "s" and ritardo > SECONDI_PER_PASSARE_A_N:
+            return "n"
+        if self.posa == "n" and code_vuote:
+            return "s"
+        return None
+
+
+class AvvisoRitardo:
+    """I messaggi del ritardo per la famiglia: niente numeri tecnici, minuti e la promessa che non si perde niente."""
+
+    def __init__(self):
+        self.ultimo_avviso = None   # time.monotonic() dell'ultimo "behind"; None se non è stato detto
+
+    def guarda(self, ritardo: float, adesso: float) -> None:
+        if ritardo > SECONDI_PER_DIRE_IL_RITARDO:
+            if self.ultimo_avviso is None or adesso - self.ultimo_avviso >= SECONDI_TRA_AVVISI_DI_RITARDO:
+                minuti = str(round(ritardo / 60))
+                print("SAGE Home is " + minuti + " minutes behind (a busy moment). Nothing is lost: events will "
+                      "appear a little late. " + aiuto("problem-behind"))
+                self.ultimo_avviso = adesso
+        elif ritardo < SECONDI_DI_RITARDO_RECUPERATO and self.ultimo_avviso is not None:
+            print("SAGE Home has caught up.")
+            self.ultimo_avviso = None
+
+
+def una_caduta_in_corso(telecamere: list) -> bool:
+    for telecamera in telecamere:
+        if caduta_in_corso(telecamera):
+            return True
+    return False
+
+
+def controlla_la_posa(telecamere: list, percezione, cambio: CambioPosa, ritardo: float, code_vuote: bool,
+                      registro: RegistroLocale, backend: Backend | None, telecamera_id: str | None = None,
+                      fotogramma: Fotogramma | None = None) -> None:
+    """Prima di ogni fotogramma preso dalla coda: se va cambiata, la posa cambia per tutte le telecamere. I passi
+    dell'ultimo secondo partono (non si torna indietro a prima del cambio) e i classificatori delle cadute
+    ricominciano le loro finestre con quello della posa nuova; inseguimento e stato a terra / in piedi restano."""
+    nuova = cambio.scegli(ritardo, code_vuote, una_caduta_in_corso(telecamere), telecamera_id, fotogramma)
+    if nuova is None:
+        return
+    for telecamera in telecamere:
+        for passo in telecamera.passi:
+            registra(passo.eventi, registro, backend)
+        telecamera.passi.clear()
+        for analizzatore in telecamera.analizzatori:
+            if isinstance(analizzatore, AnalizzatoreCaduta):
+                analizzatore.cambia_classificatore(cambio.classificatori[nuova])
+    percezione.usa_posa(POSE[nuova])
+    cambio.posa = nuova
+    if cambio.registrata is not None:
+        print("pose " + nuova + ", as in the live run")
+    elif nuova == "n":
+        print("SAGE Home is " + str(round(ritardo)) + " seconds behind: it uses its faster recognition until it "
+              "catches up.")
+    else:
+        print("SAGE Home is back to its most accurate recognition.")
 
 
 @dataclass
@@ -249,6 +355,7 @@ class Telecamera:
     pieno_fino_a: datetime.datetime | None = None    # di notte a ritmo pieno fino a quest'ora
     a_terra_ultimo_analizzato: bool = False          # di notte: qualcuno a terra fuori dal letto
     in_piedi_ultimo_analizzato: int = 0              # di notte: quante persone in piedi
+    ripassando: bool = False                         # dentro un ripasso (per il registro della modalità prova)
 
 
 @dataclass
@@ -302,7 +409,11 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
 
 
 def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialisti: Specialisti,
-                       risparmio: bool) -> list:
+                       risparmio: bool, inizio: float | None = None) -> list:
+    """inizio: time.monotonic() dell'ora di inizio (ora_di_inizio), da cui contano i secondi delle telecamere dal
+    vivo; None: adesso."""
+    if inizio is None:
+        inizio = time.monotonic()
     # inattività: basta che una telecamera la chieda; conta chi è visto da qualunque telecamera
     inattivita = None
     # livello della bottiglia dalle 21 alle 21 (Marco, 04/12): sulla prima telecamera con le bevute
@@ -320,12 +431,12 @@ def prepara_telecamere(configurazione: ConfigurazioneCasa, fps: float, specialis
         for analizzatore in analizzatori:
             if analizzatore.usa_oggetti:
                 usa_oggetti = True
-        # il flusso piccolo serve solo allo standby: senza risparmio si legge sempre il grande
+        # il flusso piccolo serve solo allo standby: senza risparmio si legge sempre il grande (dal vivo sempre il
+        # grande, sorgenti.py)
         sorgente_piccola = None
         if risparmio:
             sorgente_piccola = telecamera_locale.sorgente_piccola
-        # nei messaggi delle sorgenti il nome della telecamera: è quello che la famiglia conosce (Marco, 07/12)
-        sorgente = apri_sorgente(telecamera_locale.sorgente, fps, telecamera_locale.nome, sorgente_piccola)
+        sorgente = apri_sorgente(telecamera_locale, fps, sorgente_piccola, inizio)
         segni = RilevatoreSegni(telecamera_locale, configurazione.personalizzazione.regole.portone_zona_id)
         telecamera = Telecamera(telecamera_locale.id, telecamera_locale.stanza, sorgente, analizzatori, usa_oggetti,
                                 segni)
@@ -345,6 +456,8 @@ def registra(eventi: list, registro: RegistroLocale, backend: Backend | None) ->
     c_e_un_urgente = False
     for evento in eventi:
         registro.salva(evento)
+        if diagnostica.diario is not None:
+            diagnostica.diario.evento(evento)
         # per la famiglia quando, cosa e dove (Marco, 07/12: niente numeri tecnici come la confidenza)
         ora = evento.inizio.strftime("%Y-%m-%d %H:%M:%S")
         print(ora + "  " + NOMI_DEGLI_EVENTI[evento.tipo] + " - " + evento.stanza)
@@ -358,11 +471,26 @@ def fine_sorgente(telecamera: Telecamera, registro: RegistroLocale, backend: Bac
     """La sorgente è finita (fine del video o flusso interrotto): partono gli eventi dell'ultimo secondo e gli
     analizzatori chiudono quello che è in corso."""
     print("camera " + telecamera.id + ": video ended")
+    chiudi_la_telecamera(telecamera, registro, backend)
+
+
+def chiudi_la_telecamera(telecamera: Telecamera, registro: RegistroLocale, backend: Backend | None) -> None:
     for passo in telecamera.passi:
         registra(passo.eventi, registro, backend)
     telecamera.passi.clear()
     for analizzatore in telecamera.analizzatori:
         registra(analizzatore.fine(), registro, backend)
+
+
+def chiudi_gli_analizzatori(telecamere: list, registro: RegistroLocale, backend: Backend | None) -> None:
+    """Riavvio o Ctrl+C (Marco, 08/12): partono gli eventi dell'ultimo secondo e ogni analizzatore chiude quello che ha
+    in corso (un pasto a metà), che altrimenti andrebbe perso. Anche la giornata della bottiglia che aspettava la
+    lettura delle 21. Le sorgenti già finite hanno chiuso da sole (fine_sorgente)."""
+    for telecamera in telecamere:
+        if not telecamera.sorgente.finita:
+            chiudi_la_telecamera(telecamera, registro, backend)
+    if len(telecamere) > 0 and telecamere[0].bottiglia is not None:
+        registra(telecamere[0].bottiglia.fine(), registro, backend)
 
 
 def copia_dello_stato(telecamera: Telecamera) -> StatoTelecamera:
@@ -420,12 +548,39 @@ def controlla_le_telecamere_in_standby(inattivita: AnalizzatoreInattivita, ora: 
     for telecamera in inattivita.telecamere:
         if not telecamera.in_standby:
             continue
-        immagine = telecamera.letti[-1].fotogramma.immagine
+        immagine = immagine_di(telecamera.letti[-1].fotogramma)
         persone = percezione.persone_senza_tracker(immagine)
         if len(persone) > 0:
             osservazione = Osservazione(telecamera.id, telecamera.stanza, ora, immagine, persone, [])
             registra(inattivita.elabora(osservazione), registro, backend)
             return
+
+
+def scrivi_nel_diario(telecamera: Telecamera, letto: Letto, modo: str, osservazione: Osservazione | None) -> None:
+    """Una riga di fotogrammi.jsonl in modalità prova o diagnostica (diagnostica.py): il fotogramma preso dalla coda
+    o rianalizzato, con posa, modo e ritardo; se è stato analizzato anche tempi, persone, oggetti e lo stato degli
+    analizzatori."""
+    diario = diagnostica.diario
+    if diario is None:
+        return
+    nome_file = None
+    if letto.fotogramma.percorso is not None:
+        nome_file = Path(letto.fotogramma.percorso).name
+    riga = {"telecamera": telecamera.id, "numero": letto.numero, "file": nome_file,
+            "secondi": letto.fotogramma.secondi, "ritardo": round(diario.ritardo, 2), "posa": diario.posa,
+            "modo": modo}
+    if osservazione is not None:
+        riga["ms"] = dict(diagnostica.tempi)
+        riga["persone"] = diagnostica.persone_per_il_diario(osservazione.persone)
+        riga["oggetti"] = diagnostica.oggetti_per_il_diario(osservazione.oggetti)
+        riga["contenitori_incerti"] = diagnostica.oggetti_per_il_diario(osservazione.contenitori_incerti)
+        stati = {}
+        for analizzatore in telecamera.analizzatori:
+            if hasattr(analizzatore, "stato_per_il_diario"):
+                stato = diagnostica.riassunto(analizzatore.stato_per_il_diario())
+                stati[type(analizzatore).__name__] = stato
+        riga["analizzatori"] = stati
+    diario.fotogramma(riga)
 
 
 def analizza(telecamera: Telecamera, letto: Letto, percezione, ora_inizio: datetime.datetime,
@@ -434,12 +589,29 @@ def analizza(telecamera: Telecamera, letto: Letto, percezione, ora_inizio: datet
     stato_prima = copia_dello_stato(telecamera)
     fotogramma = letto.fotogramma
     ora = ora_del_letto(letto, ora_inizio)
-    osservazione = percezione.osserva(fotogramma.immagine, telecamera.tracker, telecamera.usa_oggetti,
-                                      telecamera.id, telecamera.stanza, ora)
+    # il modo per il registro della modalità prova, deciso prima che l'analisi accenda la modalità veloce
+    modo = "normal"
+    if telecamera.ripassando:
+        modo = "reanalysis"
+    elif veloce(telecamera, ora):
+        modo = "fast"
+    elif notte_lenta(telecamera, ora):
+        modo = "night"
+    diagnostica.tempi.clear()
+    partenza = time.perf_counter()
+    immagine = immagine_di(fotogramma)
+    diagnostica.tempi["lettura_ms"] = round((time.perf_counter() - partenza) * 1000, 1)
+    osservazione = percezione.osserva(immagine, telecamera.tracker, telecamera.usa_oggetti, telecamera.id,
+                                      telecamera.stanza, ora)
     eventi = []
     for analizzatore in telecamera.analizzatori:
+        partenza_analizzatore = time.perf_counter()
         for evento in analizzatore.elabora(osservazione):
             eventi.append(evento)
+        nome = type(analizzatore).__name__ + "_ms"
+        diagnostica.tempi[nome] = round((time.perf_counter() - partenza_analizzatore) * 1000, 1)
+    diagnostica.tempi["totale_ms"] = round((time.perf_counter() - partenza) * 1000, 1)
+    scrivi_nel_diario(telecamera, letto, modo, osservazione)
     # l'inattività non torna indietro con la telecamera (non è nello stato copiato): i suoi eventi partono subito,
     # altrimenti un ripasso li butterebbe senza rifarli
     # anche la bottiglia è fuori dallo stato copiato: i suoi eventi partono subito
@@ -474,9 +646,11 @@ def ripassa(telecamera: Telecamera, da_numero: int, percezione, ora_inizio: date
         if letto.numero >= da_numero:
             da_ripassare.append(letto)
     telecamera.secondi_ultimo_analizzato = None
+    telecamera.ripassando = True
     for letto in da_ripassare:
         if e_il_turno(telecamera, letto, ora_del_letto(letto, ora_inizio)):
             analizza(telecamera, letto, percezione, ora_inizio, registro, backend)
+    telecamera.ripassando = False
 
 
 def torna_indietro(telecamera: Telecamera, percezione, ora_inizio: datetime.datetime, registro: RegistroLocale,
@@ -514,9 +688,11 @@ def quanti_in_piedi(telecamera: Telecamera, osservazione: Osservazione) -> int:
     """Le persone in piedi, solo dove gira la regola delle cadute."""
     if not ha_la_regola_delle_cadute(telecamera):
         return 0
+    altezza = osservazione.immagine.shape[0]
+    larghezza = osservazione.immagine.shape[1]
     quanti = 0
     for persona in persone_viste(osservazione):
-        if in_piedi(persona):
+        if in_piedi(persona, larghezza, altezza):
             quanti = quanti + 1
     return quanti
 
@@ -553,7 +729,7 @@ def momento_del_cambiamento(telecamera: Telecamera, numero_prima: int, numero_ad
     alto = len(candidati)
     while alto - basso > 1:
         mezzo = (basso + alto) // 2
-        viste = len(percezione.persone_senza_tracker(candidati[mezzo].fotogramma.immagine))
+        viste = len(percezione.persone_senza_tracker(immagine_di(candidati[mezzo].fotogramma)))
         if viste == viste_prima:
             basso = mezzo
         else:
@@ -666,13 +842,13 @@ def entra_in_standby(telecamera: Telecamera, registro: RegistroLocale, backend: 
 
 
 def ha_il_flusso_piccolo(telecamera: Telecamera) -> bool:
-    """In standby si legge il flusso piccolo (sorgente_piccola della configurazione)?"""
-    return isinstance(telecamera.sorgente, (VideoConCopiaPiccola, FlussoConPiccolo))
+    """In standby si legge la copia piccola del file (sorgente_piccola della configurazione)?"""
+    return isinstance(telecamera.sorgente, VideoConCopiaPiccola)
 
 
 def torna_al_flusso_grande(telecamera: Telecamera) -> None:
-    """Risveglio con il flusso piccolo: i fotogrammi in memoria diventano quelli grandi degli stessi istanti (dal file
-    grande; dal vivo i piccoli ingranditi), così il ritorno indietro lavora come senza flusso piccolo."""
+    """Risveglio con la copia piccola: i fotogrammi in memoria diventano quelli grandi degli stessi istanti, così il
+    ritorno indietro lavora come senza copia piccola."""
     piccoli = []
     for letto in telecamera.letti:
         piccoli.append(letto.fotogramma)
@@ -682,8 +858,12 @@ def torna_al_flusso_grande(telecamera: Telecamera) -> None:
 
 
 def tieni_in_memoria(telecamera: Telecamera, quanti: int) -> None:
+    """I fotogrammi più vecchi escono dalla memoria: non ci si torna più, quindi il file su disco delle telecamere
+    dal vivo non serve più (Marco, 08/12)."""
     while len(telecamera.letti) > quanti:
-        telecamera.letti.popleft()
+        uscito = telecamera.letti.popleft()
+        if uscito.fotogramma.percorso is not None:
+            telecamera.sorgente.lascia(uscito.fotogramma)
 
 
 def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.datetime, percezione,
@@ -703,7 +883,7 @@ def fotogramma_in_standby(telecamera: Telecamera, cambiata: bool, ora: datetime.
         controlla_le_telecamere_in_standby(inattivita, ora, percezione, registro, backend)
         if inattivita.scade(ora):
             # nessuno nemmeno con la posa di controllo: l'allarme parte da qui
-            immagine = telecamera.letti[-1].fotogramma.immagine
+            immagine = immagine_di(telecamera.letti[-1].fotogramma)
             osservazione = Osservazione(telecamera.id, telecamera.stanza, ora, immagine, [], [])
             registra(inattivita.elabora(osservazione), registro, backend)
 
@@ -717,16 +897,23 @@ def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione,
     if telecamera.bottiglia is not None:
         registra(telecamera.bottiglia.passa_il_tempo(ora), registro, backend)
     cambiata = False
-    if telecamera.risparmio:
-        cambiata = telecamera.pixel.guarda(fotogramma.immagine, fotogramma.secondi)
+    if telecamera.risparmio and fotogramma.cambiata is not None:
+        # dal vivo il confronto dei pixel l'ha già fatto il thread che salva i fotogrammi (sorgenti.py)
+        cambiata = fotogramma.cambiata
+        telecamera.pixel.segna(cambiata, fotogramma.secondi)
+    elif telecamera.risparmio:
+        cambiata = telecamera.pixel.guarda(immagine_di(fotogramma), fotogramma.secondi)
     if telecamera.in_standby:
+        scrivi_nel_diario(telecamera, letto, "standby", None)
         fotogramma_in_standby(telecamera, cambiata, ora, percezione, ora_inizio, registro, backend)
         return
     if di_notte(telecamera, ora):
         tieni_in_memoria(telecamera, FOTOGRAMMI_IN_MEMORIA_DI_NOTTE)
     else:
         tieni_in_memoria(telecamera, FOTOGRAMMI_IN_MEMORIA)
-    if e_il_turno(telecamera, letto, ora):
+    if not e_il_turno(telecamera, letto, ora):
+        scrivi_nel_diario(telecamera, letto, "skipped", None)
+    else:
         era_veloce = veloce(telecamera, ora)
         era_lenta = notte_lenta(telecamera, ora)
         numero_prima = telecamera.numero_ultimo_analizzato
@@ -742,37 +929,109 @@ def nuovo_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma, percezione,
         entra_in_standby(telecamera, registro, backend)
 
 
+def prossima_telecamera(telecamere: list, registro: RegistroLocale, backend: Backend | None) -> Telecamera | None:
+    """La telecamera con il fotogramma in attesa più vecchio (Marco, 08/12): tutte avanzano insieme nel tempo, e gli
+    analizzatori condivisi (inattività, bottiglia) vedono le ore in ordine anche quando l'analisi è indietro. None se
+    nessuna ha un fotogramma pronto. Le sorgenti appena finite (fine del video) chiudono qui."""
+    scelta = None
+    secondi_scelta = None
+    for telecamera in telecamere:
+        if telecamera.sorgente.finita:
+            continue
+        secondi = telecamera.sorgente.prossimi_secondi()
+        if secondi is None:
+            if telecamera.sorgente.finita:
+                fine_sorgente(telecamera, registro, backend)
+            continue
+        if scelta is None or secondi < secondi_scelta:
+            scelta = telecamera
+            secondi_scelta = secondi
+    return scelta
+
+
+def tutte_finite(telecamere: list) -> bool:
+    for telecamera in telecamere:
+        if not telecamera.sorgente.finita:
+            return False
+    return True
+
+
+def scrivi_la_cattura(telecamere: list) -> None:
+    """Una riga di cattura.jsonl per ogni telecamera dal vivo (modalità prova e diagnostica)."""
+    adesso = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    for telecamera in telecamere:
+        if isinstance(telecamera.sorgente, FlussoDalVivo):
+            riga = telecamera.sorgente.statistiche_del_minuto()
+            riga["telecamera"] = telecamera.id
+            riga["ora"] = adesso
+            diagnostica.diario.cattura(riga)
+
+
+def ritardo_del_fotogramma(telecamera: Telecamera, fotogramma: Fotogramma) -> float:
+    """Quanto è indietro l'analisi: adesso meno l'ora di cattura del fotogramma (dal vivo; 0 per i file video)."""
+    if isinstance(telecamera.sorgente, FlussoDalVivo):
+        return telecamera.sorgente.ritardo(fotogramma)
+    return 0.0
+
+
 def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Backend | None,
-            ora_inizio: datetime.datetime, controllo: ControlloImpostazioni | None = None) -> bool:
-    """Ciclo principale: un fotogramma per telecamera a turno, finché tutte le sorgenti sono finite.
-    Con i file video le telecamere avanzano insieme nel tempo del video. True se si è fermato perché le impostazioni
-    sono cambiate nella web app (controllo, solo per le case dei clienti): allora il programma riparte."""
+            ora_inizio: datetime.datetime, controllo: ControlloImpostazioni | None = None,
+            cambio: CambioPosa | None = None) -> bool:
+    """Ciclo principale: a ogni giro il fotogramma in attesa più vecchio tra tutte le telecamere, finché tutte le
+    sorgenti sono finite. True se si è fermato perché le impostazioni sono cambiate nella web app (controllo, solo per
+    le case dei clienti): allora il programma riparte, ma prima finisce la coda (al massimo SECONDI_MASSIMI_PER_FINIRE),
+    ferma le telecamere e chiude gli analizzatori, così niente di quello che è in corso si perde (Marco, 08/12). Con
+    cambio la posa passa da s a n e ritorno secondo il ritardo (Marco, 08/12)."""
     for telecamera in telecamere:
         telecamera.tracker = percezione.nuovo_tracker()
     ultimo_lotto = time.monotonic()
+    avviso = AvvisoRitardo()
+    riavvio_da = None   # time.monotonic() di quando le impostazioni sono cambiate
+    ultima_cattura = time.monotonic()
     while True:
-        tutte_finite = True
-        elaborato_qualcosa = False
-        for telecamera in telecamere:
-            if telecamera.sorgente.finita:
-                continue
-            tutte_finite = False
-            fotogramma = telecamera.sorgente.leggi()
-            if fotogramma is None:
-                if telecamera.sorgente.finita:
-                    fine_sorgente(telecamera, registro, backend)
-                continue
-            elaborato_qualcosa = True
-            nuovo_fotogramma(telecamera, fotogramma, percezione, ora_inizio, registro, backend)
-        if tutte_finite:
+        telecamera = prossima_telecamera(telecamere, registro, backend)
+        if telecamera is None and tutte_finite(telecamere):
             break
+        # il fotogramma preso è il più vecchio in attesa: il suo ritardo è quello dell'analisi; a code vuote è zero
+        ritardo = 0.0
+        fotogramma = None
+        telecamera_id = None
+        if telecamera is not None:
+            fotogramma = telecamera.sorgente.leggi()
+            ritardo = ritardo_del_fotogramma(telecamera, fotogramma)
+            telecamera_id = telecamera.id
+        # la posa si sceglie prima di analizzare: il fotogramma che ha superato i 30 s di ritardo è già della n
+        if cambio is not None:
+            controlla_la_posa(telecamere, percezione, cambio, ritardo, telecamera is None, registro, backend,
+                              telecamera_id, fotogramma)
+        if diagnostica.diario is not None:
+            diagnostica.diario.ritardo = ritardo
+            if cambio is not None:
+                diagnostica.diario.posa = cambio.posa
+            if time.monotonic() - ultima_cattura >= SECONDI_TRA_RIGHE_DI_CATTURA:
+                scrivi_la_cattura(telecamere)
+                ultima_cattura = time.monotonic()
+        if telecamera is not None:
+            nuovo_fotogramma(telecamera, fotogramma, percezione, ora_inizio, registro, backend)
+        avviso.guarda(ritardo, time.monotonic())
         if backend is not None and time.monotonic() - ultimo_lotto >= SECONDI_TRA_LOTTI:
             invia_in_sospeso(registro, backend, False)
+            backend.invia_stato(ritardo)
             ultimo_lotto = time.monotonic()
-        if controllo is not None and controllo.cambiate():
-            invia_in_sospeso(registro, backend, False)
-            return True
-        if not elaborato_qualcosa:
+        if riavvio_da is None and controllo is not None and controllo.cambiate():
+            print("Settings or cameras changed: SAGE Home restarts with the new ones as soon as it has caught up.")
+            riavvio_da = time.monotonic()
+        if riavvio_da is not None:
+            # la coda da finire è quella dei fotogrammi salvati su disco: un file video non ha arretrato
+            finita_la_coda = telecamera is None or fotogramma.percorso is None
+            if finita_la_coda or time.monotonic() - riavvio_da >= SECONDI_MASSIMI_PER_FINIRE:
+                for telecamera_da_fermare in telecamere:
+                    telecamera_da_fermare.sorgente.ferma()
+                chiudi_gli_analizzatori(telecamere, registro, backend)
+                if backend is not None:
+                    invia_in_sospeso(registro, backend, False)
+                return True
+        if telecamera is None:
             time.sleep(0.01)  # telecamere dal vivo: nessun fotogramma pronto, si aspetta un attimo
     # video finiti: le 24 ore della bottiglia che aspettavano la lettura delle 21 si chiudono con quello che c'è
     if len(telecamere) > 0 and telecamere[0].bottiglia is not None:
@@ -780,6 +1039,16 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
     if backend is not None:
         invia_in_sospeso(registro, backend, False)
     return False
+
+
+def lascia_i_fotogrammi(telecamere: list) -> None:
+    """Fine di un giro: i file dei fotogrammi ancora in memoria non servono più (dopo uno stop il disco resta
+    vuoto)."""
+    for telecamera in telecamere:
+        for letto in telecamera.letti:
+            if letto.fotogramma.percorso is not None:
+                telecamera.sorgente.lascia(letto.fotogramma)
+        telecamera.letti.clear()
 
 
 def leggi_backend(percorso_env: str) -> Backend | None:
@@ -812,11 +1081,17 @@ def main(argomenti: list | None = None) -> None:
                          help="fotogrammi letti al secondo per telecamera (se ne analizzano 5, 10 durante gli eventi)")
     lettore.add_argument("--registro", default="data/registro_casa.sqlite3", help="registro locale degli eventi")
     lettore.add_argument("--env", default=".env", help="file con INDIRIZZO_BACKEND e TOKEN_CASA")
-    lettore.add_argument("--posa", default=POSA_PREDEFINITA,
-                         help="pesi della posa: la media (s) di base, pesi/yolo26n-pose.pt per il tempo reale")
+    lettore.add_argument("--posa", default="auto", choices=["auto", "s", "n"],
+                         help="posa: auto (dal vivo s, n quando l'analisi resta indietro; video registrati s), "
+                              "oppure sempre s o sempre n")
     lettore.add_argument("--senza-risparmio", action="store_true",
                          help="niente standby a scena ferma né un fotogramma ogni 3 s di notte (per confronto)")
     lettore.add_argument("--zone", default="zone.json", help="zone disegnate con casa.collega, se ci sono")
+    lettore.add_argument("--prova", action="store_true",
+                         help="modalità prova: tiene fotogrammi e registro in data/prova (o MODALITA_PROVA=1 in "
+                              "sage.env); mai per tarare soglie o allenare")
+    lettore.add_argument("--diagnostica", action="store_true",
+                         help="lo stesso registro della modalità prova, senza tenere i fotogrammi")
     scelte = lettore.parse_args(argomenti)
 
     silenzia_avvisi()
@@ -849,7 +1124,7 @@ def avvia(scelte: argparse.Namespace) -> None:
         cambiate = esegui(scelte, backend)
         if not cambiate:
             break
-        print("Settings or cameras changed: SAGE Home restarts with the new ones.")
+        print("SAGE Home restarts now.")
 
 
 def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
@@ -883,28 +1158,81 @@ def esegui(scelte: argparse.Namespace, backend: Backend | None) -> bool:
     if scelte.ora_inizio is None and video_registrati:
         print("no --ora-inizio: recorded videos start at the current time")
     ora_inizio = ora_di_inizio(scelte.ora_inizio, fuso)
+    # lo stesso istante sull'orologio del PC: i secondi delle telecamere dal vivo contano da qui, così l'ora degli
+    # eventi resta quella vera anche se i modelli ci mettono un minuto a caricarsi
+    inizio = time.monotonic()
     registro = RegistroLocale(scelte.registro)
     if backend is not None:
         invia_in_sospeso(registro, backend, False)  # quelli rimasti indietro dall'ultima volta
 
     print("Loading the recognition models for " + configurazione.personalizzazione.anziano.nome
           + "'s home (up to a minute)...")
-    specialisti = carica_specialisti(configurazione, scelte.posa)
-    telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio)
-    serve_rilevatore = False
-    for telecamera in telecamere:
-        if telecamera.usa_oggetti:
-            serve_rilevatore = True
-    percorso_rilevatore = None
-    if serve_rilevatore:
-        percorso_rilevatore = RILEVATORE_PREDEFINITO
-    percezione = Percezione(scelte.posa, percorso_rilevatore)
-    print("SAGE Home is running. Leave this window open and the computer on: events appear here and in the web app.")
+    # posa (Marco, 08/12): dal vivo la s, e la n quando l'analisi resta indietro; i video registrati sempre la s
+    posa = "s"
+    if scelte.posa == "n":
+        posa = "n"
+    automatico = scelte.posa == "auto" and not video_registrati and Path(POSE["n"]).exists()
+    specialisti = carica_specialisti(configurazione, POSE[posa])
+    classificatori = {posa: specialisti.cadute}
+    if automatico:
+        # caricate tutte e due all'avvio: il cambio è immediato
+        classificatori["n"] = None
+        if specialisti.cadute is not None:
+            classificatori["n"] = classificatore_cadute(POSE["n"])
+    cambio = CambioPosa(posa, automatico, classificatori)
+    cancella_avanzi()
+    apri_il_diario(scelte, configurazione, ora_inizio, posa, automatico)
+    telecamere = []
     try:
-        cambiate = elabora(telecamere, percezione, registro, backend, ora_inizio, controllo)
+        telecamere = prepara_telecamere(configurazione, scelte.fps, specialisti, not scelte.senza_risparmio, inizio)
+        serve_rilevatore = False
+        for telecamera in telecamere:
+            if telecamera.usa_oggetti:
+                serve_rilevatore = True
+        percorso_rilevatore = None
+        if serve_rilevatore:
+            percorso_rilevatore = RILEVATORE_PREDEFINITO
+        percezione = Percezione(POSE[posa], percorso_rilevatore)
+        if automatico:
+            percezione.carica_posa(POSE["n"])
+        print("SAGE Home is running. Leave this window open and the computer on: events appear here and in the web "
+              "app.")
+        cambiate = elabora(telecamere, percezione, registro, backend, ora_inizio, controllo, cambio)
+    except KeyboardInterrupt:
+        # Ctrl+C (Marco, 08/12): senza finire la coda, ma quello che è in corso si chiude. Gli eventi restano nel
+        # registro e partono al prossimo avvio: niente rete mentre la finestra si chiude
+        for telecamera in telecamere:
+            telecamera.sorgente.ferma()
+        chiudi_gli_analizzatori(telecamere, registro, None)
+        raise
     finally:
         # anche con Ctrl+C o un errore: si fermano i thread di lettura, che chiudono file e telecamere
         for telecamera in telecamere:
             telecamera.sorgente.ferma()
+        lascia_i_fotogrammi(telecamere)
         registro.chiudi()
+        if diagnostica.diario is not None:
+            diagnostica.diario.chiudi()
+            diagnostica.diario = None
     return cambiate
+
+
+def apri_il_diario(scelte: argparse.Namespace, configurazione: ConfigurazioneCasa, ora_inizio: datetime.datetime,
+                   posa: str, automatico: bool) -> None:
+    """Modalità prova (MODALITA_PROVA=1 in sage.env, letto da leggi_backend, o --prova) o diagnostica: una cartella
+    nuova in data/prova per ogni giro (diagnostica.py)."""
+    prova = scelte.prova or os.environ.get("MODALITA_PROVA", "") == "1"
+    if not prova and not scelte.diagnostica:
+        return
+    cartella = diagnostica.nuova_cartella(diagnostica.CARTELLA_PROVE)
+    diagnostica.diario = diagnostica.Diario(cartella, prova)
+    descrizione = diagnostica.descrizione_della_prova(configurazione, ora_inizio, posa, automatico, scelte.fps,
+                                                      not scelte.senza_risparmio)
+    diagnostica.diario.scrivi_prova(descrizione)
+    diagnostica.diario.posa = posa
+    if prova:
+        print("Test mode: SAGE Home keeps the video and what it sees in " + str(cartella.resolve()) + " (about 7 GB "
+              "per hour per camera; it stops keeping the video when less than "
+              + str(diagnostica.GB_LIBERI_PER_TENERE) + " GB are free).")
+    else:
+        print("Diagnostics: SAGE Home writes what it sees in " + str(cartella.resolve()) + ".")

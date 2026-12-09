@@ -12,7 +12,11 @@ tracker):
   busto è quasi orizzontale (70°, se la posa lo vede). Le due cose contro i falsi allarmi le ha scelte l'agente di
   allenamento sui dati pubblici (25/11). Le cadute non fanno passare a 10 fotogrammi al secondo: una volta caduta la
   persona resta a terra e si vede lo stesso (Marco, 25/11).
-- senza conferma l'allarme parte lo stesso se resta a terra 30 s. Senza pesi del classificatore basta la geometria;
+- senza conferma l'allarme parte lo stesso se resta a terra 30 s, anche senza la caduta rapida (coordinatore, 09/12:
+  chi scivola giù piano, o è già a terra quando la telecamera lo vede, prima non dava mai l'allarme). Senza pesi del
+  classificatore basta la geometria per la caduta rapida;
+- corpo tagliato dal bordo dell'immagine (coordinatore, 09/12): il box non dice più com'è la persona, conta solo il
+  busto; se la posa non vede il busto, come sono sparsi i punti del corpo visti (almeno 5);
 - il classificatore molto sicuro (le ultime finestre_sicure finestre sopra soglia_sicura) fa partire l'allarme anche
   senza la geometria (Marco, 25/11 sera; regola dell'agente di allenamento). Una persona non dà mai due allarmi a meno
   di 10 s l'uno dall'altro, e una serie di conferme sicure di fila è un allarme solo.
@@ -33,7 +37,7 @@ from contratti.eventi import EventoCaduta, Fonte, ValoriCaduta
 from casa.classificatore_cadute import (PASSO_SECONDI, ClassificatoreCadute, Scheletro, ScheletriDelFotogramma,
                                        finestra_della_traccia)
 from casa.percezione import Osservazione, Persona, foto_prova
-from casa.scheletro import angolo_del_busto
+from casa.scheletro import VISIBILITA_MINIMA, angolo_del_busto
 from casa.zone import zona_della_persona, zone_del_tipo
 
 ANGOLO_A_TERRA = 60.0
@@ -52,6 +56,13 @@ ANGOLO_A_TERRA_CONFERMATA = 70.0
 SECONDI_STESSO_ALLARME = 10.0      # allarmi o conferme sicure della stessa persona più vicini di così: uno solo
 # isteresi su "a terra" (coordinatore, 25/11; valore dell'agente di allenamento sulla validazione pubblica)
 SECONDI_IN_PIEDI_PER_RIALZARSI = 1.0
+# box che arriva a meno di questa frazione del lato dal bordo: la persona è tagliata. 1% perché il box del tracker
+# (filtro di Kalman) può fermarsi qualche pixel prima del bordo
+MARGINE_BORDO = 0.01
+# corpo tagliato e busto non visto: servono almeno 5 punti del corpo (spalle, gomiti, polsi, anche, ginocchia,
+# caviglie). I 5 della faccia no: occhi e orecchie stanno sempre in orizzontale, anche in piedi
+PRIMO_PUNTO_DEL_CORPO = 5
+PUNTI_DEL_CORPO_MINIMI = 5
 
 
 def rapporto_del_box(persona: Persona) -> float:
@@ -62,15 +73,51 @@ def rapporto_del_box(persona: Persona) -> float:
     return larghezza / altezza
 
 
-def a_terra(persona: Persona) -> bool:
+def tagliata_dal_bordo(persona: Persona, larghezza: int, altezza: int) -> bool:
+    """Il box tocca un bordo dell'immagine: una parte della persona è fuori."""
+    margine_x = MARGINE_BORDO * larghezza
+    margine_y = MARGINE_BORDO * altezza
+    if persona.box[0] <= margine_x or persona.box[1] <= margine_y:
+        return True
+    return bool(persona.box[2] >= larghezza - margine_x or persona.box[3] >= altezza - margine_y)
+
+
+def rapporto_dei_punti(persona: Persona) -> float | None:
+    """Larghezza / altezza del rettangolo dei punti del corpo visti; None se ne vede meno di PUNTI_DEL_CORPO_MINIMI."""
+    xs = []
+    ys = []
+    for indice in range(PRIMO_PUNTO_DEL_CORPO, 17):
+        if persona.keypoint[indice, 2] >= VISIBILITA_MINIMA:
+            xs.append(float(persona.keypoint[indice, 0]))
+            ys.append(float(persona.keypoint[indice, 1]))
+    if len(xs) < PUNTI_DEL_CORPO_MINIMI:
+        return None
+    larghezza = max(xs) - min(xs)
+    altezza = max(ys) - min(ys)
+    if altezza <= 0:
+        return float("inf")
+    return larghezza / altezza
+
+
+def a_terra(persona: Persona, larghezza: int, altezza: int) -> bool:
     angolo = angolo_del_busto(persona)
+    if tagliata_dal_bordo(persona, larghezza, altezza):
+        if angolo is not None:
+            return angolo >= ANGOLO_A_TERRA
+        rapporto = rapporto_dei_punti(persona)
+        return rapporto is not None and rapporto >= RAPPORTO_A_TERRA_SENZA_BUSTO
     if angolo is None:
         return rapporto_del_box(persona) >= RAPPORTO_A_TERRA_SENZA_BUSTO
     return angolo >= ANGOLO_A_TERRA and rapporto_del_box(persona) >= RAPPORTO_A_TERRA
 
 
-def in_piedi(persona: Persona) -> bool:
+def in_piedi(persona: Persona, larghezza: int, altezza: int) -> bool:
     angolo = angolo_del_busto(persona)
+    if tagliata_dal_bordo(persona, larghezza, altezza):
+        if angolo is not None:
+            return angolo <= ANGOLO_IN_PIEDI
+        rapporto = rapporto_dei_punti(persona)
+        return rapporto is not None and rapporto <= 1 / RAPPORTO_A_TERRA_SENZA_BUSTO
     if angolo is None:
         return rapporto_del_box(persona) <= 1 / RAPPORTO_A_TERRA_SENZA_BUSTO
     return angolo <= ANGOLO_IN_PIEDI and rapporto_del_box(persona) < RAPPORTO_A_TERRA
@@ -94,10 +141,12 @@ class StatoPersona:
     probabilita_sicure: list                    # probabilità delle ultime finestre_sicure finestre
     ultima_conferma_sicura: datetime.datetime | None
     ultimo_allarme: datetime.datetime | None    # ultimo allarme mandato, di qualunque tipo
+    caduta_rapida: bool                         # a terra meno di 3 s dopo essere stata in piedi
 
 
 def nuovo_stato(ora: datetime.datetime, in_piedi: datetime.datetime | None) -> StatoPersona:
-    return StatoPersona(ora, in_piedi, None, None, False, 0.0, None, None, [], None, False, None, None, [], None, None)
+    return StatoPersona(ora, in_piedi, None, None, False, 0.0, None, None, [], None, False, None, None, [], None, None,
+                        False)
 
 
 def box_si_toccano(box_a: np.ndarray, box_b: np.ndarray) -> bool:
@@ -117,6 +166,18 @@ class AnalizzatoreCaduta:
         self.classificatore = classificatore
         self.fotogrammi = []  # ScheletriDelFotogramma degli ultimi secondi, per le finestre del classificatore
         self.persone = {}     # id traccia → StatoPersona
+
+    def cambia_classificatore(self, classificatore: ClassificatoreCadute | None) -> None:
+        """Cambio di posa (Marco, 08/12): il classificatore allenato sugli scheletri della posa nuova. Le finestre e le
+        probabilità di quella vecchia si buttano (mai due pose nella stessa finestra); restano lo stato a terra / in
+        piedi di ogni persona e gli ultimi allarmi."""
+        self.classificatore = classificatore
+        self.fotogrammi = []
+        for stato in self.persone.values():
+            stato.valutata = None
+            stato.probabilita_recenti = []
+            stato.probabilita_sicure = []
+            stato.confermata = None
 
     def ricorda_fotogramma(self, osservazione: Osservazione) -> None:
         scheletri = {}
@@ -167,13 +228,14 @@ class AnalizzatoreCaduta:
             return False
         return (ora - stato.ultimo_allarme).total_seconds() <= SECONDI_STESSO_ALLARME
 
-    def a_terra_con_isteresi(self, stato: StatoPersona, persona: Persona, ora: datetime.datetime) -> bool:
+    def a_terra_con_isteresi(self, stato: StatoPersona, persona: Persona, ora: datetime.datetime, larghezza: int,
+                             altezza: int) -> bool:
         """Si entra in "a terra" come con a_terra(); si esce solo dopo 1 s chiaramente in piedi (in_piedi())."""
         if not stato.considerata_a_terra:
-            stato.considerata_a_terra = a_terra(persona)
+            stato.considerata_a_terra = a_terra(persona, larghezza, altezza)
             stato.chiaramente_in_piedi_da = None
             return stato.considerata_a_terra
-        if not in_piedi(persona):
+        if not in_piedi(persona, larghezza, altezza):
             stato.chiaramente_in_piedi_da = None
             return True
         if stato.chiaramente_in_piedi_da is None:
@@ -244,19 +306,22 @@ class AnalizzatoreCaduta:
                 eventi.append(self.evento_caduta(inizio, None, None, persona.confidenza, osservazione.immagine))
             nel_letto = zona_della_persona(persona, self.letti, larghezza, altezza) is not None
             # l'isteresi si aggiorna a ogni fotogramma, anche nel letto
-            if self.a_terra_con_isteresi(stato, persona, ora) and not nel_letto:
+            if self.a_terra_con_isteresi(stato, persona, ora, larghezza, altezza) and not nel_letto:
                 stato.non_a_terra_da = None
                 if stato.a_terra_da is None:
+                    # a terra da adesso anche senza la caduta rapida: vale per l'allarme dei 30 s
                     caduta_rapida = stato.in_piedi is not None
                     if caduta_rapida:
                         caduta_rapida = (ora - stato.in_piedi).total_seconds() <= SECONDI_CADUTA_RAPIDA
-                    if not caduta_rapida:
-                        continue
                     stato.a_terra_da = ora
+                    stato.caduta_rapida = caduta_rapida
                     stato.confidenza = 0.0
                 stato.confidenza = max(stato.confidenza, persona.confidenza)
                 secondi_a_terra = (ora - stato.a_terra_da).total_seconds()
-                pronta = secondi_a_terra >= SECONDI_A_TERRA and self.confermata(stato, persona, secondi_a_terra)
+                if stato.caduta_rapida:
+                    pronta = secondi_a_terra >= SECONDI_A_TERRA and self.confermata(stato, persona, secondi_a_terra)
+                else:
+                    pronta = secondi_a_terra >= SECONDI_A_TERRA_SENZA_CONFERMA
                 if not stato.segnalata and pronta:
                     # con un allarme negli ultimi 10 s (quello del classificatore molto sicuro) non si rimanda, ma la
                     # caduta conta già segnalata: alla rialzata parte l'evento di fine
@@ -266,7 +331,7 @@ class AnalizzatoreCaduta:
                         stato.ultimo_allarme = ora
                         eventi.append(self.evento(stato, None))
                 continue
-            if in_piedi(persona):
+            if in_piedi(persona, larghezza, altezza):
                 stato.in_piedi = ora
             if stato.a_terra_da is None:
                 continue
@@ -290,14 +355,20 @@ class AnalizzatoreCaduta:
             self.persone.pop(id_traccia)
         return eventi
 
+    def stato_per_il_diario(self) -> dict:
+        """Lo stato in breve per la modalità prova (diagnostica.py)."""
+        return {"persone": self.persone}
+
     def fine(self) -> list[EventoCaduta]:
         return []
 
     def in_corso(self) -> bool:
         """Qualcuno a terra dopo una caduta (l'allarme dei 30 s deve partire anche se resta fermo) o il classificatore
-        che vede una caduta adesso: niente standby (coordinatore, 02/12: "mai standby con una persona a terra")."""
+        che vede una caduta adesso: niente standby (coordinatore, 02/12: "mai standby con una persona a terra"). Chi
+        è a terra senza la caduta rapida conta solo fino al suo allarme dei 30 s: chi dorme sul divano non deve
+        tenere SAGE Home sveglio e sulla posa più lenta per ore."""
         for stato in self.persone.values():
-            if stato.a_terra_da is not None:
+            if stato.a_terra_da is not None and (stato.caduta_rapida or not stato.segnalata):
                 return True
             if self.classificatore is not None and len(stato.probabilita_recenti) > 0:
                 if stato.probabilita_recenti[-1] >= self.classificatore.soglia:
@@ -308,7 +379,8 @@ class AnalizzatoreCaduta:
         """Qualcuna di queste persone è a terra (la regola del primo fotogramma, senza isteresi) fuori dal letto: di
         notte fa rianalizzare a ritmo pieno gli ultimi secondi (principale.py)."""
         for persona in persone:
-            if a_terra(persona) and zona_della_persona(persona, self.letti, larghezza, altezza) is None:
+            fuori_dal_letto = zona_della_persona(persona, self.letti, larghezza, altezza) is None
+            if a_terra(persona, larghezza, altezza) and fuori_dal_letto:
                 return True
         return False
 

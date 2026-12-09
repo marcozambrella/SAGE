@@ -12,6 +12,8 @@ from casa.percezione import Oggetto, Persona
 NASO = 0
 SPALLA_SX = 5
 SPALLA_DX = 6
+GOMITO_SX = 7
+GOMITO_DX = 8
 POLSO_SX = 9
 POLSO_DX = 10
 ANCA_SX = 11
@@ -20,6 +22,9 @@ CAVIGLIA_SX = 15
 CAVIGLIA_DX = 16
 
 VISIBILITA_MINIMA = 0.3       # sotto questa confidenza il punto non si usa
+# la posa non ha punti della mano: il palmo, dove si tiene la pillola, è oltre il polso, sul prolungamento
+# dell'avambraccio. Punto della mano = polso + 0,4 × (polso − gomito) (coordinatore, 09/12)
+FRAZIONE_AVAMBRACCIO_MANO = 0.4
 
 # Regola dei gesti (Marco, 25/11: nessun modello del gesto): un polso vicino al naso, di fila, + l'oggetto del
 # rilevatore vicino alla testa (bicchiere o bottiglia: bevuta; scatola, blister o pillola: farmaco), visto almeno una
@@ -145,6 +150,21 @@ def polsi(persona: Persona) -> list:
         polso = punto(persona, indice)
         if polso is not None:
             risultato.append(polso)
+    return risultato
+
+
+def mani(persona: Persona) -> list:
+    """Il punto di ogni mano vista (FRAZIONE_AVAMBRACCIO_MANO); il polso solo se la posa non vede il gomito."""
+    risultato = []
+    for indice_polso, indice_gomito in ((POLSO_SX, GOMITO_SX), (POLSO_DX, GOMITO_DX)):
+        polso = punto(persona, indice_polso)
+        if polso is None:
+            continue
+        gomito = punto(persona, indice_gomito)
+        if gomito is None:
+            risultato.append(polso)
+        else:
+            risultato.append(polso + FRAZIONE_AVAMBRACCIO_MANO * (polso - gomito))
     return risultato
 
 

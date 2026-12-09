@@ -8,6 +8,7 @@ import numpy as np
 from contratti.configurazione import TelecameraLocale
 from contratti.eventi import LETTORE_EVENTO, TIPI_URGENTI, leggi_evento
 
+from casa import caduta
 from casa.caduta import AnalizzatoreCaduta
 from casa.percezione import Osservazione, Persona
 
@@ -263,3 +264,83 @@ def test_molto_sicuro_e_geometria_un_allarme_solo():
     assert eventi[0].inizio == INIZIO + datetime.timedelta(seconds=3)
     assert eventi[0].fine is None
     assert eventi[1].fine is not None
+
+
+def test_a_terra_piano_allarme_dopo_30_secondi():
+    # si sdraia piano (niente caduta rapida): prima non dava mai l'allarme; ora dopo 30 s a terra sì (coordinatore,
+    # 09/12), con l'inizio al primo fotogramma a terra, e alla rialzata parte la fine
+    eventi = scena(SOGGIORNO, ripeti(IN_PIEDI, 3) + ripeti(A_META, 5) + ripeti(A_TERRA, 35) + ripeti(IN_PIEDI, 6))
+    assert len(eventi) == 2
+    assert eventi[0].inizio == INIZIO + datetime.timedelta(seconds=8)
+    assert eventi[0].fine is None
+    assert eventi[1].valori.secondi_a_terra == 36
+    # meno di 30 s a terra: niente
+    assert scena(SOGGIORNO, ripeti(IN_PIEDI, 3) + ripeti(A_META, 5) + ripeti(A_TERRA, 29)) == []
+    # nel letto mai
+    assert scena(CAMERA, ripeti(IN_PIEDI, 3) + ripeti(A_META, 5) + ripeti(NEL_LETTO, 40)) == []
+
+
+def test_gia_a_terra_quando_compare_allarme_dopo_30_secondi():
+    # a terra dal primo fotogramma (caduta fuori dall'inquadratura, o SAGE Home avviato dopo): allarme a 30 s
+    eventi = scena(SOGGIORNO, ripeti(A_TERRA, 31))
+    assert len(eventi) == 1
+    assert eventi[0].inizio == INIZIO
+
+
+def test_a_terra_piano_in_corso_solo_fino_all_allarme():
+    # chi dorme sul divano non tiene SAGE Home sveglio dopo il suo allarme; dopo una caduta rapida sì
+    immagine = np.zeros((200, 200, 3), np.uint8)
+    piano = AnalizzatoreCaduta(SOGGIORNO)
+    rapida = AnalizzatoreCaduta(SOGGIORNO)
+    sequenza_piano = ripeti(A_META, 3) + ripeti(A_TERRA, 40)
+    sequenza_rapida = ripeti(IN_PIEDI, 3) + ripeti(A_TERRA, 40)
+    for secondo in range(len(sequenza_piano)):
+        ora = INIZIO + datetime.timedelta(seconds=secondo)
+        piano.elabora(Osservazione("soggiorno", "living room", ora, immagine, [sequenza_piano[secondo]], []))
+        rapida.elabora(Osservazione("soggiorno", "living room", ora, immagine, [sequenza_rapida[secondo]], []))
+        if secondo == 10:
+            assert piano.in_corso()
+    assert not piano.in_corso()
+    assert rapida.in_corso()
+
+
+# immagine 200×200 dei test: box che tocca il bordo sinistro (x1 = 0)
+def persona_con_punti(punti: dict, box: list) -> Persona:
+    keypoint = np.zeros((17, 3), np.float32)
+    for indice in punti:
+        keypoint[indice] = [punti[indice][0], punti[indice][1], 0.9]
+    return Persona(1, np.array(box, np.float32), 0.8, keypoint)
+
+
+def test_corpo_tagliato_dal_bordo_conta_il_busto():
+    # sdraiata con le gambe fuori dall'immagine: il box (spalle, anche, testa) è più alto che largo, ma il busto è
+    # orizzontale: a terra. Lontano dal bordo lo stesso box non basta
+    busto_orizzontale = {5: [10, 100], 6: [10, 110], 11: [50, 102], 12: [50, 112]}
+    tagliata = persona_con_punti(busto_orizzontale, [0, 60, 55, 130])
+    assert caduta.a_terra(tagliata, 200, 200)
+    in_mezzo = persona_con_punti({5: [80, 100], 6: [80, 110], 11: [120, 102], 12: [120, 112]}, [70, 60, 125, 130])
+    assert not caduta.a_terra(in_mezzo, 200, 200)
+    # in piedi vicina alla telecamera, tagliata in basso e con le braccia larghe: il box è largo, il busto dritto
+    busto_dritto = {5: [80, 60], 6: [120, 60], 11: [85, 150], 12: [115, 150]}
+    vicina = persona_con_punti(busto_dritto, [20, 30, 180, 200])
+    assert caduta.in_piedi(vicina, 200, 200)
+    assert not caduta.a_terra(vicina, 200, 200)
+
+
+def test_corpo_tagliato_senza_busto_contano_i_punti_del_corpo():
+    # tagliata in basso sotto le spalle, anche non viste: il box (testa e braccia larghe) è largo come una persona a
+    # terra; spalle, gomiti e polsi in verticale dicono che è in piedi
+    braccia = {0: [100, 20], 1: [95, 15], 2: [105, 15], 3: [85, 18], 4: [115, 18],
+               5: [85, 60], 6: [115, 60], 7: [80, 120], 8: [120, 120], 9: [78, 180], 10: [122, 180]}
+    in_piedi_tagliata = persona_con_punti(braccia, [10, 5, 190, 200])
+    assert not caduta.a_terra(in_piedi_tagliata, 200, 200)
+    assert caduta.in_piedi(in_piedi_tagliata, 200, 200)
+    # solo la faccia (5 punti in orizzontale): non si sa, né a terra né in piedi
+    faccia = {0: [100, 20], 1: [95, 15], 2: [105, 15], 3: [85, 18], 4: [115, 18]}
+    solo_faccia = persona_con_punti(faccia, [70, 0, 130, 40])
+    assert not caduta.a_terra(solo_faccia, 200, 200)
+    assert not caduta.in_piedi(solo_faccia, 200, 200)
+    # sdraiata tagliata a sinistra, senza spalle: anche, ginocchia e caviglie in orizzontale
+    gambe = {11: [10, 150], 12: [10, 160], 13: [60, 152], 14: [60, 162], 15: [110, 150], 16: [110, 160]}
+    sdraiata = persona_con_punti(gambe, [0, 140, 120, 170])
+    assert caduta.a_terra(sdraiata, 200, 200)
