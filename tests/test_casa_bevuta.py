@@ -481,6 +481,14 @@ def test_bottiglia_coperta_senza_mano_non_e_presa():
     assert scena_presa(passi) == []
 
 
+def test_bottiglia_presa_dopo_il_boccone_non_e_una_bevuta():
+    # seconda prova a casa, 09/12: la mano alla bocca con la bottiglia ancora sul tavolo (un boccone), poi la mano
+    # prende la bottiglia: il gesto era già finito, non è un sorso
+    passi = ([("giu", 150, 112)] * 6 + [("bocca", 150, 112)] * 3 + [("bottiglia", 150, 112)] + [("giu", None, 0)] * 2
+             + [("giu", 36, 124)] * 15)
+    assert scena_presa(passi) == []
+
+
 def test_il_portapillole_visto_come_tazza_non_e_una_bevuta():
     # seconda prova a casa, 09/12: il rilevatore vede il portapillole come una tazza; la mano lo tocca e va alla bocca
     # (un boccone): con la zona portapillole lì sopra non è un contenitore da bere

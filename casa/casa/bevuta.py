@@ -527,11 +527,16 @@ class AnalizzatoreBevuta:
 
     def contenitore_preso(self, persona: Persona, ora: datetime.datetime,
                           solo_con_la_mano: bool) -> TracciaContenitore | None:
-        """Il contenitore portato alla bocca: tra quelli lasciati dal loro posto da poco e a portata della persona,
-        quello preso per ultimo. solo_con_la_mano: solo quelli che una mano teneva poco prima di sparire."""
+        """Il contenitore portato alla bocca: tra quelli lasciati dal loro posto da poco (prima di `ora`) e a portata
+        della persona, quello preso per ultimo. solo_con_la_mano: solo quelli che una mano teneva poco prima di
+        sparire."""
         scelta = None
         for traccia in self.contenitori.values():
             if traccia.preso is None or traccia.fermo_da is not None:
+                continue
+            # preso dopo `ora` (l'ultimo fotogramma del gesto): la mano era alla bocca senza il contenitore (seconda
+            # prova a casa, 09/12: un boccone, poi la bottiglia presa a gesto finito)
+            if traccia.preso > ora:
                 continue
             if (ora - traccia.preso).total_seconds() > SECONDI_PRESO_PRIMA_DEL_SORSO:
                 continue
@@ -617,7 +622,7 @@ class AnalizzatoreBevuta:
         via = sorso is not None and self.contenitore_rimesso_giu(sorso) is None
         preso = None
         if not alla_testa and not via:
-            preso = self.contenitore_preso(persona, ora, True)
+            preso = self.contenitore_preso(persona, gesto.ultimo, True)
             if preso is None:
                 return
         gesto.confermato = True
