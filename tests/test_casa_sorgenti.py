@@ -207,10 +207,13 @@ class CatturaFinta:
     fotogramma) e poi cade. Con aperta=False è una riapertura non riuscita. Il PTS è passo_ms × numero del fotogramma
     (con passo_ms 0 non vale niente, come quello di certe webcam); i fotogrammi arrivano a gruppi di `gruppo`, come
     dalla rete, con l'attesa giusta per il loro PTS. Con velocita_pts 0,5 il PTS va a metà dell'orologio, come negli
-    stream MJPEG via HTTP (ffmpeg suppone 25 fotogrammi al secondo). `arrivi`: time.monotonic() di ogni fotogramma."""
+    stream MJPEG via HTTP (ffmpeg suppone 25 fotogrammi al secondo). Con gop > 0 il PTS va a velocita_pts solo dentro
+    ogni gruppo di gop fotogrammi e torna giusto al primo del gruppo dopo. Con un OrologioFinto le attese fanno
+    avanzare quello invece di aspettare davvero. `arrivi`: l'ora di ogni fotogramma."""
 
     def __init__(self, base: int, quanti: int, aperta: bool = True, passo_ms: float = 0.0, gruppo: int = 1,
-                 velocita_pts: float = 1.0, pausa_a: int = -1, pausa_s: float = 0.0):
+                 velocita_pts: float = 1.0, pausa_a: int = -1, pausa_s: float = 0.0, gop: int = 0,
+                 orologio=None):
         self.base = base
         self.quanti = quanti
         self.letti = 0
@@ -220,6 +223,8 @@ class CatturaFinta:
         self.velocita_pts = velocita_pts
         self.pausa_a = pausa_a   # prima di questo fotogramma il thread resta fermo pausa_s (PC occupato)
         self.pausa_s = pausa_s
+        self.gop = gop
+        self.orologio = orologio
         self.arrivi = []
 
     def isOpened(self) -> bool:
@@ -230,21 +235,48 @@ class CatturaFinta:
             return False
         if self.letti % self.gruppo == 0:
             # come una telecamera vera: un fotogramma (o un gruppo) alla volta
-            time.sleep(max(0.002, self.passo_ms * self.gruppo / 1000))
+            self.aspetta(max(0.002, self.passo_ms * self.gruppo / 1000))
         if self.letti == self.pausa_a:
-            time.sleep(self.pausa_s)
+            self.aspetta(self.pausa_s)
         self.letti = self.letti + 1
-        self.arrivi.append(time.monotonic())
+        if self.orologio is None:
+            self.arrivi.append(time.monotonic())
+        else:
+            self.arrivi.append(self.orologio.monotonic())
         return True
 
+    def aspetta(self, secondi: float) -> None:
+        if self.orologio is None:
+            time.sleep(secondi)
+        else:
+            self.orologio.adesso = self.orologio.adesso + secondi
+
     def get(self, proprieta) -> float:
-        return (self.letti - 1) * self.passo_ms * self.velocita_pts
+        numero = self.letti - 1
+        if self.gop > 0:
+            primo_del_gruppo = numero - numero % self.gop
+            return (primo_del_gruppo + (numero - primo_del_gruppo) * self.velocita_pts) * self.passo_ms
+        return numero * self.passo_ms * self.velocita_pts
 
     def retrieve(self):
-        return True, np.full((4, 4, 3), self.base + self.letti - 1, np.uint8)
+        return True, np.full((4, 4, 3), (self.base + self.letti - 1) % 256, np.uint8)
 
     def release(self) -> None:
         self.aperta = False
+
+
+class OrologioFinto:
+    """Al posto del modulo time dentro sorgenti: il tempo lo fa passare la telecamera finta, non l'orologio del PC. I
+    test non dipendono da quanto è veloce il PC."""
+
+    def __init__(self):
+        self.adesso = 1000.0
+
+    def monotonic(self) -> float:
+        return self.adesso
+
+    def perf_counter(self) -> float:
+        return self.adesso
 
 
 class AperturaFinta:
@@ -409,6 +441,50 @@ def test_dopo_un_ritardo_del_thread_resta_l_ora_del_pts(monkeypatch, attese_brev
     for indice in range(1, len(secondi)):
         assert secondi[indice] - secondi[indice - 1] < 0.065
     assert statistiche["ora_dal_pts_percento"] > 95
+
+
+def test_pts_che_va_piano_dentro_ogni_gop_si_lascia_per_l_orologio(monkeypatch, attese_brevi, tmp_path):
+    # seconda prova a casa, 09/12: Tapo a 15 al secondo, salvati 6,4 al secondo invece di 10. Nei nomi dei file un buco
+    # di 0,4 s ogni secondo: il PTS va avanti di 40 ms a fotogramma invece di 67 (ffmpeg suppone 25 al secondo) e
+    # torna giusto a ogni gruppo di immagini (un secondo). Il passo tipico del PTS (40 ms) non è il tempo tra due
+    # fotogrammi arrivati (67 ms): vale l'orologio, e se ne salvano 10 al secondo
+    orologio = OrologioFinto()
+    monkeypatch.setattr(sorgenti, "time", orologio)
+    cattura = CatturaFinta(0, 450, passo_ms=1000 / 15, velocita_pts=0.6, gop=15, orologio=orologio)
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta([cattura, CatturaFinta(0, 0, aperta=False)]).apri)
+    flusso = FlussoDalVivo("rtsp://telecamera-finta/stream1", 10, "prova", tmp_path / "prova", orologio.monotonic())
+    aspetta_che_cada(flusso)
+    secondi = []
+    while flusso.prossimi_secondi() is not None:
+        secondi.append(flusso.leggi().secondi)
+    flusso.ferma()
+    # dopo il controllo dei primi 10 s: 10 al secondo, e l'ora è quella di arrivo
+    dopo_il_controllo = []
+    for valore_secondi in secondi:
+        if valore_secondi >= sorgenti.SECONDI_CONTROLLO_PTS + 1:
+            dopo_il_controllo.append(valore_secondi)
+    durata = dopo_il_controllo[-1] - dopo_il_controllo[0]
+    assert len(dopo_il_controllo) / durata == pytest.approx(10, abs=0.3)
+    for indice in range(1, len(dopo_il_controllo)):
+        assert dopo_il_controllo[indice] - dopo_il_controllo[indice - 1] < 0.14
+
+
+def test_fotogrammi_a_gruppi_con_l_orologio_se_ne_salvano_10_al_secondo(monkeypatch, attese_brevi, tmp_path):
+    # MJPEG via HTTP (ora dall'orologio) a 15 al secondo, che arrivano a gruppi di 3 ogni 0,2 s: la griglia di 0,1 s
+    # recupera i punti saltati tenendo due fotogrammi dello stesso gruppo, e se ne salvano 10 al secondo, non 5
+    orologio = OrologioFinto()
+    monkeypatch.setattr(sorgenti, "time", orologio)
+    cattura = CatturaFinta(0, 150, passo_ms=1000 / 15, gruppo=3, orologio=orologio)
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta([cattura, CatturaFinta(0, 0, aperta=False)]).apri)
+    flusso = FlussoDalVivo("http://telecamera-finta/video", 10, "prova", tmp_path / "prova", orologio.monotonic())
+    aspetta_che_cada(flusso)
+    quanti = 0
+    while flusso.prossimi_secondi() is not None:
+        flusso.leggi()
+        quanti = quanti + 1
+    flusso.ferma()
+    # 150 fotogrammi in 10 s
+    assert quanti == pytest.approx(100, abs=3)
 
 
 def test_disco_pieno_niente_salvataggi_e_un_messaggio(monkeypatch, attese_brevi, tmp_path, capsys):

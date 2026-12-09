@@ -280,6 +280,22 @@ objects after the pose instead of in parallel was not faster with ONNX Runtime e
 99-102 in parallel), so the parallel thread stays. The ONNX files are bigger than the .pt files (pose s 42 MB
 instead of 23 MB), so the home zip goes from 52 MB to 82 MB.
 
+## Frames saved from a Tapo camera (second home test, 9 December 2026)
+
+With a real Tapo at 15 frames per second SAGE Home saved 6.1-6.5 frames per second instead of 10. Not the cost of
+saving (16-24 ms to encode, nothing waiting or skipped, all 15 frames read every second) and not the stall fixed
+before: the times in the saved file names show a hole of 0.37-0.45 s every second, and inside the second steps of
+about 40 ms. The stream time (PTS) moved 40 ms per frame instead of 67 (what ffmpeg assumes without timing, 25 frames
+per second) and jumped back to the right time once per group of pictures; its average step was right (the spread of
+the steps, 92 ms, was the hint). On a 0.1 s grid that leaves about 6 frames per second, and gestures looked a third
+shorter than they were. A fake camera doing the same reproduces it (6.1 per second, spread 99 ms).
+
+Now, every 10 s, the typical PTS step (median) is compared with the average time between two frames that arrived; if
+they differ by more than 30% the computer clock is used until the next reconnection (30% still lets the reading thread
+stop for 3 s out of 10 when the computer is busy). The grid also catches up to 0.3 s of missed points, keeping frames
+in a row when they arrive in groups. Fake camera like the Tapo: 10.0 per second after the first 10 s (9.1 over the first
+30 s). Frames arriving three at a time every 0.2 s with the clock: 10 per second instead of 5.
+
 ## Never-moving people (9 December 2026)
 
 In the home test a dress hanging on the wall was a "person" at about 75% for more than 15 minutes. A track that has
