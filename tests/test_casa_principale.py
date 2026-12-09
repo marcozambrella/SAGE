@@ -14,12 +14,16 @@ from contratti.configurazione import ConfigurazioneCasa
 from contratti.eventi import leggi_evento
 
 from casa.invio import Backend
-from casa.percezione import POSA_PREDEFINITA, POSE, Osservazione, Persona
-from casa.principale import (PESI_CADUTE, Specialisti, carica_specialisti, elabora, leggi_backend, ora_di_inizio,
-                             prepara_telecamere)
+from casa.percezione import POSA_PREDEFINITA, POSE, TRACKER_PREDEFINITO, Osservazione, Percezione, Persona
+from casa.principale import (PESI_CADUTE, Specialisti, Telecamera, carica_specialisti, copia_dello_stato, elabora,
+                             leggi_backend, ora_di_inizio, prepara_telecamere, tracce_ferme)
 from casa.registro import RegistroLocale
+from casa.segni import RilevatoreSegni
 from test_casa_invio import BackendFinto, indirizzo_backend  # noqa: F401 (fixture del backend finto)
 from test_casa_sorgenti import scrivi_video
+from test_casa_standby import SOGGIORNO
+from ultralytics.engine.results import Boxes
+from ultralytics.trackers.basetrack import BaseTrack
 
 ROMA = ZoneInfo("Europe/Rome")
 INIZIO = datetime.datetime(2026, 12, 2, 2, 0, tzinfo=ROMA)
@@ -184,3 +188,39 @@ def test_classificatore_delle_cadute_della_posa_scelta():
     assert carica_specialisti(solo_cadute, POSA_PREDEFINITA).cadute.posa == "yolo26s-pose"
     assert carica_specialisti(solo_cadute, POSA_N).cadute.posa == "yolo26n-pose"
     assert carica_specialisti(solo_cadute, "pesi/altra-posa.pt").cadute is None
+
+
+def aggiorna_il_tracker(tracker, numero: int) -> np.ndarray:
+    """Un fotogramma finto: una persona che resta e, ogni 4 fotogrammi, una nuova in un posto diverso vista per 3
+    (dopo track_buffer fotogrammi la sua traccia è rimossa). Ridà le tracce (box e numero)."""
+    righe = [np.array([800, 300, 1000, 900, 0.9, 0], np.float32)]
+    if numero % 4 != 3:
+        x = float((numero // 4) * 397 % 1700)
+        y = float((numero // 4) * 211 % 500)
+        righe.append(np.array([x, y, x + 150, y + 400, 0.9, 0], np.float32))
+    return tracker.update(Boxes(np.stack(righe), (1080, 1920)), np.zeros((1080, 1920, 3), np.uint8))
+
+
+def test_la_copia_dello_stato_tiene_le_tracce_rimosse_e_va_avanti_uguale():
+    # coordinatore, 09/12 (SAGE Home fino a 6 minuti indietro): dopo ore di lavoro il tracker ha 1000 tracce rimosse
+    # e copiarle a ogni fotogramma costava 26 ms. La copia tiene le stesse (non cambiano più) e va avanti come prima
+    percezione = Percezione.__new__(Percezione)   # solo il tracker, senza caricare i modelli
+    percezione.percorso_tracker = TRACKER_PREDEFINITO
+    tracker = percezione.nuovo_tracker()
+    for numero in range(400):
+        aggiorna_il_tracker(tracker, numero)
+    telecamera = Telecamera("cucina", "kitchen", None, [], False, RilevatoreSegni(SOGGIORNO, None), tracker)
+    contatore = BaseTrack._count
+    stato = copia_dello_stato(telecamera)
+    ferme = tracce_ferme(tracker)
+    assert len(ferme) > 20
+    for indice in range(len(ferme)):
+        assert ferme[indice] is stato.tracker.removed_stracks[indice]
+    assert stato.tracker.lost_stracks[0] is not tracker.lost_stracks[0]
+    # da qui l'originale e la copia vedono gli stessi fotogrammi e danno le stesse tracce (stessi numeri nuovi)
+    uscite = []
+    for numero in range(400, 500):
+        uscite.append(aggiorna_il_tracker(tracker, numero))
+    BaseTrack._count = contatore
+    for numero in range(400, 500):
+        assert np.array_equal(aggiorna_il_tracker(stato.tracker, numero), uscite[numero - 400])

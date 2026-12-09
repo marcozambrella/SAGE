@@ -530,9 +530,31 @@ def chiudi_gli_analizzatori(telecamere: list, registro: RegistroLocale, backend:
 
 
 def copia_dello_stato(telecamera: Telecamera) -> StatoTelecamera:
-    # meno di 1 ms; i modelli dentro gli analizzatori non si copiano (__deepcopy__ che ridà sé stesso)
+    # i modelli dentro gli analizzatori non si copiano (__deepcopy__ che ridà sé stesso). Nemmeno le tracce rimosse dal
+    # tracker che non cambiano più: dopo ore di lavoro sono 1000 e copiarle costava 26 ms a fotogramma analizzato
+    # contro 1 ms (profilo del 09/12, coordinatore: SAGE Home fino a 6 minuti indietro)
     stato = StatoTelecamera(telecamera.tracker, telecamera.analizzatori, telecamera.segni)
-    return copy.deepcopy(stato)
+    memo = {}
+    for traccia in tracce_ferme(telecamera.tracker):
+        memo[id(traccia)] = traccia
+    return copy.deepcopy(stato, memo)
+
+
+def tracce_ferme(tracker) -> list:
+    """Le tracce rimosse che non sono più tra quelle seguite o perse: il tracker di Ultralytics non le cambia più, le
+    guarda solo per numero (sub_stracks), quindi la copia può tenere le stesse."""
+    if not hasattr(tracker, "removed_stracks"):
+        return []
+    vive = set()
+    for traccia in tracker.tracked_stracks:
+        vive.add(id(traccia))
+    for traccia in tracker.lost_stracks:
+        vive.add(id(traccia))
+    ferme = []
+    for traccia in tracker.removed_stracks:
+        if id(traccia) not in vive:
+            ferme.append(traccia)
+    return ferme
 
 
 def rimetti_lo_stato(telecamera: Telecamera, stato: StatoTelecamera) -> None:

@@ -8,6 +8,7 @@ spenta: le telecamere di casa sono fisse e in ARGO costava ~11 ms a fotogramma.
 """
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import datetime
 from pathlib import Path
@@ -98,6 +99,8 @@ class Percezione:
             self.rilevatore = YOLO(percorso_rilevatore)
         self.percorso_tracker = tracker
         self.lato_immagine = lato_immagine
+        # il rilevatore di oggetti gira qui mentre la posa gira nel thread principale (osserva)
+        self.thread_oggetti = ThreadPoolExecutor(max_workers=1)
 
     def carica_posa(self, percorso_posa: str) -> None:
         from ultralytics import YOLO
@@ -185,6 +188,12 @@ class Percezione:
                 ora: datetime.datetime) -> Osservazione:
         # i tempi di ogni modello per la modalità prova (diagnostica.py)
         partenza = time.perf_counter()
+        # gli oggetti in un altro thread mentre gira la posa: torch lascia il GIL e i 4 core si usano meglio. Posa n e
+        # oggetti su un video pubblico 1080p: 155 ms a fotogramma uno dopo l'altro, 141 insieme, stessi risultati (le
+        # differenze dei keypoint, 0,0005 pixel, sono quelle tra due giri uguali; profilo del 09/12)
+        futuro_oggetti = None
+        if con_oggetti:
+            futuro_oggetti = self.thread_oggetti.submit(self.oggetti, immagine)
         risultato = self.posa_del_fotogramma(immagine)
         dopo_la_posa = time.perf_counter()
         persone = self.persone_tracciate(risultato, tracker, immagine)
@@ -193,13 +202,14 @@ class Percezione:
         diagnostica.tempi["tracker_ms"] = round((dopo_il_tracker - dopo_la_posa) * 1000, 1)
         oggetti = []
         contenitori_incerti = []
-        if con_oggetti:
-            for oggetto in self.oggetti(immagine):
+        if futuro_oggetti is not None:
+            for oggetto in futuro_oggetti.result():
                 if oggetto.confidenza >= CONFIDENZA_MINIMA_OGGETTI:
                     oggetti.append(oggetto)
                 else:
                     contenitori_incerti.append(oggetto)
-            diagnostica.tempi["oggetti_ms"] = round((time.perf_counter() - dopo_il_tracker) * 1000, 1)
+            # quanto si è aspettato il rilevatore dopo la posa e il tracker
+            diagnostica.tempi["attesa_oggetti_ms"] = round((time.perf_counter() - dopo_il_tracker) * 1000, 1)
         return Osservazione(telecamera_id, stanza, ora, immagine, persone, oggetti, contenitori_incerti,
                             persone_rilevate(risultato))
 

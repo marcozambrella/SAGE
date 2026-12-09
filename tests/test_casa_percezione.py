@@ -81,3 +81,21 @@ def test_foto_prova_piccola():
     dati = np.frombuffer(base64.b64decode(testo), np.uint8)
     riletta = cv2.imdecode(dati, cv2.IMREAD_COLOR)
     assert riletta.shape == (360, 640, 3)
+
+
+@pytest.mark.skipif(mancano_i_pesi, reason="pesi pre-allenati non scaricati in pesi/")
+def test_oggetti_insieme_alla_posa_come_da_soli(percezione):
+    # gli oggetti girano in un altro thread mentre gira la posa (profilo del 09/12): stessi oggetti di prima
+    immagine = immagine_bus()
+    ora = datetime.datetime(2026, 12, 9, 12, 0, tzinfo=datetime.timezone.utc)
+    osservazione = percezione.osserva(immagine, percezione.nuovo_tracker(), True, "t", "kitchen", ora)
+    da_soli = percezione.oggetti(immagine)
+    insieme = osservazione.oggetti + osservazione.contenitori_incerti
+    assert len(insieme) == len(da_soli)
+    for indice in range(len(da_soli)):
+        trovato = False
+        for oggetto in insieme:
+            if oggetto.classe == da_soli[indice].classe and np.allclose(oggetto.box, da_soli[indice].box, atol=0.01):
+                trovato = True
+        assert trovato
+    assert len(osservazione.persone_rilevate) > 0
