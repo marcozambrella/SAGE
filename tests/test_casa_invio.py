@@ -248,3 +248,8 @@ def test_stato_del_programma(indirizzo_backend, capsys):
     assert richiesta["corpo"] == {"ritardo_secondi": 154.5}
     assert richiesta["autorizzazione"] == "Bearer " + TOKEN
     assert "No connection" not in capsys.readouterr().out
+    # un ritardo negativo o NaN non ferma mai SAGE Home: si manda 0
+    assert backend.invia_stato(-0.3)
+    assert backend.invia_stato(float("nan"))
+    assert BackendFinto.richieste[-2]["corpo"] == {"ritardo_secondi": 0.0}
+    assert BackendFinto.richieste[-1]["corpo"] == {"ritardo_secondi": 0.0}

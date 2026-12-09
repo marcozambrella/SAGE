@@ -128,8 +128,13 @@ class Backend:
         return self.richiesta("POST", "/programma-casa/eventi", corpo)
 
     def invia_stato(self, ritardo_secondi: float) -> bool:
-        """Quanto è indietro l'analisi (Marco, 08/12): la web app lo mostra alla famiglia."""
-        corpo = StatoProgramma(ritardo_secondi=round(ritardo_secondi, 1)).model_dump_json().encode("utf-8")
+        """Quanto è indietro l'analisi (Marco, 08/12): la web app lo mostra alla famiglia. Non solleva mai errori: è
+        solo un'informazione, e un ritardo strano (negativo, prova del 09/12) fermava SAGE Home."""
+        ritardo = round(ritardo_secondi, 1)
+        # "not >= 0" vale anche per NaN
+        if not ritardo >= 0:
+            ritardo = 0.0
+        corpo = StatoProgramma(ritardo_secondi=ritardo).model_dump_json().encode("utf-8")
         risposta = self.richiesta("POST", "/programma-casa/stato", corpo)
         return risposta.esito == "ok"
 
