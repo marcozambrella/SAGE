@@ -11,7 +11,8 @@ import pytest
 from contratti.configurazione import Personalizzazione, TelecameraLocale
 from contratti.eventi import LETTORE_EVENTO, leggi_evento
 
-from casa.bevuta import (AnalizzatoreBevuta, alla_bocca, contenitore_della_personalizzazione, frazione_piena_dai_pixel,
+from casa.bevuta import (AnalizzatoreBevuta, TracciaContenitore, alla_bocca, calo_dal_confronto, colori_delle_righe,
+                         contenitore_della_personalizzazione, frazione_piena_dai_pixel,
                          percentuale_scesa, valori_bevuta)
 from casa.percezione import Oggetto, Osservazione, Persona
 
@@ -227,22 +228,25 @@ def test_un_attimo_alla_bocca_non_e_un_sorso():
     assert scena_bevuta(1, 124) == []
 
 
-def test_livello_non_visibile_zero_ml_e_confidenza_dimezzata():
-    # la bottiglia rimessa giù è tutta uguale (nessuna riga del liquido): bevuta vista, quantità non misurata
+def test_livello_non_visibile_stima_dai_sorsi():
+    # la bottiglia rimessa giù è tutta uguale (il liquido sembra salito: non è un calo): bevuta vista, livello non
+    # misurato, 20 ml dal sorso (Marco, 08/12) e la confidenza piena (coordinatore, 09/12)
     eventi = scena_bevuta(3, 100)
     assert len(eventi) == 1
-    assert eventi[0].valori.ml == 0
+    assert eventi[0].valori.ml == 20
+    assert eventi[0].valori.stimato
+    assert eventi[0].valori.sorsi == 1
     assert not eventi[0].valori.livello_visibile
-    assert eventi[0].confidenza == pytest.approx(0.35)
+    assert eventi[0].confidenza == pytest.approx(0.7)
 
 
 def test_livello_non_visibile_arriva_al_backend():
-    # nel JSON mandato al backend: ml 0 vuol dire "non misurato", non "non ha bevuto"
     evento = scena_bevuta(3, 100)[0]
     dati = LETTORE_EVENTO.dump_python(evento, mode="json")
     assert dati["valori"]["livello_visibile"] is False
-    assert dati["valori"]["ml"] == 0
-    assert not leggi_evento(dati).valori.livello_visibile
+    assert dati["valori"]["stimato"] is True
+    assert dati["valori"]["ml"] == 20
+    assert leggi_evento(dati).valori.stimato
 
 
 def test_contenitore_non_nella_personalizzazione():
@@ -318,12 +322,102 @@ def test_contenitore_visto_male_intorno_al_gesto():
 
 
 def test_confidenza_della_tazza_la_piu_alta_intorno_al_gesto():
-    # gesto ai secondi 3-4 con la tazza coperta (0,08) al secondo 4; livello mai visto: confidenza dimezzata
+    # gesto ai secondi 3-4 con la tazza coperta (0,08) al secondo 4; livello mai visto: stima dai sorsi, confidenza
+    # non più dimezzata (coordinatore, 09/12)
     sequenza = [(False, False)] * 3 + [(True, False), (True, True)] + [(False, False)] * 3
-    assert scena_gesti(sequenza)[0].confidenza == pytest.approx(0.08 / 2)
+    assert scena_gesti(sequenza)[0].confidenza == pytest.approx(0.08)
     # la stessa tazza sul tavolo al secondo 2 (0,7): conta la più alta, poi la minore con la persona (0,9)
-    assert scena_gesti(sequenza, [2])[0].confidenza == pytest.approx(0.7 / 2)
+    assert scena_gesti(sequenza, [2])[0].confidenza == pytest.approx(0.7)
     # sul tavolo al secondo 0, 3 s prima del gesto: non conta
-    assert scena_gesti(sequenza, [0])[0].confidenza == pytest.approx(0.08 / 2)
+    assert scena_gesti(sequenza, [0])[0].confidenza == pytest.approx(0.08)
     # sul tavolo al secondo 6, 2 s dopo il gesto: conta
-    assert scena_gesti(sequenza, [6])[0].confidenza == pytest.approx(0.7 / 2)
+    assert scena_gesti(sequenza, [6])[0].confidenza == pytest.approx(0.7)
+
+
+def test_un_fotogramma_o_due_senza_polso_restano_un_sorso():
+    # a 5 al secondo la posa perde il polso per due fotogrammi a metà del gesto: un sorso solo
+    analizzatore = AnalizzatoreBevuta(CUCINA, PERSONALIZZAZIONE)
+    inizio = datetime.datetime(2026, 12, 1, 10, 0, tzinfo=ROMA)
+    polso = [False] * 5 + [True] * 4 + [False] * 2 + [True] * 4 + [False] * 20
+    eventi = []
+    for indice in range(len(polso)):
+        ora = inizio + datetime.timedelta(seconds=indice * 0.2)
+        incerti = [TAZZA_COPERTA]
+        osservazione = Osservazione("cucina", "kitchen", ora, np.full((200, 200, 3), 80, np.uint8),
+                                    [persona_al_tavolo(polso[indice])], [], incerti)
+        eventi = eventi + analizzatore.elabora(osservazione)
+    eventi = eventi + analizzatore.fine()
+    assert len(eventi) == 1
+    assert eventi[0].valori.sorsi == 1
+
+
+def immagine_con_due(riga_bottiglia: int, riga_bicchiere: int, bicchiere_x: int = 30) -> np.ndarray:
+    """La bottiglia a destra (come immagine_con_bottiglia) e un bicchiere a sinistra, righe 120-160."""
+    immagine = immagine_con_bottiglia(riga_bottiglia)
+    immagine[120:160, bicchiere_x:bicchiere_x + 24] = 100
+    immagine[riga_bicchiere:160, bicchiere_x:bicchiere_x + 24] = 200
+    return immagine
+
+
+def test_ogni_contenitore_ha_il_suo_livello():
+    # coordinatore, 09/12: bottiglia e bicchiere sul tavolo, beve dal bicchiere (che scende dal 75% al 50%), la
+    # bottiglia resta com'è: il calo è quello del bicchiere, non della bottiglia
+    personalizzazione = Personalizzazione.model_validate({"anziano": {"nome": "Anna"}})
+    analizzatore = AnalizzatoreBevuta(CUCINA, personalizzazione)
+    inizio = datetime.datetime(2026, 12, 1, 10, 0, tzinfo=ROMA)
+    bottiglia = Oggetto("bottle", BOX_SUL_TAVOLO, 0.7)
+    bicchiere_sul_tavolo = Oggetto("cup", np.array([30, 120, 54, 160], np.float32), 0.6)
+    bicchiere_alla_bocca = Oggetto("cup", np.array([100, 35, 124, 75], np.float32), 0.5)
+    eventi = []
+    for secondo in range(26):
+        ora = inizio + datetime.timedelta(seconds=secondo)
+        if secondo < 6:
+            immagine = immagine_con_due(112, 130)
+            oggetti = [bottiglia, bicchiere_sul_tavolo]
+        elif secondo < 9:
+            immagine = immagine_con_bottiglia(112)
+            oggetti = [bottiglia, bicchiere_alla_bocca]
+        else:
+            immagine = immagine_con_due(112, 140)
+            oggetti = [bottiglia, bicchiere_sul_tavolo]
+        persona = persona_al_tavolo(6 <= secondo < 9)
+        persona.box = np.array([20, 20, 160, 190], np.float32)
+        osservazione = Osservazione("cucina", "kitchen", ora, immagine, [persona], oggetti)
+        eventi = eventi + analizzatore.elabora(osservazione)
+    eventi = eventi + analizzatore.fine()
+    assert len(eventi) == 1
+    assert eventi[0].valori.contenitore == "tazza"
+    assert eventi[0].valori.percentuale == pytest.approx(25, abs=1)
+    assert not eventi[0].valori.stimato
+
+
+def test_forma_alta_e_stretta_e_una_bottiglia():
+    traccia = TracciaContenitore(1, np.array([0, 0, 20, 60], np.float32), {"cup": 1.4, "bottle": 0.6}, 0.7, None,
+                                 None, None, None, [], [], None, np.zeros(4, np.float32))
+    assert traccia.classe() == "bottle"
+    traccia.box = np.array([0, 0, 30, 40], np.float32)
+    assert traccia.classe() == "cup"
+
+
+def profilo(riga_liquido: int, etichetta: bool = False) -> np.ndarray:
+    immagine = immagine_con_bottiglia(riga_liquido)
+    if etichetta:
+        immagine[140:150, 150:170] = 20
+    return colori_delle_righe(immagine, BOX_SUL_TAVOLO)
+
+
+def test_confronto_tra_prima_e_dopo():
+    # dall'80% al 60%: 20 righe di fila cambiate
+    assert calo_dal_confronto(profilo(112), profilo(124), "bottle") == pytest.approx(20, abs=0.5)
+    # il box del rilevatore spostato di 2 pixel in giù dopo: si allinea
+    spostata = np.full((200, 200, 3), 60, np.uint8)
+    spostata[102:162, 150:170] = 90
+    spostata[126:162, 150:170] = 180
+    dopo = colori_delle_righe(spostata, np.array([150, 102, 170, 162], np.float32))
+    assert calo_dal_confronto(profilo(112), dopo, "bottle") == pytest.approx(20, abs=1)
+    # liquido salito (bottiglia riempita): non è un calo
+    assert calo_dal_confronto(profilo(124), profilo(112), "bottle") is None
+    # cambiata anche una fascia sotto il liquido (un'etichetta, la bottiglia girata): il confronto non vale
+    assert calo_dal_confronto(profilo(112), profilo(124, True), "bottle") is None
+    # niente di cambiato
+    assert calo_dal_confronto(profilo(112), profilo(112), "bottle") == 0.0

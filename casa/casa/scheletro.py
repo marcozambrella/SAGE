@@ -99,15 +99,21 @@ def massime_delle_viste(viste: list) -> dict:
     return massime
 
 
-def gesto_dopo(gesto: Gesto | None, polso_al_naso: bool, ora: datetime.datetime) -> Gesto | None:
-    """Il gesto aggiornato con un fotogramma; se il polso torna vicino al naso dopo un'interruzione è un gesto nuovo."""
+def gesto_dopo(gesto: Gesto | None, polso_al_naso: bool, ora: datetime.datetime,
+               secondi_di_buco: float = 0.0) -> Gesto | None:
+    """Il gesto aggiornato con un fotogramma; se il polso torna vicino al naso dopo un'interruzione è un gesto nuovo,
+    a meno che l'interruzione duri al massimo secondi_di_buco (la posa che perde il polso per un fotogramma o due)."""
     if not polso_al_naso:
         if gesto is not None:
             gesto.in_corso = False
         return gesto
-    if gesto is None or not gesto.in_corso:
+    riprende = False
+    if gesto is not None:
+        riprende = gesto.in_corso or (ora - gesto.ultimo).total_seconds() <= secondi_di_buco
+    if not riprende:
         return Gesto(ora, ora, True, False)
     gesto.ultimo = ora
+    gesto.in_corso = True
     return gesto
 
 

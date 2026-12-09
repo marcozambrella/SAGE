@@ -265,6 +265,27 @@ in front of them and the tracker lost them): from then on the five rules ignore 
 the inactivity alarm (3 hours by day) could come while they sleep in view. A shorter time hides false people sooner
 but catches more real still people.
 
+## Drinks: one level per container (9 December 2026)
+
+Each container now has its own track (box overlap IoU ≥ 0.3; born from detections ≥ 0.25, kept down to 0.1; the
+weaker detections near the head only help the hand-to-mouth rule). The type is the class with the highest summed
+confidence, and a "cup" whose box is at least twice as tall as wide is a bottle (water bottles are 3-4 times as tall
+as wide, glasses and mugs 1-1.5 times). The level is read only on the container standing still on the table and not
+in a hand: the rows of the container before it was picked up and after it was put down (median of 5 frames each) are
+aligned within ±4 rows, and the drop is the longest run of changed rows (Lab difference above 8, the same contrast
+that makes the liquid line visible); it is rejected if more than 3 rows outside the run changed, or if the run was
+not liquid before and air after. If that fails, the old per-frame liquid line is tried; if that fails too, the amount
+is estimated from the sips (20 ml per sip, at most 100 ml, `stimato`, full confidence instead of halved), and the
+backend no longer recomputes estimated amounts with the container capacity. The hand-to-mouth rule now tolerates the
+pose losing the wrist for 0.6 s (two frames at 5 per second).
+
+Check on the public Intel video `bottle-detection.mp4` (three water bottles on a table, nobody drinking, handheld
+camera, bottles moved around): comparing the 5-frame median of each bottle with the one a second later, 85
+comparisons gave 42 "no drop", 38 "not valid" and 5 false drops (4.9%, 6.1%, 17.5%, 21%, 54.9%, the last a bottle
+swapped). Before the two-sided "liquid before, air after" check there were 8. With a fixed camera the comparison is
+also only made around a real sip. There is no public video with measured sips, so the amounts themselves are only
+checked on drawn test bottles (`tests/test_casa_bevuta.py`).
+
 ## Camera moved (9 December 2026)
 
 In the home test the camera had been moved after the zones were drawn: the "table" was on the window and the "pill

@@ -3,22 +3,24 @@
     ml = livello_sceso_px / altezza_contenitore_px × capienza_ml
 
 Esempio di Marco: scende 10 px su una bottiglia alta 100 px da 2 L → 10% → 200 ml.
-La percentuale si misura in ogni fotogramma come rapporto tra la riga del liquido e l'altezza del contenitore NELLO
-STESSO fotogramma; "prima" e "dopo" si confrontano in percentuale, così non conta se il contenitore è più lontano o
-più vicino (Marco, 24/11). Se il contenitore è uno della personalizzazione si manda il suo contenitore_id e il
-backend ricalcola i ml con la sua capienza.
+Le percentuali si misurano sul contenitore nello stesso fotogramma, così non conta se è più lontano o più vicino
+(Marco, 24/11). Se il contenitore è uno della personalizzazione si manda il suo contenitore_id e il backend ricalcola i
+ml con la sua capienza. Il livello si trova SOLO con un controllo sui pixel: niente modelli del liquido (Marco, 24/11).
 
-Il contenitore viene dal rilevatore pre-allenato (COCO). Il livello si trova SOLO con un controllo sui pixel: non
-arriverà nessun modello del liquido (Marco, 24/11). Il gesto è la regola dei gesti (scheletro.py, Marco 25/11):
-- sorso: un polso vicino al naso per almeno 1 s (5 fotogrammi di fila a 5 al secondo) e un contenitore (bottiglia,
-  bicchiere, tazza) vicino alla testa, visto almeno una volta da 2 s prima a 2 s dopo, anche con confidenza bassa
-  (alla bocca la mano lo copre); sorsi vicini della stessa persona (id del tracker) sono la stessa bevuta. La
-  confidenza del contenitore è la più alta vista per la sua classe vicino alla persona, anche appoggiato, da 2 s
-  prima a 2 s dopo il gesto (coordinatore, 25/11); quella del sorso è la minore tra questa e quella della persona;
-- livello: la riga orizzontale che divide il contenitore in aria sopra e liquido sotto, mediana di qualche misura
-  prima e dopo, solo quando il contenitore è appoggiato (in mano può essere inclinato o coperto dalle dita);
-- se il livello non si vede (tazza non trasparente, contenitore troppo lontano o sempre in mano) la bevuta si manda
-  lo stesso, con 0 ml e confidenza dimezzata.
+Ogni contenitore ha una sua traccia (coordinatore, 09/12: la prima cosa che non andava nella prova a casa), dal tavolo
+alla bocca e ritorno:
+- tracce dei contenitori: un box del rilevatore segue la traccia con IoU ≥ 0,3; una traccia nasce da un box sicuro
+  (≥ 0,25) e si tiene anche con box incerti (da 0,1); i box ancora più incerti vicino alla testa servono solo al gesto;
+- tipo dai voti (somma delle confidenze di ogni classe vista) e dalla forma: una "cup" alta e stretta è una bottiglia;
+- livello solo sul contenitore appoggiato e fermo, non in mano: le righe del contenitore di prima (fermo prima che
+  qualcuno lo prenda) e di dopo (di nuovo fermo dopo il sorso), allineate entro ±4 righe; il calo è la fascia di righe
+  di fila che è cambiata, e non vale se sono cambiate anche righe fuori dalla fascia (contenitore girato, luce,
+  qualcosa davanti). Se la fascia non si trova si prova la riga del liquido in ogni fotogramma (aria sopra, liquido
+  sotto: frazione_piena_dai_pixel);
+- gesto: la regola dei gesti (scheletro.py, Marco 25/11) con un polso vicino al naso, che tollera un fotogramma o due
+  in cui la posa perde il polso, e un contenitore vicino alla testa intorno al gesto;
+- se il livello non si misura, i ml si stimano dai sorsi (Marco, 08/12): 20 ml a sorso, al massimo 100 ml, con
+  "stimato" (il backend non li ricalcola) e la confidenza piena (una stima bassa non è una bevuta meno sicura).
 """
 
 from dataclasses import dataclass
@@ -32,6 +34,7 @@ import numpy as np
 from contratti.configurazione import Contenitore, Personalizzazione, TelecameraLocale
 from contratti.eventi import EventoBevuta, Fonte, ValoriBevuta
 
+from casa.ferme import sovrapposizione
 from casa.percezione import Osservazione, Oggetto, Persona, foto_prova
 from casa.scheletro import (SECONDI_INTORNO_AL_GESTO, Gesto, VistaOggetto, alza_la_massima, distanza_dal_box,
                             gesto_dopo, mano_alla_bocca, massime_delle_viste, misura, oggetto_alla_testa, polsi,
@@ -47,6 +50,23 @@ FRAZIONE_SPALLE_CONTENITORE = 0.3  # mano a meno di così (× larghezza spalle) 
 SECONDI_FINE_SORSO = 2.0           # contenitore lontano dalla bocca da tanto: sorso finito
 SECONDI_ATTESA_DOPO = 60.0         # tempo massimo per misurare il livello dopo il sorso (si aspetta che lo appoggi)
 MISURE_PER_LIVELLO = 5             # mediana di tante misure, prima e dopo
+
+# Tracce dei contenitori (coordinatore, 09/12)
+SOVRAPPOSIZIONE_STESSO_CONTENITORE = 0.3
+CONFIDENZA_PER_NASCERE = 0.25      # come CONFIDENZA_MINIMA_OGGETTI della percezione
+CONFIDENZA_PER_RESTARE = 0.1
+SPOSTAMENTO_FERMO = 0.05           # il box si è spostato meno di così (× la sua altezza) dal fotogramma prima: fermo
+SECONDI_PER_DIMENTICARE = 120.0    # una traccia non vista da tanto (e senza sorsi) si dimentica
+SECONDI_PRESO_PRIMA_DEL_SORSO = 30.0   # il contenitore lasciato dal suo posto al massimo tanto prima del sorso
+# Forma: una "cup" con il box alto almeno due volte la larghezza è una bottiglia. Bottiglie d'acqua da 0,5 e 1,5 L
+# sono alte da 3 a 4 volte la larghezza, bicchieri e tazze da 1 a 1,5 volte (i calici, "wine glass", restano calici)
+ALTA_E_STRETTA = 2.0
+# Stima dai sorsi quando il livello non si misura (Marco, 08/12)
+ML_A_SORSO = 20
+ML_MASSIMI_STIMATI = 100
+# Un buco di un fotogramma o due nel gesto (la posa perde il polso): a 5 al secondo sono 0,6 s tra due fotogrammi con
+# il polso al naso (coordinatore, 09/12)
+SECONDI_BUCO_DEL_GESTO = 0.6
 
 # Controllo sui pixel del livello. Il ritaglio si porta sempre a 100 righe (una riga = 1% dell'altezza): soglie e
 # margini valgono uguali da vicino e da lontano.
@@ -65,6 +85,14 @@ RIGHE_SFOCATE = 2                  # righe vicinissime alla riga, sfocate (sopra
 SALTO_VICINO_MINIMO = 0.5          # salto vicino / salto tra le due parti: poco = sfumatura, tanto = una striscia
 SALTO_VICINO_MASSIMO = 1.5
 FRAZIONE_SALTO_STRISCIA = 0.5      # in ogni striscia il salto è almeno metà di quello su tutta la larghezza
+
+# Confronto tra le righe di prima e di dopo (coordinatore, 09/12)
+RIGHE_DI_ALLINEAMENTO = 4          # il box del rilevatore cambia di qualche pixel: si cerca lo scarto migliore
+# una riga è cambiata se il suo colore (Lab) si sposta di più di così: lo stesso salto che fa vedere la riga del
+# liquido (SALTO_MINIMO_COLORE)
+DIFFERENZA_RIGA_CAMBIATA = 8.0
+RIGHE_MINIME_DEL_CALO = 2          # sotto il 2% dell'altezza non si distingue dal rumore
+RIGHE_CAMBIATE_FUORI_MASSIME = 3   # righe cambiate fuori dalla fascia: oltre, il confronto non vale
 
 
 def valori_bevuta(contenitore: str, contenitore_id: str | None, capienza_ml: float, altezza_contenitore_px: float,
@@ -171,6 +199,97 @@ def frazione_piena_dai_pixel(immagine: np.ndarray, box: np.ndarray, classe: str)
     return (RIGHE_NORMALIZZATE - riga_del_liquido) / RIGHE_NORMALIZZATE
 
 
+def calo_dal_confronto(prima: np.ndarray, dopo: np.ndarray, classe: str) -> float | None:
+    """Percentuale dell'altezza di cui è sceso il liquido, dalle righe del contenitore fermo prima e dopo (colori di
+    colori_delle_righe, mediane). Il calo è la fascia di righe di fila cambiate; fuori dalla fascia le righe devono
+    restare uguali, e prima la fascia era come il liquido sotto di lei, dopo come l'aria sopra. None se il confronto
+    non vale (contenitore girato, luce cambiata, qualcosa davanti, o il liquido è salito)."""
+    profilo_prima = prima.mean(axis=1)
+    profilo_dopo = dopo.mean(axis=1)
+    prima_riga = int(RIGHE_NORMALIZZATE * MARGINE_ALTO[classe]) + RIGHE_DI_ALLINEAMENTO
+    ultima_riga = int(RIGHE_NORMALIZZATE * (1 - MARGINE_BASSO)) - RIGHE_DI_ALLINEAMENTO
+    # (righe cambiate fuori dalla fascia, differenza fuori dalla fascia, |scarto|, scarto, inizio, fine, differenze)
+    migliore = None
+    for scarto in range(-RIGHE_DI_ALLINEAMENTO, RIGHE_DI_ALLINEAMENTO + 1):
+        differenze = np.linalg.norm(profilo_prima[prima_riga:ultima_riga]
+                                    - profilo_dopo[prima_riga + scarto:ultima_riga + scarto], axis=1)
+        cambiate = differenze > DIFFERENZA_RIGA_CAMBIATA
+        inizio, fine = fascia_piu_lunga(cambiate)
+        fuori = int(cambiate.sum()) - (fine - inizio)
+        resto = float(differenze.sum() - differenze[inizio:fine].sum())
+        # lo scarto giusto è quello con le righe fuori dalla fascia più uguali (bordi, etichetta); a parità il più
+        # piccolo: un contenitore tutto liscio non dice di quanto si è spostato il box
+        candidato = (fuori, round(resto, 1), abs(scarto), scarto, inizio + prima_riga, fine + prima_riga, differenze)
+        if migliore is None or candidato[0:3] < migliore[0:3]:
+            migliore = candidato
+    fuori = migliore[0]
+    scarto = migliore[3]
+    inizio = migliore[4]
+    fine = migliore[5]
+    differenze = migliore[6]
+    lunghezza = fine - inizio
+    if fuori > RIGHE_CAMBIATE_FUORI_MASSIME:
+        return None
+    if lunghezza < RIGHE_MINIME_DEL_CALO:
+        return 0.0
+    if not e_un_calo(profilo_prima, profilo_dopo, prima_riga, ultima_riga, inizio, fine, scarto):
+        return None
+    # ai bordi della fascia le righe sono sfumate (il ritaglio è ingrandito o rimpicciolito a 100 righe): si contano
+    # a pezzi, come quanta parte del salto pieno hanno fatto
+    salto = float(np.median(differenze[inizio - prima_riga:fine - prima_riga]))
+    da = max(inizio - prima_riga - RIGHE_SFOCATE, 0)
+    a = min(fine - prima_riga + RIGHE_SFOCATE, len(differenze))
+    righe = float(np.minimum(differenze[da:a], salto).sum()) / salto
+    return righe / RIGHE_NORMALIZZATE * 100
+
+
+def e_un_calo(profilo_prima: np.ndarray, profilo_dopo: np.ndarray, prima_riga: int, ultima_riga: int, inizio: int,
+              fine: int, scarto: int) -> bool:
+    """La fascia cambiata è liquido diventato aria: prima era come il liquido sotto di lei (e non come l'aria sopra),
+    dopo è come l'aria sopra (e non come il liquido sotto). Su bottiglie ferme di un video pubblico, con un lato solo
+    passavano per cali anche cambi di luce e di prospettiva (BENCHMARKS.md)."""
+    fascia_prima = profilo_prima[inizio:fine].mean(axis=0)
+    fascia_dopo = profilo_dopo[inizio + scarto:fine + scarto].mean(axis=0)
+    sotto_prima = profilo_prima[fine:ultima_riga]
+    sopra_prima = profilo_prima[prima_riga:inizio]
+    sotto_dopo = profilo_dopo[fine + scarto:ultima_riga + scarto]
+    sopra_dopo = profilo_dopo[prima_riga + scarto:inizio + scarto]
+    if len(sotto_prima) == 0 and len(sopra_prima) == 0:
+        return False
+    if len(sotto_prima) > 0:
+        liquido = sotto_prima.mean(axis=0)
+        # prima la fascia era liquido, dopo non più
+        if np.linalg.norm(fascia_prima - liquido) >= np.linalg.norm(fascia_dopo - sotto_dopo.mean(axis=0)):
+            return False
+        if len(sopra_prima) > 0 and np.linalg.norm(fascia_prima - liquido) >= np.linalg.norm(
+                fascia_prima - sopra_prima.mean(axis=0)):
+            return False
+    if len(sopra_dopo) > 0:
+        aria = sopra_dopo.mean(axis=0)
+        # dopo la fascia è aria, prima no
+        if np.linalg.norm(fascia_dopo - aria) >= np.linalg.norm(fascia_prima - sopra_prima.mean(axis=0)):
+            return False
+        if len(sotto_dopo) > 0 and np.linalg.norm(fascia_dopo - aria) >= np.linalg.norm(
+                fascia_dopo - sotto_dopo.mean(axis=0)):
+            return False
+    return True
+
+
+def fascia_piu_lunga(cambiate: np.ndarray) -> tuple[int, int]:
+    """Inizio e fine (esclusa) della fila più lunga di righe cambiate; (0, 0) se nessuna."""
+    migliore = (0, 0)
+    inizio = None
+    for riga in range(len(cambiate) + 1):
+        dentro = riga < len(cambiate) and bool(cambiate[riga])
+        if dentro and inizio is None:
+            inizio = riga
+        if not dentro and inizio is not None:
+            if riga - inizio > migliore[1] - migliore[0]:
+                migliore = (inizio, riga)
+            inizio = None
+    return migliore
+
+
 def contenitore_della_personalizzazione(personalizzazione: Personalizzazione, classe: str) -> Contenitore | None:
     for tipo in TIPI_DA_CLASSE[classe]:
         for contenitore in personalizzazione.contenitori:
@@ -180,9 +299,31 @@ def contenitore_della_personalizzazione(personalizzazione: Personalizzazione, cl
 
 
 @dataclass
-class MisuraLivello:
-    frazione: float
-    altezza_px: float
+class TracciaContenitore:
+    numero: int
+    box: np.ndarray                    # l'ultimo box visto
+    voti: dict                         # classe COCO → somma delle confidenze viste
+    confidenza: float                  # la più alta vista
+    nata: datetime.datetime
+    vista: datetime.datetime | None    # l'ultima volta vista (None: in questo fotogramma no)
+    ultima_vista: datetime.datetime
+    fermo_da: datetime.datetime | None   # appoggiato e fermo da quest'ora; None: in mano, si muove o non si vede
+    profili: list                      # righe (colori_delle_righe) da fermo, le ultime MISURE_PER_LIVELLO
+    frazioni: list                     # frazione_piena_dai_pixel da fermo, le ultime MISURE_PER_LIVELLO
+    preso: datetime.datetime | None    # quando ha lasciato il suo posto da fermo
+    posto: np.ndarray                  # il box dell'ultima volta che era fermo
+
+    def classe(self) -> str:
+        """Il tipo dai voti; una "cup" alta e stretta è una bottiglia."""
+        scelta = None
+        for classe in self.voti:
+            if scelta is None or self.voti[classe] > self.voti[scelta]:
+                scelta = classe
+        altezza = float(self.box[3] - self.box[1])
+        larghezza = float(self.box[2] - self.box[0])
+        if scelta == "cup" and larghezza > 0 and altezza / larghezza >= ALTA_E_STRETTA:
+            return "bottle"
+        return scelta
 
 
 @dataclass
@@ -192,9 +333,12 @@ class Sorso:
     classe: str
     confidenza: float
     altezza_px: float          # altezza del contenitore l'ultima volta che si è visto (se il livello non si misura)
-    prima: list                # MisuraLivello prima della bevuta
-    dopo: list                 # MisuraLivello dopo
+    numero_contenitore: int | None   # la traccia del contenitore bevuto, se si sa
+    profili_prima: list        # righe del contenitore fermo prima di prenderlo
+    frazioni_prima: list
+    box_persona: np.ndarray    # dove beveva: il contenitore rimesso giù è a portata di mano da qui
     finito: bool               # contenitore lontano dalla bocca: si aspettano le misure dopo
+    sorsi: int
     immagine: np.ndarray
 
 
@@ -211,6 +355,18 @@ def alla_bocca(persona: Persona, contenitore: Oggetto) -> bool:
     return mano_alla_bocca(persona) and oggetto_alla_testa(persona, contenitore.box)
 
 
+def a_portata(box_persona: np.ndarray, box: np.ndarray) -> bool:
+    persona = Persona(-1, box_persona, 1.0, np.zeros((17, 3), np.float32))
+    return vicino_alla_persona(persona, box)
+
+
+def spostato(prima: np.ndarray, dopo: np.ndarray) -> bool:
+    altezza = float(prima[3] - prima[1])
+    centro_prima = (prima[0:2] + prima[2:4]) / 2
+    centro_dopo = (dopo[0:2] + dopo[2:4]) / 2
+    return float(np.abs(centro_dopo - centro_prima).max()) > SPOSTAMENTO_FERMO * altezza
+
+
 class AnalizzatoreBevuta:
     usa_oggetti = True
 
@@ -218,28 +374,18 @@ class AnalizzatoreBevuta:
         self.telecamera_id = telecamera.id
         self.stanza = telecamera.stanza
         self.personalizzazione = personalizzazione
-        self.misure_recenti = {}  # classe → ultime MisuraLivello dei contenitori lontani dalla bocca
-        self.sorsi = {}           # id traccia → Sorso in corso
+        self.contenitori = {}     # numero → TracciaContenitore
+        self.prossimo_numero = 1
+        self.sorsi = {}           # id traccia della persona → Sorso in corso
         self.gesti = {}           # id traccia → Gesto (polso vicino al naso)
         self.contenitori_alla_testa = {}  # id traccia → ultima VistaOggetto di un contenitore vicino alla testa
         self.viste_vicine = {}    # id traccia → VistaOggetto dei contenitori vicini alla persona negli ultimi 2 s
         self.massime_al_gesto = {}  # id traccia → classe → confidenza più alta da 2 s prima del gesto in poi
-        self.misure_al_gesto = {}  # id traccia → misure_recenti copiate all'inizio del gesto: il "prima" del sorso
         self.immagini_al_gesto = {}  # id traccia → primo fotogramma del gesto (foto di prova)
 
     def elabora(self, osservazione: Osservazione) -> list[EventoBevuta]:
         ora = osservazione.ora
-        # il livello si misura solo sui contenitori appoggiati: in mano possono essere inclinati o coperti dalle dita
-        for oggetto in osservazione.oggetti:
-            if oggetto.classe not in TIPI_DA_CLASSE:
-                continue
-            tenuto = False
-            for persona in osservazione.persone:
-                if alla_bocca(persona, oggetto) or in_mano(persona, oggetto):
-                    tenuto = True
-            if not tenuto:
-                self.misura_livello(osservazione.immagine, oggetto)
-
+        self.segui_i_contenitori(osservazione)
         for persona in osservazione.persone:
             self.segui_il_gesto(persona, osservazione)
 
@@ -250,13 +396,128 @@ class AnalizzatoreBevuta:
             lontano_da = (ora - sorso.ultima_alla_bocca).total_seconds()
             if not sorso.finito and lontano_da >= SECONDI_FINE_SORSO:
                 sorso.finito = True
-            if sorso.finito and (len(sorso.dopo) >= MISURE_PER_LIVELLO or lontano_da >= SECONDI_ATTESA_DOPO):
-                eventi.append(self.evento(sorso))
+            if not sorso.finito:
+                continue
+            dopo = self.contenitore_rimesso_giu(sorso)
+            misurato = dopo is not None and len(dopo.profili) >= MISURE_PER_LIVELLO
+            if misurato or lontano_da >= SECONDI_ATTESA_DOPO:
+                eventi.append(self.evento(sorso, dopo))
                 chiusi.append(id_traccia)
         for id_traccia in chiusi:
             self.sorsi.pop(id_traccia)
         self.dimentica_i_gesti_finiti(ora)
         return eventi
+
+    def segui_i_contenitori(self, osservazione: Osservazione) -> None:
+        """Ogni box di un contenitore va alla traccia con cui si sovrappone di più (IoU ≥ 0,3); i box sicuri senza
+        traccia ne fanno nascere una. Il livello si misura sulle tracce ferme e non in mano."""
+        ora = osservazione.ora
+        for traccia in self.contenitori.values():
+            traccia.vista = None
+        candidati = []
+        for oggetto in osservazione.oggetti + osservazione.contenitori_incerti:
+            if oggetto.classe in TIPI_DA_CLASSE and oggetto.confidenza >= CONFIDENZA_PER_RESTARE:
+                candidati.append(oggetto)
+        # prima i più sicuri
+        candidati.sort(key=confidenza_di)
+        candidati.reverse()
+        for oggetto in candidati:
+            traccia = self.traccia_del_box(oggetto.box)
+            if traccia is None:
+                if oggetto.confidenza < CONFIDENZA_PER_NASCERE:
+                    continue
+                traccia = TracciaContenitore(self.prossimo_numero, oggetto.box, {}, 0.0, ora, None, ora, None, [], [],
+                                             None, oggetto.box)
+                self.contenitori[traccia.numero] = traccia
+                self.prossimo_numero = self.prossimo_numero + 1
+            self.aggiorna_la_traccia(traccia, oggetto, osservazione)
+        for traccia in self.contenitori.values():
+            if traccia.vista is None and traccia.fermo_da is not None:
+                # sparito dal suo posto: in mano, alla bocca o coperto
+                traccia.fermo_da = None
+                traccia.preso = ora
+        self.dimentica_i_contenitori(ora)
+
+    def traccia_del_box(self, box: np.ndarray) -> TracciaContenitore | None:
+        scelta = None
+        migliore = SOVRAPPOSIZIONE_STESSO_CONTENITORE
+        for traccia in self.contenitori.values():
+            if traccia.vista is not None:
+                continue  # già presa da un box più sicuro in questo fotogramma
+            valore = sovrapposizione(traccia.box, box)
+            if valore >= migliore:
+                migliore = valore
+                scelta = traccia
+        return scelta
+
+    def aggiorna_la_traccia(self, traccia: TracciaContenitore, oggetto: Oggetto, osservazione: Osservazione) -> None:
+        ora = osservazione.ora
+        fermo = not spostato(traccia.box, oggetto.box)
+        for persona in osservazione.persone:
+            if alla_bocca(persona, oggetto) or in_mano(persona, oggetto):
+                fermo = False
+        traccia.voti[oggetto.classe] = traccia.voti.get(oggetto.classe, 0.0) + oggetto.confidenza
+        traccia.confidenza = max(traccia.confidenza, oggetto.confidenza)
+        traccia.box = oggetto.box
+        traccia.vista = ora
+        traccia.ultima_vista = ora
+        if not fermo:
+            if traccia.fermo_da is not None:
+                traccia.preso = ora
+            traccia.fermo_da = None
+            return
+        if traccia.fermo_da is None:
+            # di nuovo fermo: le misure di prima erano di prima di prenderlo
+            traccia.fermo_da = ora
+            traccia.profili = []
+            traccia.frazioni = []
+        traccia.posto = oggetto.box
+        profilo = colori_delle_righe(osservazione.immagine, oggetto.box)
+        if profilo is not None:
+            traccia.profili = (traccia.profili + [profilo])[-MISURE_PER_LIVELLO:]
+        frazione = frazione_piena_dai_pixel(osservazione.immagine, oggetto.box, traccia.classe())
+        if frazione is not None:
+            traccia.frazioni = (traccia.frazioni + [frazione])[-MISURE_PER_LIVELLO:]
+
+    def dimentica_i_contenitori(self, ora: datetime.datetime) -> None:
+        bevuti = set()
+        for sorso in self.sorsi.values():
+            bevuti.add(sorso.numero_contenitore)
+        vecchi = []
+        for numero in self.contenitori:
+            traccia = self.contenitori[numero]
+            if numero not in bevuti and (ora - traccia.ultima_vista).total_seconds() > SECONDI_PER_DIMENTICARE:
+                vecchi.append(numero)
+        for numero in vecchi:
+            self.contenitori.pop(numero)
+
+    def contenitore_preso(self, persona: Persona, ora: datetime.datetime) -> TracciaContenitore | None:
+        """Il contenitore portato alla bocca: tra quelli lasciati dal loro posto da poco e a portata della persona,
+        quello preso per ultimo."""
+        scelta = None
+        for traccia in self.contenitori.values():
+            if traccia.preso is None or traccia.fermo_da is not None:
+                continue
+            if (ora - traccia.preso).total_seconds() > SECONDI_PRESO_PRIMA_DEL_SORSO:
+                continue
+            if not vicino_alla_persona(persona, traccia.posto):
+                continue
+            if scelta is None or traccia.preso > scelta.preso:
+                scelta = traccia
+        return scelta
+
+    def contenitore_rimesso_giu(self, sorso: Sorso) -> TracciaContenitore | None:
+        """La traccia del contenitore bevuto se è di nuovo ferma; se è stato rimesso giù altrove (una traccia nuova)
+        quella nata dopo il sorso, ferma e a portata di dove beveva."""
+        traccia = self.contenitori.get(sorso.numero_contenitore)
+        if traccia is not None and traccia.fermo_da is not None and traccia.fermo_da > sorso.ultima_alla_bocca:
+            return traccia
+        for altra in self.contenitori.values():
+            if altra.nata < sorso.inizio or altra.fermo_da is None or altra.fermo_da <= sorso.ultima_alla_bocca:
+                continue
+            if a_portata(sorso.box_persona, altra.box):
+                return altra
+        return None
 
     def segui_il_gesto(self, persona: Persona, osservazione: Osservazione) -> None:
         """La regola dei gesti per una persona; quando il gesto e il contenitore ci sono tutti e due è un sorso."""
@@ -276,16 +537,12 @@ class AnalizzatoreBevuta:
         recenti = viste_recenti(self.viste_vicine.get(id_traccia, []), vicini, ora)
         self.viste_vicine[id_traccia] = recenti
 
-        gesto = gesto_dopo(self.gesti.get(id_traccia), mano_alla_bocca(persona), ora)
+        prima = self.gesti.get(id_traccia)
+        gesto = gesto_dopo(prima, mano_alla_bocca(persona), ora, SECONDI_BUCO_DEL_GESTO)
         if gesto is None:
             return
         self.gesti[id_traccia] = gesto
-        if gesto.inizio == ora:
-            # il "prima" sono le misure fino all'inizio del gesto: alla conferma il contenitore può essere già giù
-            copia = {}
-            for classe in self.misure_recenti:
-                copia[classe] = list(self.misure_recenti[classe])
-            self.misure_al_gesto[id_traccia] = copia
+        if gesto is not prima:
             self.immagini_al_gesto[id_traccia] = osservazione.immagine
             self.massime_al_gesto[id_traccia] = massime_delle_viste(recenti)
         else:
@@ -302,31 +559,40 @@ class AnalizzatoreBevuta:
             if gesto.in_corso:
                 sorso.ultima_alla_bocca = ora
                 sorso.finito = False
-                sorso.dopo = []
             return
         vista = self.contenitori_alla_testa.get(id_traccia)
         if vista is None or not gesto.abbastanza_lungo() or not gesto.oggetto_visto_intorno(vista.ora):
             return
         gesto.confermato = True
         contenitore = max(massime.get(vista.oggetto.classe, 0.0), vista.oggetto.confidenza)
-        self.sorso_dal_gesto(persona, gesto, vista.oggetto, contenitore)
+        self.sorso_dal_gesto(persona, gesto, vista.oggetto, contenitore, ora)
 
-    def sorso_dal_gesto(self, persona: Persona, gesto: Gesto, oggetto: Oggetto, confidenza_contenitore: float) -> None:
+    def sorso_dal_gesto(self, persona: Persona, gesto: Gesto, oggetto: Oggetto, confidenza_contenitore: float,
+                        ora: datetime.datetime) -> None:
         id_traccia = persona.id_traccia
         confidenza = min(persona.confidenza, confidenza_contenitore)
         sorso = self.sorsi.get(id_traccia)
-        if sorso is None:
-            prima = list(self.misure_al_gesto[id_traccia].get(oggetto.classe, []))
-            altezza = float(oggetto.box[3] - oggetto.box[1])
-            sorso = Sorso(gesto.inizio, gesto.ultimo, oggetto.classe, confidenza, altezza, prima, [], False,
-                          self.immagini_al_gesto[id_traccia])
-            self.sorsi[id_traccia] = sorso
+        if sorso is not None:
+            # un altro sorso prima di rimettere giù il contenitore: è la stessa bevuta
+            sorso.ultima_alla_bocca = gesto.ultimo
+            sorso.finito = False
+            sorso.sorsi = sorso.sorsi + 1
+            sorso.confidenza = max(sorso.confidenza, confidenza)
             return
-        # un altro sorso prima di rimettere giù il contenitore: è la stessa bevuta
-        sorso.ultima_alla_bocca = gesto.ultimo
-        sorso.finito = False
-        sorso.dopo = []
-        sorso.confidenza = max(sorso.confidenza, confidenza)
+        classe = oggetto.classe
+        altezza = float(oggetto.box[3] - oggetto.box[1])
+        numero = None
+        profili = []
+        frazioni = []
+        preso = self.contenitore_preso(persona, ora)
+        if preso is not None:
+            classe = preso.classe()
+            altezza = float(preso.posto[3] - preso.posto[1])
+            numero = preso.numero
+            profili = list(preso.profili)
+            frazioni = list(preso.frazioni)
+        self.sorsi[id_traccia] = Sorso(gesto.inizio, gesto.ultimo, classe, confidenza, altezza, numero, profili,
+                                       frazioni, persona.box.copy(), False, 1, self.immagini_al_gesto[id_traccia])
 
     def dimentica_i_gesti_finiti(self, ora: datetime.datetime) -> None:
         """Via i gesti finiti da più di 2 s e i contenitori visti da tanto da chi non ha un gesto."""
@@ -336,7 +602,6 @@ class AnalizzatoreBevuta:
                 finiti.append(id_traccia)
         for id_traccia in finiti:
             self.gesti.pop(id_traccia)
-            self.misure_al_gesto.pop(id_traccia)
             self.immagini_al_gesto.pop(id_traccia)
             self.massime_al_gesto.pop(id_traccia)
         senza_viste = []
@@ -353,18 +618,6 @@ class AnalizzatoreBevuta:
         for id_traccia in vecchie:
             self.contenitori_alla_testa.pop(id_traccia)
 
-    def misura_livello(self, immagine: np.ndarray, oggetto: Oggetto) -> None:
-        frazione = frazione_piena_dai_pixel(immagine, oggetto.box, oggetto.classe)
-        if frazione is None:
-            return
-        nuova = MisuraLivello(frazione, float(oggetto.box[3] - oggetto.box[1]))
-        recenti = self.misure_recenti.get(oggetto.classe, [])
-        recenti.append(nuova)
-        self.misure_recenti[oggetto.classe] = recenti[-MISURE_PER_LIVELLO:]
-        for sorso in self.sorsi.values():
-            if sorso.finito and sorso.classe == oggetto.classe:
-                sorso.dopo.append(nuova)
-
     def in_corso(self) -> bool:
         """Un gesto o un sorso che aspetta le misure del livello: il contenitore appoggiato si misura proprio quando la
         stanza è ferma."""
@@ -372,56 +625,68 @@ class AnalizzatoreBevuta:
 
     def stato_per_il_diario(self) -> dict:
         """Lo stato in breve per la modalità prova (diagnostica.py)."""
+        contenitori = {}
+        for numero in self.contenitori:
+            traccia = self.contenitori[numero]
+            contenitori[numero] = {"classe": traccia.classe(), "fermo": traccia.fermo_da is not None,
+                                   "misure": len(traccia.profili), "preso": traccia.preso}
         return {"sorsi": self.sorsi, "gesti": self.gesti, "contenitori_alla_testa": self.contenitori_alla_testa,
-                "misure_recenti": self.misure_recenti}
+                "contenitori": contenitori}
 
     def fine(self) -> list[EventoBevuta]:
         eventi = []
         # i sorsi nascono solo da gesti abbastanza lunghi: valgono tutti
         for sorso in self.sorsi.values():
-            eventi.append(self.evento(sorso))
+            eventi.append(self.evento(sorso, self.contenitore_rimesso_giu(sorso)))
         self.sorsi = {}
         return eventi
 
-    def evento(self, sorso: Sorso) -> EventoBevuta:
-        confidenza = sorso.confidenza
-        altezza = sorso.altezza_px
-        percentuale = 0.0
-        livello_visibile = len(sorso.prima) > 0 and len(sorso.dopo) > 0
-        if livello_visibile:
-            frazioni_prima = []
-            altezze_prima = []
-            for misura_prima in sorso.prima:
-                frazioni_prima.append(misura_prima.frazione)
-                altezze_prima.append(misura_prima.altezza_px)
-            frazioni_dopo = []
-            for misura_dopo in sorso.dopo:
-                frazioni_dopo.append(misura_dopo.frazione)
-            percentuale = percentuale_scesa(statistics.median(frazioni_prima), statistics.median(frazioni_dopo))
-            altezza = statistics.median(altezze_prima)
-        else:
-            # bevuta vista ma livello non visibile: 0 ml, confidenza dimezzata e livello_visibile False, così la web
-            # app non lo confonde con "non ha bevuto niente"
-            confidenza = confidenza / 2
-            print("camera " + self.telecamera_id + ": drink seen, liquid level not visible "
-                  "(container not see-through, too far away or always in the hand)")
+    def evento(self, sorso: Sorso, dopo: TracciaContenitore | None) -> EventoBevuta:
+        percentuale = None
+        if dopo is not None and len(sorso.profili_prima) > 0 and len(dopo.profili) > 0:
+            profilo_prima = mediana_dei_profili(sorso.profili_prima)
+            percentuale = calo_dal_confronto(profilo_prima, mediana_dei_profili(dopo.profili), sorso.classe)
+        if (percentuale is None or percentuale == 0) and dopo is not None:
+            # la riga del liquido in ogni fotogramma, se si vede prima e dopo
+            if len(sorso.frazioni_prima) > 0 and len(dopo.frazioni) > 0:
+                percentuale = percentuale_scesa(statistics.median(sorso.frazioni_prima),
+                                                statistics.median(dopo.frazioni))
         contenitore = contenitore_della_personalizzazione(self.personalizzazione, sorso.classe)
-        if contenitore is None:
-            tipo = TIPI_DA_CLASSE[sorso.classe][0]
-            capienza = CAPIENZA_PREDEFINITA[tipo]
-            valori = valori_bevuta(tipo, None, capienza, altezza, percentuale, livello_visibile)
-        else:
+        tipo = TIPI_DA_CLASSE[sorso.classe][0]
+        capienza = CAPIENZA_PREDEFINITA[tipo]
+        contenitore_id = None
+        if contenitore is not None:
+            tipo = contenitore.tipo
             capienza = contenitore.capienza_ml
-            valori = valori_bevuta(contenitore.tipo, contenitore.id, capienza, altezza, percentuale, livello_visibile)
-        fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="bevuta", confidenza=confidenza)
+            contenitore_id = contenitore.id
+        if percentuale is not None and percentuale > 0:
+            valori = valori_bevuta(tipo, contenitore_id, capienza, sorso.altezza_px, percentuale, True)
+        else:
+            # livello non misurato (tazza opaca, contenitore lontano o sempre in mano, o nessun calo visibile): stima
+            # dai sorsi, che il backend non ricalcola
+            ml = min(ML_A_SORSO * sorso.sorsi, ML_MASSIMI_STIMATI)
+            valori = valori_bevuta(tipo, contenitore_id, capienza, sorso.altezza_px, ml / capienza * 100, False)
+            valori = valori.model_copy(update={"stimato": True})
+            print("camera " + self.telecamera_id + ": drink seen, liquid level not visible: about " + str(ml)
+                  + " ml from the sips")
+        valori = valori.model_copy(update={"sorsi": sorso.sorsi})
+        fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="bevuta", confidenza=sorso.confidenza)
         return EventoBevuta(
             id=str(uuid.uuid4()),
             tipo="bevuta",
             inizio=sorso.inizio,
             fine=sorso.ultima_alla_bocca,
             stanza=self.stanza,
-            confidenza=confidenza,
+            confidenza=sorso.confidenza,
             fonti=[fonte],
             foto_prova=foto_prova(sorso.immagine),
             valori=valori,
         )
+
+
+def confidenza_di(oggetto: Oggetto) -> float:
+    return oggetto.confidenza
+
+
+def mediana_dei_profili(profili: list) -> np.ndarray:
+    return np.median(np.stack(profili), axis=0)

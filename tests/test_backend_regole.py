@@ -815,6 +815,18 @@ def test_ml_ricalcolati_con_la_capienza_del_contenitore():
     assert con_regole_del_backend(bevuta_con_contenitore("bottiglia-anna"), None).valori.ml == 500
 
 
+def test_ml_stimati_dai_sorsi_non_si_ricalcolano():
+    # coordinatore, 09/12: con "stimato" i ml vengono dai sorsi (20 ml a sorso) e non dalla percentuale
+    contenitori = [{"id": "bottiglia-anna", "nome": "Water bottle", "tipo": "bottiglia", "capienza_ml": 1500}]
+    personalizzazione = Personalizzazione.model_validate({"anziano": {"nome": "Anna"}, "contenitori": contenitori})
+    valori = {"contenitore": "bottiglia", "contenitore_id": "bottiglia-anna", "capienza_ml": 1500,
+              "altezza_contenitore_px": 60, "livello_sceso_px": 0.8, "percentuale": 1.3, "ml": 40,
+              "livello_visibile": False, "stimato": True, "sorsi": 2}
+    stimata = con_regole_del_backend(crea_evento("bevuta", "2026-12-01T09:00:00+01:00", valori), personalizzazione)
+    assert stimata.valori.ml == 40
+    assert stimata.valori.capienza_ml == 1500
+
+
 def test_uscita_segnata_in_orario_vietato():
     personalizzazione = crea_personalizzazione(regole={"orari_uscita_vietati": [{"dalle": "22:00", "alle": "07:00"}]})
     di_notte = crea_evento("uscita", "2026-12-01T23:00:00+01:00", {"zona_id": "porta"})

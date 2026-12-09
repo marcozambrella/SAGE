@@ -124,7 +124,8 @@ def correzione_della_bottiglia(bottiglia: EventoBottigliaGiorno, eventi: list[Ev
 def con_regole_del_backend(evento: EventoBase, personalizzazione: Personalizzazione | None) -> EventoBase:
     """I valori che scrive il backend (API.md, "Regole che calcola il backend"):
     - bevuta: se contenitore_id è nella personalizzazione, ml = percentuale / 100 × capienza di quel contenitore
-      (la percentuale vale anche se il contenitore è più vicino o più lontano); altrimenti restano i ml mandati;
+      (la percentuale vale anche se il contenitore è più vicino o più lontano); altrimenti restano i ml mandati. Con
+      "stimato" i ml vengono dai sorsi (20 ml a sorso, al massimo 100) e restano quelli (coordinatore, 09/12);
     - uscita: in_orario_vietato secondo gli orari vietati (D16);
     - bottiglia_giorno: come per le bevute, la capienza del contenitore della personalizzazione se c'è.
     Senza personalizzazione l'evento resta com'è."""
@@ -133,8 +134,9 @@ def con_regole_del_backend(evento: EventoBase, personalizzazione: Personalizzazi
     if evento.tipo == "bevuta":
         for contenitore in personalizzazione.contenitori:
             if contenitore.id == evento.valori.contenitore_id:
-                ml = round(evento.valori.percentuale / 100 * contenitore.capienza_ml, 1)
-                modifiche = {"capienza_ml": float(contenitore.capienza_ml), "ml": ml}
+                modifiche = {"capienza_ml": float(contenitore.capienza_ml)}
+                if not evento.valori.stimato:
+                    modifiche["ml"] = round(evento.valori.percentuale / 100 * contenitore.capienza_ml, 1)
                 valori = evento.valori.model_copy(update=modifiche)
                 return evento.model_copy(update={"valori": valori})
         return evento
