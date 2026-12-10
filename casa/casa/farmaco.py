@@ -1,9 +1,11 @@
 """Analizzatore farmaco (D15), rete ibrida (Marco, 24/11). Tre parti separate, ognuna sostituibile dal suo modello:
 1. presa: la mano prende il farmaco dal portapillole. PROVVISORIO: il punto della mano (scheletro.py: il polso più
-   0,4 volte l'avambraccio) dentro la zona "portapillole" allargata di 1,5 volte (coordinatore, 09/12: con la mano
-   sul portapillole il polso può restare fuori dalla zona); il portapillole è aperto se la zona cambia aspetto
-   (aspetto_zona.py). Il rilevatore allenato farmaci_det (25/11: pillola, blister, scatola_farmaco, portapillole,
-   scomparto) gira solo quando una mano è vicino alla zona.
+   0,4 volte l'avambraccio) o un punto delle dita (dal polso per la lunghezza della mano) dentro la zona
+   "portapillole" allargata di 1,5 volte (coordinatore, 09/12: con la mano sul portapillole il polso può restare
+   fuori dalla zona), e la mano ci resta almeno 1 s (seconda prova a casa, 09/12: con il piatto accanto al
+   portapillole la mano che va al piatto ci passa sopra per un fotogramma); il portapillole è aperto se la zona
+   cambia aspetto (aspetto_zona.py). Il rilevatore allenato farmaci_det (25/11: pillola, blister, scatola_farmaco,
+   portapillole, scomparto) gira solo quando una mano è vicino alla zona.
 2. gesto: la mano porta la pillola alla bocca entro 2 minuti. È la regola dei gesti (scheletro.py, Marco 25/11): un
    polso vicino al naso per almeno 1 s. Qui resta il polso e non il punto della mano: la soglia è tarata sui polsi
    (tara_gesti.py su Charades). Durante la presa farmaci_det guarda anche il riquadro intorno al naso. farmaci_det non
@@ -35,8 +37,9 @@ from casa.bevuta import TIPI_DA_CLASSE, alla_bocca
 from casa.caduta import box_si_toccano
 from casa.percezione import Oggetto, Osservazione, Persona, foto_prova
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci
-from casa.scheletro import (NASO, SECONDI_INTORNO_AL_GESTO, Gesto, alza_la_massima, distanza, gesto_dopo, mani,
-                            mano_alla_bocca, massime_delle_viste, misura, oggetto_alla_testa, punto, viste_recenti)
+from casa.scheletro import (NASO, SECONDI_BUCO_DEL_GESTO, SECONDI_INTORNO_AL_GESTO, Gesto, alza_la_massima, dita,
+                            distanza, gesto_dopo, mani, mano_alla_bocca, massime_delle_viste, misura,
+                            oggetto_alla_testa, punto, viste_recenti)
 from casa.zone import dentro_zona, zona_allargata, zone_del_tipo
 
 SECONDI_DALLA_PRESA_ALLA_BOCCA = 120.0
@@ -46,6 +49,12 @@ LATO_RITAGLIO_SPALLE = 1.0       # lato del ritaglio intorno alla mano, in largh
 LATO_MANO_SPALLE = 0.5           # quadrato intorno alla mano che non conta per dire se il portapillole è aperto
 LATO_MINIMO_RITAGLIO = 16
 FATTORE_ZONA_PORTAPILLOLE = 1.5  # la presa e il rilevatore: la zona allargata di un quarto per lato
+PUNTI_LUNGO_LE_DITA = 4          # punti dal polso alla punta delle dita da provare nella zona
+# La mano resta sul portapillole almeno tanto (con buchi della posa fino a SECONDI_BUCO_DEL_GESTO): prendere un
+# oggetto piccolo da una vaschetta costa a chi ha più di 60 anni circa 2 s a oggetto, tra andare, prendere, portare
+# e lasciare (Purdue Pegboard: 12-14 spinette in 30 s; Desrosiers e altri 1995, Am J Occup Ther 49:2); prenderlo è
+# circa la metà. La mano che passa sopra il portapillole per andare al piatto ci resta un fotogramma o due.
+SECONDI_MANO_SUL_PORTAPILLOLE = 1.0
 CONFIDENZA_FARMACI = 0.5         # agente di allenamento (v3, 25/11); i ritagli sbagliati vanno a CLIP
 LATO_MODELLO_FARMACI = 640       # come nell'allenamento
 SECONDI_TRA_RILEVAMENTI = 0.2    # il rilevatore costa ~60-80 ms: al massimo 5 volte al secondo anche durante gli eventi
@@ -122,6 +131,8 @@ class Presa:
     viste_vicine: list       # VistaOggetto dei farmaci visti vicino alla persona negli ultimi 2 s
     massime_al_gesto: dict   # classe → confidenza più alta da 2 s prima del gesto a 2 s dopo
     box: np.ndarray          # ultimo box della persona: per passare la presa a una traccia nuova
+    arrivo_mano: datetime.datetime  # da quando la mano è sul portapillole senza staccarsi
+    mano_ferma: bool         # la mano è rimasta sul portapillole almeno SECONDI_MANO_SUL_PORTAPILLOLE
 
 
 @dataclass
@@ -248,6 +259,11 @@ class AnalizzatoreFarmaco:
         for mano in mani(persona):
             if dentro_zona(float(mano[0]), float(mano[1]), zona, larghezza, altezza):
                 return mano
+        for polso, punta in dita(persona):
+            for passo in range(1, PUNTI_LUNGO_LE_DITA + 1):
+                punto_dita = polso + (punta - polso) * passo / PUNTI_LUNGO_LE_DITA
+                if dentro_zona(float(punto_dita[0]), float(punto_dita[1]), zona, larghezza, altezza):
+                    return punto_dita
         return None
 
     def mano_sul_portapillole(self, persona: Persona, larghezza: int, altezza: int) -> np.ndarray | None:
@@ -389,8 +405,10 @@ class AnalizzatoreFarmaco:
             if mano_sul_portapillole is not None:
                 mani_al_portapillole = True
                 if presa is None:
-                    presa = Presa(ora, ora, False, [], immagine, 0.0, [], None, None, [], {}, persona.box)
+                    presa = Presa(ora, ora, False, [], immagine, 0.0, [], None, None, [], {}, persona.box, ora, False)
                     self.prese[persona.id_traccia] = presa
+                if (ora - presa.arrivo_mano).total_seconds() >= SECONDI_MANO_SUL_PORTAPILLOLE:
+                    presa.mano_ferma = True
                 presa.ultima_mano_nella_zona = ora
                 presa.confidenza = max(presa.confidenza, persona.confidenza)
                 if len(presa.ritagli) < RITAGLI_MASSIMI:
@@ -399,6 +417,11 @@ class AnalizzatoreFarmaco:
                     if ritaglio is not None:
                         presa.ritagli.append(ritaglio)
             if presa is None:
+                continue
+            lontana_da = (ora - presa.ultima_mano_nella_zona).total_seconds()
+            if not presa.mano_ferma and lontana_da > SECONDI_BUCO_DEL_GESTO:
+                # la mano è solo passata sopra il portapillole: non è una presa
+                self.prese.pop(persona.id_traccia)
                 continue
             presa.box = persona.box
             if aperto:
@@ -414,7 +437,7 @@ class AnalizzatoreFarmaco:
                     if oggetto_alla_testa(persona, oggetto.box):
                         presa.ultima_vista_farmaco = ora
             presa.viste_vicine = viste_recenti(presa.viste_vicine, vicini, ora)
-            polso_al_naso = mano_sul_portapillole is None and mano_alla_bocca(persona)
+            polso_al_naso = presa.mano_ferma and mano_sul_portapillole is None and mano_alla_bocca(persona)
             # un contenitore alla bocca è una bevuta, a meno che farmaci_det veda anche il farmaco alla testa (la
             # pillola presa con l'acqua è un farmaco e una bevuta)
             if sta_bevendo(persona, osservazione.oggetti) and not farmaco_alla_testa_da_poco(presa, ora):

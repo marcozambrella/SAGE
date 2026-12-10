@@ -373,6 +373,7 @@ def prepara_main(monkeypatch, tmp_path) -> tuple:
     monkeypatch.setattr(principale, "PORTA_PAGINA", porta)
     monkeypatch.delenv("INDIRIZZO_BACKEND", raising=False)
     monkeypatch.delenv("TOKEN_CASA", raising=False)
+    monkeypatch.delenv("INDIRIZZO_WEB_APP", raising=False)
     browser = Registra()
     monkeypatch.setattr(principale.webbrowser, "open", browser)
     monkeypatch.setattr(collega.webbrowser, "open", browser)
@@ -393,6 +394,25 @@ def test_connect_cameras_con_sage_home_acceso_apre_solo_la_pagina(monkeypatch, t
     chiudi_pagina(acceso)
     assert browser.chiamate == [("http://127.0.0.1:" + str(porta) + "/",)]
     assert avviato.chiamate == []
+
+
+def test_start_sage_home_apre_la_web_app(monkeypatch, tmp_path):
+    # coordinatore, 09/12: avvio normale con le telecamere già collegate e l'indirizzo della web app in sage.env
+    porta, browser, avviato, argomenti = prepara_main(monkeypatch, tmp_path)
+    senza_pagina = argomenti[:-1]
+    monkeypatch.setenv("INDIRIZZO_WEB_APP", "https://sage.example/")
+    principale.main(senza_pagina)
+    assert browser.chiamate == [("https://sage.example/",)]
+    assert len(avviato.chiamate) == 1
+    # "Connect cameras" apre solo la pagina delle telecamere
+    browser.chiamate = []
+    principale.main(argomenti)
+    assert browser.chiamate == [("http://127.0.0.1:" + str(porta) + "/",)]
+    # sage.env vecchio, senza l'indirizzo: niente browser
+    monkeypatch.delenv("INDIRIZZO_WEB_APP")
+    browser.chiamate = []
+    principale.main(senza_pagina)
+    assert browser.chiamate == []
 
 
 def test_connect_cameras_con_sage_home_spento_lo_accende(monkeypatch, tmp_path):

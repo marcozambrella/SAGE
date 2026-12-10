@@ -3,18 +3,20 @@
   portapillole allargata come nella presa del farmaco (chi prende le pillole sul tavolo non sta mangiando). Durante
   un boccone la mano lascia il tavolo: una persona resta a tavola per SECONDI_A_TAVOLA_SENZA_PUNTI dall'ultima volta;
 - il pasto si apre solo dopo GESTI_PER_APRIRE mani alla bocca in SECONDI_PER_APRIRE (la regola del gesto di bevuta e
-  farmaco) e conta se dura almeno 2 minuti con del cibo nuovo sul tavolo. Si guarda la zona, non l'id della persona:
-  in un pasto lungo il tracker può cambiarlo;
+  farmaco) e conta se dura almeno 2 minuti con del cibo nuovo sul tavolo, o con il cibo che c'era già e che durante
+  i bocconi scende almeno quanto la categoria "meta" (Marco, 09/12: il piatto già sul tavolo, o messo prima della foto
+  del tavolo vuoto). Si guarda la zona, non l'id della persona: in un pasto lungo il tracker può cambiarlo;
 - cibo nuovo (coordinatore, 09/12): rispetto alla foto del tavolo vuoto, presa quando nessuno è a tavola da almeno
   60 s, al massimo ogni 10 minuti. Un piatto o un cibo del rilevatore pre-allenato (ciotola, pizza, ...) conta se sul
   tavolo vuoto lì non c'era; il cibo del modello del piatto conta solo nei pixel che sul tavolo vuoto non erano cibo
   (la fruttiera sempre sul tavolo non è un pasto). Senza la foto del tavolo vuoto (appena acceso con qualcuno già a
-  tavola) nessun cibo conta;
+  tavola) nessun cibo è nuovo: conta solo il cibo che scende;
 - cibi: i cibi nuovi che il rilevatore pre-allenato riconosce nella zona (poi: il modello visione+linguaggio sulla
   foto del piatto, che è la foto di prova, D14);
 - quanto ha mangiato: il modello allenato di segmentazione del cibo (25/11) dà la parte del piatto coperta di cibo.
-  Gira solo all'inizio del pasto (appena a tavola si vede cibo) e alla fine (appena la persona si alza); la
-  percentuale mangiata diventa una delle tre categorie del contratto. Senza pesi del modello: non misurato. Le persone
+  Gira solo all'inizio del pasto (appena a tavola si vede cibo nuovo; senza cibo nuovo dal primo boccone, su tutto il
+  cibo del tavolo) e alla fine (appena la persona si alza); la percentuale mangiata diventa una delle tre categorie
+  del contratto. Senza pesi del modello: non misurato. Le persone
   coprono il piatto solo con braccia, busto e testa (dai punti della posa), non con tutto il box: seduta dietro il
   tavolo il suo box copre quasi tutto il tavolo (coordinatore, 09/12).
 """
@@ -151,8 +153,10 @@ class Pasto:
     aperto: datetime.datetime | None   # primo gesto della finestra che ha aperto il pasto: l'inizio del pasto
     gesti: list                        # inizio di ogni mano alla bocca a tavola
     ultima_a_tavola: datetime.datetime
-    prima: list                        # coperture all'inizio, appena a tavola si vede cibo
-    dopo: list                         # coperture appena la persona si alza
+    prima: list                        # coperture del cibo nuovo all'inizio, appena a tavola si vede cibo
+    dopo: list                         # coperture del cibo nuovo appena la persona si alza
+    tutto_prima: list                  # coperture di tutto il cibo dal primo boccone, senza cibo nuovo
+    tutto_dopo: list                   # coperture di tutto il cibo appena la persona si alza
     ultima_misura: datetime.datetime | None
     ultima_scena: Scena | None         # l'ultimo momento a tavola: la fine, se il piatto sparisce o il video finisce
     cibi: list
@@ -251,19 +255,28 @@ def coperti_dalle_persone(area: AreaZona, persone: list) -> np.ndarray:
     return disegno.astype(bool) | area.dentro_i_box(box_interi)
 
 
-def copertura_cibo(area: AreaZona, scena: Scena, modello: ModelloPiatto, vuoto: TavoloVuoto) -> float | None:
-    """Parte della zona (o dei piatti, se il rilevatore li vede) coperta di cibo nuovo, senza i pixel coperti dalle
-    persone e senza il cibo del tavolo vuoto. None se le persone coprono quasi tutto."""
-    visibili = area.maschera & ~coperti_dalle_persone(area, scena.persone)
+def copertura_cibo(area: AreaZona, scena: Scena, modello: ModelloPiatto, vuoto: TavoloVuoto | None) -> tuple:
+    """(cibo nuovo, tutto il cibo). Cibo nuovo: parte dei pixel visibili della zona (o dei piatti nuovi, se il
+    rilevatore li vede) coperta di cibo, senza il cibo del tavolo vuoto; None senza la sua foto. Tutto il cibo: i pixel
+    di cibo visibili, in parte della zona intera (il piatto che c'era già il rilevatore lo vede a tratti, e così una
+    persona davanti al cibo lo fa sembrare meno, mai di più). Visibili: non coperti dalle persone; None se sono
+    troppo pochi."""
+    visibili_tutti = area.maschera & ~coperti_dalle_persone(area, scena.persone)
+    cibo = modello.maschera_cibo(area.ritaglio(scena.immagine))
+    tutto = None
+    if int(visibili_tutti.sum()) >= PIXEL_MINIMI_VISIBILI:
+        tutto = int((cibo & visibili_tutti).sum()) / int(area.maschera.sum())
+    if vuoto is None:
+        return None, tutto
+    visibili = visibili_tutti
     if len(scena.box_piatti) > 0:
         visibili = visibili & area.dentro_i_box(scena.box_piatti)
     if vuoto.cibo is not None:
         visibili = visibili & ~vuoto.cibo  # la fruttiera di sempre non è il pasto
     quanti_visibili = int(visibili.sum())
     if quanti_visibili < PIXEL_MINIMI_VISIBILI:
-        return None
-    cibo = modello.maschera_cibo(area.ritaglio(scena.immagine))
-    return int((cibo & visibili).sum()) / quanti_visibili
+        return None, tutto
+    return int((cibo & visibili).sum()) / quanti_visibili, tutto
 
 
 def e_ora_di_misurare(pasto: Pasto, ora: datetime.datetime, secondi_tra_misure: float) -> bool:
@@ -294,9 +307,10 @@ class AnalizzatorePasto:
                 eventi.append(evento)
         return eventi
 
-    def misura(self, tavolo: Tavolo, scena: Scena) -> float | None:
-        if self.modello_piatto is None or tavolo.vuoto is None:
-            return None
+    def misura(self, tavolo: Tavolo, scena: Scena) -> tuple:
+        """(cibo nuovo, tutto il cibo) come copertura_cibo; (None, None) senza il modello del piatto."""
+        if self.modello_piatto is None:
+            return None, None
         return copertura_cibo(tavolo.area, scena, self.modello_piatto, tavolo.vuoto)
 
     def persone_a_tavola(self, tavolo: Tavolo, osservazione: Osservazione) -> list:
@@ -395,11 +409,13 @@ class AnalizzatorePasto:
         if len(a_tavola) > 0:
             tavolo.ultima_persona = ora
             if pasto is None:
-                pasto = Pasto(zona.id, ora, None, [], ora, [], [], None, None, [], False, False, immagine)
+                pasto = Pasto(zona.id, ora, None, [], ora, [], [], [], [], None, None, [], False, False, immagine)
                 self.pasti[zona.id] = pasto
             pasto.ultima_a_tavola = ora
             pasto.ultima_scena = scena
-            pasto.dopo = []  # si è rimessa a tavola: il "dopo" ricomincia quando si alza
+            # si è rimessa a tavola: il "dopo" ricomincia quando si alza
+            pasto.dopo = []
+            pasto.tutto_dopo = []
             for persona in a_tavola:
                 self.conta_i_gesti(tavolo, pasto, persona, ora)
             for oggetto in cibi:
@@ -407,27 +423,36 @@ class AnalizzatorePasto:
                 pasto.dal_rilevatore = True
                 if oggetto.classe in CIBI_COCO and oggetto.classe not in pasto.cibi:
                     pasto.cibi.append(oggetto.classe)
-            # inizio del pasto: si riguarda finché si vede cibo, poi qualche misura ravvicinata
+            # inizio del pasto: si riguarda finché si vede cibo nuovo, poi qualche misura ravvicinata. Senza cibo
+            # nuovo, dal primo boccone, qualche misura di tutto il cibo del tavolo
+            manca_nuovo = tavolo.vuoto is not None and len(pasto.prima) < MISURE_PER_PIATTO
+            manca_tutto = not pasto.piatto_visto and len(pasto.gesti) > 0
+            manca_tutto = manca_tutto and len(pasto.tutto_prima) < MISURE_PER_PIATTO
             attesa = SECONDI_TRA_MISURE_SENZA_CIBO
-            if len(pasto.prima) > 0:
+            if len(pasto.prima) > 0 or manca_tutto:
                 attesa = SECONDI_TRA_MISURE
-            if len(pasto.prima) < MISURE_PER_PIATTO and e_ora_di_misurare(pasto, ora, attesa):
-                copertura = self.misura(tavolo, scena)
+            if (manca_nuovo or manca_tutto) and e_ora_di_misurare(pasto, ora, attesa):
+                nuovo, tutto = self.misura(tavolo, scena)
                 pasto.ultima_misura = ora
-                if copertura is not None and copertura >= COPERTURA_MINIMA:
-                    pasto.prima.append(copertura)
+                if manca_nuovo and nuovo is not None and nuovo >= COPERTURA_MINIMA:
+                    pasto.prima.append(nuovo)
                     pasto.piatto_visto = True  # il cibo lo vede il modello anche se il rilevatore COCO no
+                if manca_tutto and tutto is not None and tutto >= COPERTURA_MINIMA:
+                    pasto.tutto_prima.append(tutto)
             return None
 
         if pasto is None:
             self.fotografa_il_vuoto(tavolo, osservazione)
             return None
         # fine del pasto: qualche misura appena la persona si è alzata
-        if len(pasto.dopo) < MISURE_PER_PIATTO and e_ora_di_misurare(pasto, ora, SECONDI_TRA_MISURE):
-            copertura = self.misura(tavolo, scena)
+        mancano = len(pasto.dopo) < MISURE_PER_PIATTO and len(pasto.tutto_dopo) < MISURE_PER_PIATTO
+        if mancano and e_ora_di_misurare(pasto, ora, SECONDI_TRA_MISURE):
+            nuovo, tutto = self.misura(tavolo, scena)
             pasto.ultima_misura = ora
-            if copertura is not None:
-                pasto.dopo.append(copertura)
+            if nuovo is not None:
+                pasto.dopo.append(nuovo)
+            if tutto is not None:
+                pasto.tutto_dopo.append(tutto)
         if (ora - pasto.ultima_a_tavola).total_seconds() < SECONDI_FINE_PASTO:
             return None
         self.pasti.pop(zona.id)
@@ -456,37 +481,46 @@ class AnalizzatorePasto:
         persona si alza: con la stanza ferma il tempo deve passare lo stesso."""
         return len(self.pasti) > 0
 
-    def cibo_alla_fine(self, pasto: Pasto) -> float | None:
-        """Copertura alla fine: dopo che si è alzata; se lì il piatto non si vede più (portato via con sé) o il video
-        finisce a tavola, l'ultimo momento a tavola."""
+    def calo(self, pasto: Pasto, prima: list, dopo: list, di_tutto: bool) -> float | None:
+        """Quanto cibo è sceso, in percentuale, dall'inizio alla fine: la fine è dopo che si è alzata; se lì il piatto
+        non si vede più (portato via con sé) o il video finisce a tavola, l'ultimo momento a tavola. di_tutto: tutto il
+        cibo, non solo quello nuovo."""
         cibo_dopo = None
-        if len(pasto.dopo) > 0:
-            cibo_dopo = statistics.median(pasto.dopo)
-        if cibo_dopo is not None and cibo_dopo >= COPERTURA_MINIMA:
-            return cibo_dopo
-        if pasto.ultima_scena is None:
-            return cibo_dopo
-        cibo_a_tavola = self.misura(self.tavoli[pasto.zona_id], pasto.ultima_scena)
-        if cibo_a_tavola is None:
-            return cibo_dopo
-        return cibo_a_tavola
+        if len(dopo) > 0:
+            cibo_dopo = statistics.median(dopo)
+        if (cibo_dopo is None or cibo_dopo < COPERTURA_MINIMA) and pasto.ultima_scena is not None:
+            nuovo, tutto = self.misura(self.tavoli[pasto.zona_id], pasto.ultima_scena)
+            a_tavola = nuovo
+            if di_tutto:
+                a_tavola = tutto
+            if a_tavola is not None:
+                cibo_dopo = a_tavola
+        if cibo_dopo is None:
+            return None
+        cibo_prima = statistics.median(prima)
+        return (cibo_prima - cibo_dopo) / cibo_prima * 100
 
     def evento_se_pasto(self, pasto: Pasto) -> EventoPasto | None:
-        if pasto.aperto is None or not pasto.piatto_visto:
-            return None  # seduta senza mangiare o senza cibo nuovo: non è un pasto
+        if pasto.aperto is None:
+            return None  # seduta senza mangiare: non è un pasto
         durata = (pasto.ultima_a_tavola - pasto.aperto).total_seconds()
         if durata < SECONDI_MINIMI_PASTO:
             return None  # troppo poco per un pasto
+        percentuale = None
+        if pasto.piatto_visto:
+            if len(pasto.prima) > 0:
+                percentuale = self.calo(pasto, pasto.prima, pasto.dopo, False)
+        else:
+            # niente cibo nuovo: è un pasto se il cibo che c'era già è sceso almeno quanto "meta" (Marco, 09/12)
+            if len(pasto.tutto_prima) > 0:
+                percentuale = self.calo(pasto, pasto.tutto_prima, pasto.tutto_dopo, True)
+            if percentuale is None or percentuale < SOGLIA_META:
+                return None  # seduta senza cibo nuovo e senza cibo che scende: non è un pasto
         confidenza = CONFIDENZA_PASTO
         if pasto.dal_rilevatore:
             confidenza = confidenza + PIU_CIBO_DEL_RILEVATORE
         categoria = None
-        cibo_dopo = None
-        if len(pasto.prima) > 0:
-            cibo_dopo = self.cibo_alla_fine(pasto)
-        if cibo_dopo is not None:
-            cibo_prima = statistics.median(pasto.prima)
-            percentuale = (cibo_prima - cibo_dopo) / cibo_prima * 100
+        if percentuale is not None:
             categoria = quanto_mangiato(percentuale)
             if categoria != "meno_di_meta":
                 confidenza = confidenza + PIU_CIBO_SCESO

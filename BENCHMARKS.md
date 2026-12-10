@@ -153,6 +153,23 @@ Charades (non-commercial license), official test split; thresholds chosen on 15%
 | hand to mouth (any gesture) | 572/721 (79%) | — | 116 | — |
 | drinking: hand to mouth + cup or bottle within 0.2 box heights of the nose, from 2 s before to 2 s after | 161/300 (54%) | 0.37 | 77 | 0.44 |
 
+**Seated behind a table (second home test, 9 December 2026).** The person box ends at the table, so it is about half
+as tall, and "0.25 box heights" shrinks with it: the pill taken with the head tilted back had the wrist 0.26-0.31 box
+heights from the nose and was not a hand to the mouth (the bites after the first three were missed the same way).
+Shoulders are not cut by the table. The rule is now "wrist within 0.25 box heights or within K shoulder widths of the
+nose" (without both shoulders, a quarter of the box: the same as before). Same script and data as the table above
+(`allenamento/tara_gesti.py`, wrist for 1 s), K chosen on validation up to the "at the mouth" limit of 1 shoulder width:
+
+| Rule | Validation F1 | Test: caught | Test: precision of segments | Test: segments without a gesture per hour | Test F1 |
+|---|---|---|---|---|---|
+| 0.25 box heights (before) | 0.609 | 570/721 (79%) | 0.55 | 116 | 0.651 |
+| ... or 0.7 shoulder widths | 0.621 | 601/721 (83%) | 0.56 | 119 | 0.671 |
+| ... or 0.8 shoulder widths | 0.635 | 607/721 (84%) | 0.55 | 123 | 0.669 |
+| **... or 1 shoulder width (now)** | **0.649** | **625/721 (87%)** | **0.54** | **134** | **0.668** |
+
+More gestures are caught and about 15% more segments have no gesture nearby; drinks still need a container, medication
+a grab from the pill box, meals new food or food that goes down.
+
 **These results are weak.** Charades labels are wide: a whole "drinking" interval while the cup sits in front of the
 person, not the moment it reaches the mouth. Drinking, eating and taking a pill are nearly the same movement for 17
 keypoints, and COCO barely sees a cup covered by the hand (confidence 0.05-0.16). Datasets filmed by fixed home cameras
@@ -280,6 +297,22 @@ objects after the pose instead of in parallel was not faster with ONNX Runtime e
 99-102 in parallel), so the parallel thread stays. The ONNX files are bigger than the .pt files (pose s 42 MB
 instead of 23 MB), so the home zip goes from 52 MB to 82 MB.
 
+## Frames saved from a Tapo camera (second home test, 9 December 2026)
+
+With a real Tapo at 15 frames per second SAGE Home saved 6.1-6.5 frames per second instead of 10. Not the cost of
+saving (16-24 ms to encode, nothing waiting or skipped, all 15 frames read every second) and not the stall fixed
+before: the times in the saved file names show a hole of 0.37-0.45 s every second, and inside the second steps of
+about 40 ms. The stream time (PTS) moved 40 ms per frame instead of 67 (what ffmpeg assumes without timing, 25 frames
+per second) and jumped back to the right time once per group of pictures; its average step was right (the spread of
+the steps, 92 ms, was the hint). On a 0.1 s grid that leaves about 6 frames per second, and gestures looked a third
+shorter than they were. A fake camera doing the same reproduces it (6.1 per second, spread 99 ms).
+
+Now, every 10 s, the typical PTS step (median) is compared with the average time between two frames that arrived; if
+they differ by more than 30% the computer clock is used until the next reconnection (30% still lets the reading thread
+stop for 3 s out of 10 when the computer is busy). The grid also catches up to 0.3 s of missed points, keeping frames
+in a row when they arrive in groups. Fake camera like the Tapo: 10.0 per second after the first 10 s (9.1 over the first
+30 s). Frames arriving three at a time every 0.2 s with the clock: 10 per second instead of 5.
+
 ## Never-moving people (9 December 2026)
 
 In the home test a dress hanging on the wall was a "person" at about 75% for more than 15 minutes. A track that has
@@ -328,6 +361,45 @@ swapped). Before the two-sided "liquid before, air after" check there were 8. Wi
 also only made around a real sip. There is no public video with measured sips, so the amounts themselves are only
 checked on drawn test bottles (`tests/test_casa_bevuta.py`).
 
+## Drinks without seeing the bottle at the mouth (second home test, 9 December 2026)
+
+In the second home test a 1.5 L clear bottle was never seen at the mouth (tilted, covered by the hand), so no sip was
+counted. A sip now also counts when a container that stood still on the table was touched by a hand (a wrist within
+0.3 shoulder widths, at most 2 s before it left its place) and is still away, within reach, during the hand-to-mouth
+gesture; every gesture while it is away is one more sip. When it comes back as a new track (moved), the one standing
+still within reach with the most similar pixel height is taken (never more than twice as tall or half as tall), and
+the level is compared as before. Containers whose centre is inside the pill box zone are ignored: the detector
+sometimes sees the pill box as a cup, and the hand touching it before a bite looked like a drink.
+
+The whole drink analyzer on the Charades skeletons (pose n) and objects (yolo26n from 0.05) of 1,064 videos, 8.6 hours,
+440 drinking actions; an event is right if it overlaps a drinking action within 2 s:
+
+| Rule | Drinking actions caught | Events | Right | Wrong per hour |
+|---|---|---|---|---|
+| before (container seen at the head) | 253 | 531 | 243 (46%) | 33.6 |
+| now (also: picked up and still away) | 265 | 561 | 255 (45%) | 35.7 |
+| only the new path (picked up, never seen at the head) | | 36 | 17 (47%) | 2.2 |
+
+Seeing the container at the head did not make a sip more likely to be right (45-46% with it, 47% without), so it does
+not raise the confidence. In Charades the level cannot be measured (no images stored), so only the timing is checked
+here; the public Intel `bottle-detection` video has nobody drinking, so no sip can start there.
+
+## Medication: pill box next to the plate (second home test, 9 December 2026)
+
+In the second home test the pill box stood right next to the plate. The real pill was missed because no grab was
+recorded: the hand went into the open top of the box, above the drawn zone (the zone covered the lower half of the
+box), and with the forearm pointing at the camera the hand point (wrist + 0.4 forearm) stayed 45-60 px above even the
+zone enlarged 1.5 times. The waiting event did not block it (grabs and waiting events are separate). The false
+medication was a bite: the hand passed over the enlarged zone for one frame and then went to the mouth.
+
+Now the fingers count too: points from the wrist along the forearm for the length of a hand, 0.42 shoulder widths
+(hand 0.108 and shoulders 0.259 of body height, Drillis and Contini 1966), because shoulders are not shortened when the
+arm points at the camera. And the hand has to stay on the pill box for at least 1 s (with pose gaps up to 0.6 s):
+taking a small item out of a tray takes people over 60 about 2 s each, between reaching, taking, carrying and
+releasing (Purdue Pegboard, 12-14 pins in 30 s, Desrosiers et al. 1995); a hand on its way to the plate stays over the
+box for a frame or two. Replaying the recording only as a pass/fail check: the bite is no longer a grab, and the real
+grab is found (hand on the box from 17:20:19 for more than 1 s, box seen opened).
+
 ## Meals: at the table, bites, new food (9 December 2026)
 
 "At the table" is now a hand point or a hip inside the table zone, outside the pill box zone enlarged 1.5 times (the
@@ -345,6 +417,14 @@ the rule sees 5.7 gestures a minute while people eat (25,558 s of "eating" label
 or work at a table without eating, drinking or taking medicine (5,800 s). Bites alone barely separate a meal from
 sitting at the table; the new food on the table does. Not checked on a real meal video: there is no public video of
 a whole meal filmed by a fixed camera with labels.
+
+Owner decision after the second home test: food that was already on the table also counts if it goes down during
+the bites (the plate was in the photo of the empty table, and changing the zones had restarted that photo). Without
+new food, from the first bite the plate model measures all the food on the table (visible food pixels over the whole
+zone, so a person in front of the food makes it look smaller, never bigger); at the end it must have gone down at
+least as much as the "half" category (35%). A pill box or a bottle that stays does not go down, so it does not count.
+In that test the meal still would not count: from the first bite (17:19:56) to leaving the table (17:21:40) it lasted
+1 minute 44 seconds, and a meal needs 2 minutes.
 
 ## Camera moved (9 December 2026)
 

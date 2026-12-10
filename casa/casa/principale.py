@@ -1180,6 +1180,22 @@ class Ricarica:
         fa = time.time() - self.controllo.ora_del_cambio
         return time.monotonic() - self.inizio - fa
 
+    def riga_del_diario(self, configurazione: ConfigurazioneCasa) -> dict:
+        """Per la modalità prova: quando sono state salvate le impostazioni, quando si applicano (anche sull'orologio
+        dei fotogrammi) e le zone nuove di ogni telecamera."""
+        salvate = None
+        if self.controllo.ora_del_cambio is not None:
+            ora = datetime.datetime.fromtimestamp(self.controllo.ora_del_cambio).astimezone()
+            salvate = ora.isoformat(timespec="milliseconds")
+        zone = {}
+        for telecamera in configurazione.telecamere:
+            zone[telecamera.id] = []
+            for zona in telecamera.zone:
+                zone[telecamera.id].append(zona.model_dump(mode="json"))
+        return {"ora_del_cambio": salvate,
+                "ora_applicata": datetime.datetime.now().astimezone().isoformat(timespec="milliseconds"),
+                "secondi": round(time.monotonic() - self.inizio, 3), "zone": zone}
+
     def applica(self, telecamere: list, percezione, cambio: CambioPosa | None, registro: RegistroLocale,
                 backend: Backend | None) -> list:
         """Le telecamere con le impostazioni nuove."""
@@ -1222,6 +1238,8 @@ class Ricarica:
                 telecamera.sorgente.ferma()
         self.configurazione = configurazione
         self.specialisti = specialisti
+        if diagnostica.diario is not None:
+            diagnostica.diario.ricarica(self.riga_del_diario(configurazione))
         file_locali = [self.scelte.configurazione, self.scelte.zone]
         self.controllo = ControlloImpostazioni(self.controllo.backend, configurazione.personalizzazione, file_locali)
         print("New settings in use.")
@@ -1388,10 +1406,21 @@ def main(argomenti: list | None = None) -> None:
     if scelte.apri_pagina and Path(scelte.configurazione).exists():
         print("Leave this window open: SAGE Home watches the cameras while it is open.")
         mostra_la_pagina(pagina, True)
+    # "Start SAGE Home" con le telecamere già collegate: si apre anche la web app, una volta (coordinatore, 09/12)
+    if not scelte.apri_pagina and Path(scelte.configurazione).exists():
+        apri_la_web_app()
     try:
         avvia(scelte, backend, pagina)
     finally:
         chiudi_pagina(pagina)
+
+
+def apri_la_web_app() -> None:
+    """La web app nel browser, se sage.env ne ha l'indirizzo (INDIRIZZO_WEB_APP, lo scrive la web app)."""
+    indirizzo = os.environ.get("INDIRIZZO_WEB_APP")
+    if indirizzo:
+        print("The SAGE web app opens in the browser.")
+        webbrowser.open(indirizzo)
 
 
 def avvia(scelte: argparse.Namespace, backend: Backend | None, pagina) -> None:

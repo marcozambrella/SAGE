@@ -54,6 +54,7 @@ function scaricaFile(nome: string, testo: string) {
   URL.revokeObjectURL(indirizzo);
 }
 
+// L'indirizzo della web app: SAGE Home la apre quando parte (coordinatore, 09/12).
 function testoSageEnv(token: string): string {
   return (
     "# SAGE Home: the address of the SAGE server and the token of your home. Keep this file private.\n" +
@@ -62,7 +63,10 @@ function testoSageEnv(token: string): string {
     "\n" +
     "TOKEN_CASA=" +
     token +
-    "\n"
+    "\n" +
+    "INDIRIZZO_WEB_APP=" +
+    window.location.origin +
+    "/\n"
   );
 }
 

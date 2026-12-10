@@ -12,7 +12,7 @@ import pytest
 
 from contratti.configurazione import ConfigurazioneCasa, Personalizzazione
 
-from casa import sorgenti
+from casa import diagnostica, sorgenti
 from casa.configurazione import aggiungi_zone, leggi_configurazione
 from casa.impostazioni import ControlloImpostazioni
 from casa.percezione import Osservazione
@@ -21,7 +21,8 @@ from casa.principale import (FOTOGRAMMI_IN_MEMORIA, Ricarica, Specialisti, Telec
 from casa.registro import RegistroLocale
 from casa.segni import RilevatoreSegni
 from casa.sorgenti import Fotogramma
-from test_casa_sorgenti import AperturaFinta, CatturaFinta, attese_brevi  # noqa: F401 (fixture)
+from test_casa_sorgenti import (AperturaFinta, CatturaFinta, OrologioFinto, aspetta_che_cada,  # noqa: F401
+                                attese_brevi)
 from test_casa_standby import GIORNO, SOGGIORNO
 
 
@@ -51,14 +52,18 @@ def configurazione_dal_vivo() -> ConfigurazioneCasa:
 
 def test_analisi_lenta_non_perde_fotogrammi_e_cancella_i_file(monkeypatch, attese_brevi, tmp_path):  # noqa: F811
     # 2 s di video a 100 al secondo (arrivati a gruppi di 10): se ne salvano 20, a 0,1 s secondo il PTS. L'analisi
-    # di un fotogramma dura 0,3 s, più del doppio del ritmo: resta indietro ma li prende tutti, in ordine
-    catture = [CatturaFinta(0, 200, passo_ms=10, gruppo=10), CatturaFinta(0, 0, aperta=False)]
+    # resta indietro di tutto il video (la cattura finisce prima che cominci, con l'orologio finto: il test non
+    # dipende da quanto è veloce il PC) ma li prende tutti, in ordine
+    orologio = OrologioFinto()
+    monkeypatch.setattr(sorgenti, "time", orologio)
+    catture = [CatturaFinta(0, 200, passo_ms=10, gruppo=10, orologio=orologio), CatturaFinta(0, 0, aperta=False)]
     monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta(catture).apri)
     cartella = tmp_path / "fotogrammi"
     monkeypatch.setattr(sorgenti, "CARTELLA_FOTOGRAMMI", cartella)
-    telecamere = prepara_telecamere(configurazione_dal_vivo(), 10, Specialisti(), False)
+    telecamere = prepara_telecamere(configurazione_dal_vivo(), 10, Specialisti(), False, orologio.monotonic())
     telecamera = telecamere[0]
-    percezione = PercezioneLenta(GIORNO, 0.3)
+    aspetta_che_cada(telecamera.sorgente)
+    percezione = PercezioneLenta(GIORNO, 0.0)
     registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
     secondi_letti = []
     massimo_in_attesa = 0
@@ -260,6 +265,7 @@ def test_ricarica_vera_tiene_coda_e_tracker_e_cambia_le_zone(monkeypatch, attese
     registro = RegistroLocale(str(tmp_path / "registro.sqlite3"))
     nuove = []
     ancora = []
+    diagnostica.diario = diagnostica.Diario(tmp_path / "prova", False)
     try:
         # la famiglia disegna il letto: stessa telecamera, stessa coda e stesso tracker, zone nuove
         letto = {"id": "letto", "tipo": "letto", "punti": [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]}
@@ -271,6 +277,15 @@ def test_ricarica_vera_tiene_coda_e_tracker_e_cambia_le_zone(monkeypatch, attese
         assert not nuove[0].sorgente.fermo.is_set()
         assert nuove[0].tracker == "tracker di prima"
         assert len(nuove[0].analizzatori[0].letti) == 1
+        # modalità prova (coordinatore, 09/12): una riga con quando sono state salvate, quando applicate e le zone
+        righe = (tmp_path / "prova" / "ricariche.jsonl").read_text().splitlines()
+        assert len(righe) == 1
+        riga = json.loads(righe[0])
+        salvate = datetime.datetime.fromisoformat(riga["ora_del_cambio"])
+        applicate = datetime.datetime.fromisoformat(riga["ora_applicata"])
+        assert (applicate - salvate).total_seconds() == pytest.approx(2, abs=0.5)
+        assert riga["secondi"] >= 0
+        assert riga["zone"]["soggiorno"] == [letto]
         # indirizzo cambiato: la telecamera si riapre e la vecchia si ferma
         scrivi_le_impostazioni(tmp_path, "rtsp://telecamera-finta/stream2", [letto])
         ancora = ricarica.applica(nuove, PercezioneLenta(GIORNO, 0.0), None, registro, None)
@@ -279,6 +294,7 @@ def test_ricarica_vera_tiene_coda_e_tracker_e_cambia_le_zone(monkeypatch, attese
         assert ancora[0].tracker is None   # PercezioneLenta: tracker nuovo (None)
         assert "New settings in use." in capsys.readouterr().out
     finally:
+        diagnostica.diario = None
         for telecamera in telecamere + nuove + ancora:
             telecamera.sorgente.ferma()
         registro.chiudi()

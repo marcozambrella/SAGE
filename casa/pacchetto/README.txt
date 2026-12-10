@@ -12,6 +12,7 @@ How to start
    The first time it downloads what it needs (about 1 GB, 5 to 20 minutes). Then a page opens in the browser:
    connect each camera, draw its zones and press Save. SAGE Home then starts by itself.
 3. Leave the window open and the computer on.
+   From then on, Start SAGE Home also opens the SAGE web app in the browser.
 
 To change the cameras later, double-click "Connect cameras" (it also starts SAGE Home if it is off): SAGE Home uses
 the changes right away.

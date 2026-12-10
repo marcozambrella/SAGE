@@ -173,9 +173,26 @@ def test_la_fruttiera_del_tavolo_vuoto_non_e_un_pasto():
     assert scena(sequenza) == []
 
 
-def test_senza_foto_del_tavolo_vuoto_nessun_pasto():
-    # a tavola già dal primo fotogramma: non si sa che cosa sul tavolo è nuovo
-    assert scena(mangia(24, 18, [PIATTO, PIZZA]) + ripeti(None, 6, 10, [PIATTO])) == []
+def test_senza_foto_del_tavolo_vuoto_conta_il_cibo_che_scende():
+    # a tavola già dal primo fotogramma: non si sa che cosa sul tavolo è nuovo, ma il cibo scende da 24 a 8 righe
+    # durante i bocconi (67%, almeno "meta"): è un pasto (Marco, 09/12). Il rilevatore non conta (niente di nuovo)
+    eventi = scena(mangia(24, 18, [PIATTO, PIZZA]) + ripeti(None, 8, 10, [PIATTO]))
+    assert len(eventi) == 1
+    assert eventi[0].valori.quanto_mangiato == "meta"
+    assert eventi[0].confidenza == pytest.approx(0.8)
+    # il cibo resta com'era (o scende meno di un terzo): seduta a tavola, non un pasto
+    assert scena(mangia(24, 18, [PIATTO, PIZZA]) + ripeti(None, 24, 10, [PIATTO])) == []
+    assert scena(mangia(24, 18, [PIATTO, PIZZA]) + ripeti(None, 18, 10, [PIATTO])) == []
+
+
+def test_il_piatto_della_foto_del_vuoto_che_scende_e_un_pasto():
+    # seconda prova a casa, 09/12: il piatto era già sul tavolo nella foto del tavolo vuoto. Non è nuovo, ma durante
+    # i bocconi scende da 24 a 0 righe: è un pasto, mangiato tutto
+    sequenza = (ripeti(None, 24, 7, [PIATTO, PIZZA]) + mangia(24, 10, [PIATTO, PIZZA]) + mangia(0, 8, [PIATTO])
+                + ripeti(None, 0, 10, [PIATTO]))
+    eventi = scena(sequenza)
+    assert len(eventi) == 1
+    assert eventi[0].valori.quanto_mangiato == "tutto"
 
 
 def test_pasto_ancora_in_corso_a_fine_video():

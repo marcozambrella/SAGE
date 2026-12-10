@@ -19,7 +19,7 @@ from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
 from casa.percezione import Oggetto, Osservazione, Persona
 from casa.principale import PESI_FARMACI
 from casa.riconoscimento_farmaci import RiconoscitoreFarmaci, crea_riconoscitore
-from casa.scheletro import mani
+from casa.scheletro import mani, mano_alla_bocca
 
 ROMA = ZoneInfo("Europe/Rome")
 INIZIO = datetime.datetime(2026, 12, 1, 8, 0, tzinfo=ROMA)
@@ -374,6 +374,42 @@ def test_punto_della_mano_nel_portapillole_allargato():
     assert eventi_coi_secondi(giu + [con_gomito([128, 110], None)] * 2 + bocca) == []
     # polso in 137 senza gomito: fuori dalla zona (140) ma dentro quella allargata
     assert len(eventi_coi_secondi(giu + [con_gomito([137, 110], None)] * 2 + bocca)) == 1
+
+
+def test_le_dita_nel_portapillole_con_l_avambraccio_corto():
+    # seconda prova a casa, 09/12: il braccio va verso la telecamera, l'avambraccio visto è corto (10 px) e il punto
+    # della mano (92) resta sopra la zona allargata (95); le dita, lunghe 0,42 × 40 px di spalle, arrivano a 104.8,
+    # dentro il portapillole: è una presa
+    giu = [persona("giu")] * 3
+    bocca = [persona("bocca")] * 2
+    assert len(eventi_coi_secondi(giu + [con_gomito([150, 88], [150, 78])] * 2 + bocca)) == 1
+    # senza il gomito non si sa dove vanno le dita: conta solo il polso, fuori
+    assert eventi_coi_secondi(giu + [con_gomito([150, 88], None)] * 2 + bocca) == []
+
+
+def test_alla_bocca_seduto_dietro_il_tavolo():
+    # seconda prova a casa, 09/12: il box finisce al tavolo (alto 100 px, spalle larghe 40). La pillola alla bocca con
+    # la testa all'indietro: polso a 30 px dal naso, 0,3 altezze del box ma meno di una larghezza di spalle
+    keypoint = np.zeros((17, 3), np.float32)
+    keypoint[0] = [100, 30, 0.9]
+    keypoint[5] = [80, 50, 0.9]
+    keypoint[6] = [120, 50, 0.9]
+    keypoint[10] = [100, 60, 0.9]
+    seduta = Persona(1, np.array([70, 10, 130, 110], np.float32), 0.9, keypoint)
+    assert mano_alla_bocca(seduta)
+    # polso a 45 px: più di una larghezza di spalle e di 0,25 altezze, non è alla bocca
+    keypoint[10] = [100, 75, 0.9]
+    assert not mano_alla_bocca(seduta)
+
+
+def test_la_mano_che_passa_sopra_il_portapillole_non_e_una_presa():
+    # seconda prova a casa, 09/12: il piatto accanto al portapillole, la mano ci passa sopra per un fotogramma e poi
+    # va alla bocca (un boccone): non è una presa. Ci deve restare almeno 1 s
+    giu = [persona("giu")] * 3
+    bocca = [persona("bocca")] * 2
+    assert eventi_coi_secondi(giu + [persona("portapillole")] + bocca) == []
+    assert eventi_coi_secondi(giu + [persona("portapillole")] + [persona("giu")] + bocca) == []
+    assert len(eventi_coi_secondi(giu + [persona("portapillole")] * 2 + bocca)) == 1
 
 
 def test_la_presa_passa_alla_traccia_nuova():

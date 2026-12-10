@@ -61,6 +61,17 @@ PTS_AVANTI_MASSIMO = 5.0
 # al secondo, e a 15 al secondo l'ora andava al 60% dell'orologio, cioè 6 fotogrammi salvati al secondo invece di 10
 # (prova a mano del 09/12). Per loro vale l'orologio.
 PREFISSI_SENZA_PTS = ("http://", "https://")
+# Il PTS va come l'orologio? Ogni SECONDI_CONTROLLO_PTS il passo tipico del PTS (la mediana dei passi) si confronta con
+# il tempo medio tra due fotogrammi arrivati. Seconda prova a casa (09/12, Tapo a 15 al secondo, 6,4 salvati al
+# secondo invece di 10): nei nomi dei file un buco di 0,4 s ogni secondo, cioè il PTS avanzava di 40 ms a fotogramma
+# invece di 67 (ffmpeg suppone 25 al secondo) e tornava giusto a ogni gruppo di immagini; le durate erano corte di un
+# terzo. La media dei passi era giusta, la mediana no. Diversi di più di TOLLERANZA_PTS: vale l'orologio fino alla
+# prossima connessione. Il 30% lascia passare il thread fermo 3 s su 10 (PC occupato).
+SECONDI_CONTROLLO_PTS = 10.0
+TOLLERANZA_PTS = 0.3
+# Fotogrammi arrivati a gruppi (Wi-Fi, PC occupato): la griglia recupera i punti saltati fino a tanto indietro tenendo
+# fotogrammi di fila (un gruppo dalla rete è di pochi fotogrammi); più indietro riparte dal fotogramma
+SECONDI_DI_RECUPERO = 0.3
 # Limiti del disco: sotto tanti GB liberi o sopra tanti GB di arretrato non si salva più (un buco nel video, detto
 # una volta sola) finché non torna lo spazio
 GB_LIBERI_MINIMI = 10
@@ -239,6 +250,9 @@ class FlussoDalVivo:
         self.ultimo_pts = None
         self.ultimi_secondi = 0.0
         self.pts_buono = usa_il_pts(sorgente)   # False se il PTS non segue l'orologio, fino alla prossima connessione
+        self.inizio_controllo = None     # orologio del primo fotogramma del controllo del PTS in corso
+        self.arrivi_controllo = 0
+        self.passi_controllo = []        # passi del PTS nel controllo in corso
         self.pixel = ControlloPixel()
         self.numero = 0                  # fotogrammi salvati: il numero nel nome del file
         self.arrivati = 0                # fotogrammi letti dalla telecamera
@@ -281,6 +295,7 @@ class FlussoDalVivo:
             # dopo una riconnessione il PTS riparte da capo: il tempo si riaggancia all'orologio
             self.ancora_pts = None
             self.pts_buono = usa_il_pts(self.sorgente)
+            self.inizio_controllo = None
             with self.serratura:
                 self.statistiche["riconnessioni"] = self.statistiche["riconnessioni"] + 1
         self.cattura.release()
@@ -291,6 +306,8 @@ class FlussoDalVivo:
         arrotondati al millesimo (come nel nome del file: la modalità prova li rilegge uguali)."""
         adesso = time.monotonic() - self.inizio
         pts = self.cattura.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+        if self.pts_buono:
+            self.controlla_il_pts(adesso, pts)
         secondi = adesso
         dal_pts = False
         if self.pts_buono and self.ancora_pts is not None and pts > self.ultimo_pts:
@@ -314,6 +331,28 @@ class FlussoDalVivo:
         self.ultimi_secondi = secondi
         return round(secondi, 3)
 
+    def controlla_il_pts(self, adesso: float, pts: float) -> None:
+        """Ogni SECONDI_CONTROLLO_PTS: il passo tipico del PTS contro il tempo medio tra due arrivi. Se sono troppo
+        diversi il PTS non segue l'orologio: pts_buono False fino alla prossima connessione."""
+        if self.inizio_controllo is None:
+            self.inizio_controllo = adesso
+            self.arrivi_controllo = 0
+            self.passi_controllo = []
+            return
+        self.arrivi_controllo = self.arrivi_controllo + 1
+        if pts > self.ultimo_pts:
+            self.passi_controllo.append(pts - self.ultimo_pts)
+        durata = adesso - self.inizio_controllo
+        if durata < SECONDI_CONTROLLO_PTS:
+            return
+        self.inizio_controllo = None
+        if len(self.passi_controllo) == 0:
+            return  # PTS fermo: l'ora viene già dall'orologio
+        tra_due_arrivi = durata / self.arrivi_controllo
+        passo_pts = statistics.median(self.passi_controllo)
+        if abs(passo_pts / tra_due_arrivi - 1) > TOLLERANZA_PTS:
+            self.pts_buono = False
+
     def tieni_se_e_il_turno(self) -> None:
         """Il fotogramma appena preso con grab(): se è sulla griglia si decodifica, si controllano i pixel, si salva
         e va in coda. Gli altri non si decodificano nemmeno."""
@@ -325,9 +364,9 @@ class FlussoDalVivo:
         if not riuscito:
             return
         self.prossimo_secondo = self.prossimo_secondo + self.passo
-        # primo fotogramma, telecamera più lenta di fps o dopo un buco: la griglia riparte da questo fotogramma,
-        # altrimenti il prossimo arriverebbe subito dopo
-        if self.prossimo_secondo <= secondi + 0.001:
+        # primo fotogramma, telecamera più lenta di fps o dopo un buco più lungo di SECONDI_DI_RECUPERO: la griglia
+        # riparte da questo fotogramma, altrimenti i prossimi si terrebbero tutti
+        if self.numero == 0 or self.prossimo_secondo <= secondi - SECONDI_DI_RECUPERO:
             self.prossimo_secondo = secondi + self.passo
         cambiata = self.pixel.guarda(immagine, secondi)
         if not self.c_e_spazio():
