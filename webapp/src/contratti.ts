@@ -423,6 +423,8 @@ export interface Casa {
   // Quanto è indietro l'analisi di SAGE Home e quando l'ha detto (ISO); null se mai.
   ritardo_secondi: number | null;
   ritardo_aggiornato: string | null;
+  // id delle telecamere da cui SAGE Home non riceve video (Marco, 10/12), all'ora di ritardo_aggiornato.
+  telecamere_senza_video: string[];
 }
 
 export interface TokenProgramma {

@@ -1133,6 +1133,16 @@ def tutte_finite(telecamere: list) -> bool:
     return True
 
 
+def telecamere_senza_video(telecamere: list) -> list[str]:
+    """Gli id delle telecamere dal vivo che non mandano video (Marco, 10/12: la web app lo dice alla famiglia)."""
+    adesso = time.monotonic()
+    senza_video = []
+    for telecamera in telecamere:
+        if isinstance(telecamera.sorgente, FlussoDalVivo) and telecamera.sorgente.senza_video(adesso):
+            senza_video.append(telecamera.id)
+    return senza_video
+
+
 def scrivi_la_cattura(telecamere: list) -> None:
     """Una riga di cattura.jsonl per ogni telecamera dal vivo (modalità prova e diagnostica)."""
     adesso = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
@@ -1309,7 +1319,7 @@ def elabora(telecamere: list, percezione, registro: RegistroLocale, backend: Bac
         avviso.guarda(ritardo, time.monotonic())
         if backend is not None and time.monotonic() - ultimo_lotto >= SECONDI_TRA_LOTTI:
             invia_in_sospeso(registro, backend, False)
-            backend.invia_stato(ritardo)
+            backend.invia_stato(ritardo, telecamere_senza_video(telecamere))
             ultimo_lotto = time.monotonic()
         if secondi_del_cambio is None and ricarica is not None and ricarica.cambiate():
             print("Settings or cameras changed: SAGE Home uses the new ones from the moment they were saved.")

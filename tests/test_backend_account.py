@@ -229,6 +229,13 @@ def test_ritardo_del_programma_nella_casa(client, tmp_path):
     assert casa["ritardo_secondi"] == 154.5
     assert casa["ritardo_aggiornato"] is not None
     assert casa["ultimo_contatto"] is not None
+    assert casa["telecamere_senza_video"] == []
+    # una telecamera che non manda video (Marco, 10/12), poi di nuovo tutte a posto
+    stato = {"ritardo_secondi": 0, "telecamere_senza_video": ["telecamera-salotto"]}
+    client.post("/programma-casa/stato", json=stato, headers=programma)
+    assert client.get("/casa", headers=sessione).json()["telecamere_senza_video"] == ["telecamera-salotto"]
+    client.post("/programma-casa/stato", json={"ritardo_secondi": 0}, headers=programma)
+    assert client.get("/casa", headers=sessione).json()["telecamere_senza_video"] == []
     assert client.post("/programma-casa/stato", json={"ritardo_secondi": -1}, headers=programma).status_code == 422
     assert client.post("/programma-casa/stato", json={"ritardo_secondi": 1}).status_code == 401
 

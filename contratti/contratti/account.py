@@ -61,12 +61,17 @@ class Casa(BaseModel):
     # analizzano in ordine, nei momenti affollati con un po' di ritardo). None: mai detto.
     ritardo_secondi: float | None = None
     ritardo_aggiornato: AwareDatetime | None = None
+    # Le telecamere da cui SAGE Home non riceve video (id), all'ora di ritardo_aggiornato (Marco, 10/12: la web app
+    # deve avvisare se la telecamera non è collegata).
+    telecamere_senza_video: list[str] = []
 
 
 class StatoProgramma(BaseModel):
     """Il programma di casa lo manda ogni minuto (POST /programma-casa/stato)."""
 
     ritardo_secondi: float = Field(ge=0)
+    # id delle telecamere che non mandano video da almeno 30 s (spente, fuori dal Wi-Fi, password cambiata)
+    telecamere_senza_video: list[str] = []
 
 
 class UnisciCasa(BaseModel):

@@ -577,3 +577,14 @@ def test_video_registrato_dice_i_secondi_del_prossimo_senza_perderlo(tmp_path):
     assert numero == 10
     assert video.prossimi_secondi() is None
     assert video.finita
+
+
+def test_senza_video_dopo_30_secondi_o_se_caduta():
+    # Marco, 10/12: la web app avvisa se la telecamera non manda video; anche una lettura bloccata senza errore
+    flusso = FlussoDalVivo.__new__(FlussoDalVivo)
+    flusso.persa = False
+    flusso.ultimo_arrivo = 100.0
+    assert not flusso.senza_video(120.0)
+    assert flusso.senza_video(131.0)
+    flusso.persa = True
+    assert flusso.senza_video(101.0)

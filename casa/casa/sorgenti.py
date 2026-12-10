@@ -35,6 +35,8 @@ PREFISSI_DAL_VIVO = ("rtsp://", "rtsps://", "http://", "https://")
 # Riconnessione di un flusso dal vivo caduto: attesa che raddoppia a ogni tentativo, al massimo un minuto.
 ATTESA_MINIMA_SECONDI = 1.0
 ATTESA_MASSIMA_SECONDI = 60.0
+# senza fotogrammi da tanto la telecamera è "senza video" per la web app (Marco, 10/12)
+SECONDI_SENZA_VIDEO = 30.0
 # Decodifica con un filo solo: OpenCV di base ne usa uno per core, che su un video 1080p a 30 al secondo costano
 # 0,26 s di CPU per secondo di video (decodifica e conversione in BGR) invece di 0,10. I pixel sono gli stessi (FFmpeg
 # decodifica uguale con qualunque numero di fili). Pesa soprattutto in standby, dove la decodifica è quasi tutto.
@@ -257,6 +259,8 @@ class FlussoDalVivo:
         self.numero = 0                  # fotogrammi salvati: il numero nel nome del file
         self.arrivati = 0                # fotogrammi letti dalla telecamera
         self.persa = False               # caduta e non ancora ricollegata
+        # l'ultimo fotogramma letto (time.monotonic()): anche una lettura bloccata senza errore vuol dire niente video
+        self.ultimo_arrivo = time.monotonic()
         self.finita = False              # resta False: c'è solo per avere la stessa interfaccia di VideoRegistrato
         self.in_attesa = deque()         # (Fotogramma, byte del file) in ordine di cattura
         self.byte_in_attesa = 0
@@ -281,6 +285,7 @@ class FlussoDalVivo:
                 elif self.arrivati == 0:
                     print(self.nome + ": connected.")
                 self.arrivati = self.arrivati + 1
+                self.ultimo_arrivo = time.monotonic()
                 self.tieni_se_e_il_turno()
                 continue
             # caduta (o riapertura non riuscita): si chiude, si aspetta e si riprova
@@ -441,6 +446,10 @@ class FlussoDalVivo:
         """Il fotogramma è uscito dalla memoria dell'analisi: il suo file non serve più (in modalità prova si tiene,
         diagnostica.py)."""
         diagnostica.lascia_fotogramma(Path(fotogramma.percorso))
+
+    def senza_video(self, adesso: float) -> bool:
+        """Nessun fotogramma da SECONDI_SENZA_VIDEO (o caduta): la web app avvisa la famiglia (Marco, 10/12)."""
+        return self.persa or adesso - self.ultimo_arrivo > SECONDI_SENZA_VIDEO
 
     def statistiche_del_minuto(self) -> dict:
         """Fotogrammi salvati e saltati, tempi medi di codifica e scrittura, riconnessioni e scarto degli intervalli

@@ -76,7 +76,7 @@ clienti lo genera la web app (`POST /casa/token-programma`) e finisce nel file `
 | GET | `/programma-casa/personalizzazione` | → `Personalizzazione` della casa (404 se la famiglia non l'ha ancora fatta): per i clienti, che non l'hanno nel file locale; il programma la riscarica ogni 5 minuti, e ogni richiesta aggiorna l'ultimo contatto della casa (segno di vita) |
 | GET | `/programma-casa/foto-farmaci/{foto_id}` | → JPEG della foto del farmaco (404 se non c'è) |
 | POST | `/programma-casa/eventi` | `list[Evento]` **grezzi** (una telecamera e un analizzatore ciascuno) → `{ricevuti, nuovi}`; un `id` già visto nella stessa casa viene ignorato; gli urgenti creano subito un avviso |
-| POST | `/programma-casa/stato` | `StatoProgramma{ritardo_secondi}` → 204, ogni minuto: quanto è indietro l'analisi (i fotogrammi si salvano sul disco e si analizzano in ordine, Marco 08/12); aggiorna anche l'ultimo contatto. La web app lo legge in `Casa.ritardo_secondi` / `ritardo_aggiornato` |
+| POST | `/programma-casa/stato` | `StatoProgramma{ritardo_secondi, telecamere_senza_video}` → 204, ogni minuto: quanto è indietro l'analisi (i fotogrammi si salvano sul disco e si analizzano in ordine, Marco 08/12); aggiorna anche l'ultimo contatto. La web app lo legge in `Casa.ritardo_secondi` / `ritardo_aggiornato` / `telecamere_senza_video` (id delle telecamere senza video da 30 s, Marco 10/12) |
 
 Novità dei contratti (Marco, 08/12):
 - `Personalizzazione.unita`: `"metrico"` (predefinito) o `"usa"` (once liquide, orario a 12 ore, date mese/giorno). I dati restano in ml: si converte solo a video e negli input, anche nei testi degli avvisi del backend.

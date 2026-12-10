@@ -223,6 +223,7 @@ def casa_pubblica(archivio: ArchivioDatabase, casa_id: int) -> Casa:
         ultimo_contatto=riga.ultimo_contatto,
         ritardo_secondi=riga.ritardo_secondi,
         ritardo_aggiornato=riga.ritardo_aggiornato,
+        telecamere_senza_video=riga.telecamere_senza_video,
     )
 
 
@@ -780,7 +781,7 @@ def ricevi_stato(
     casa_id: Annotated[int, Depends(casa_del_programma)],
 ) -> Response:
     """Ogni minuto il programma di casa dice quanto è indietro l'analisi (Marco, 08/12): la web app lo mostra."""
-    request.app.state.archivio.segna_ritardo(casa_id, stato.ritardo_secondi, adesso())
+    request.app.state.archivio.segna_ritardo(casa_id, stato.ritardo_secondi, stato.telecamere_senza_video, adesso())
     return Response(status_code=204)
 
 

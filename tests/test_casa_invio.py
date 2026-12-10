@@ -242,14 +242,15 @@ def test_a_lotti(tmp_path, indirizzo_backend):
 def test_stato_del_programma(indirizzo_backend, capsys):
     # ogni minuto quanto è indietro l'analisi (Marco, 08/12): il backend risponde 204 senza contenuto
     backend = Backend(indirizzo_backend, TOKEN)
-    assert backend.invia_stato(154.46)
+    # e le telecamere che non mandano video (Marco, 10/12)
+    assert backend.invia_stato(154.46, ["telecamera-salotto"])
     richiesta = BackendFinto.richieste[0]
     assert richiesta["percorso"] == "/programma-casa/stato"
-    assert richiesta["corpo"] == {"ritardo_secondi": 154.5}
+    assert richiesta["corpo"] == {"ritardo_secondi": 154.5, "telecamere_senza_video": ["telecamera-salotto"]}
     assert richiesta["autorizzazione"] == "Bearer " + TOKEN
     assert "No connection" not in capsys.readouterr().out
     # un ritardo negativo o NaN non ferma mai SAGE Home: si manda 0
-    assert backend.invia_stato(-0.3)
-    assert backend.invia_stato(float("nan"))
-    assert BackendFinto.richieste[-2]["corpo"] == {"ritardo_secondi": 0.0}
-    assert BackendFinto.richieste[-1]["corpo"] == {"ritardo_secondi": 0.0}
+    assert backend.invia_stato(-0.3, [])
+    assert backend.invia_stato(float("nan"), [])
+    assert BackendFinto.richieste[-2]["corpo"] == {"ritardo_secondi": 0.0, "telecamere_senza_video": []}
+    assert BackendFinto.richieste[-1]["corpo"] == {"ritardo_secondi": 0.0, "telecamere_senza_video": []}

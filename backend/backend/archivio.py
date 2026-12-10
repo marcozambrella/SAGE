@@ -15,8 +15,9 @@ Si apre una connessione nuova per ogni operazione: niente connessioni condivise 
 connessioni scadute quando Neon si sospende dopo qualche minuto senza query.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import datetime
+import json
 import sqlite3
 
 import psycopg
@@ -91,7 +92,8 @@ TABELLA_ESISTE_POSTGRES = (
 )
 # Dal 08/12 l'abitazione tiene anche il ritardo dell'analisi del programma di casa (Marco: fotogrammi su disco,
 # analizzati in ordine): le colonne si aggiungono ai database creati prima (aggiungi_colonne_ritardo).
-COLONNE_RITARDO = [("ritardo_secondi", "REAL"), ("ritardo_utc", "TEXT")]
+# Dal 10/12 anche le telecamere senza video, in JSON (Marco: la web app avvisa se la telecamera non è collegata).
+COLONNE_RITARDO = [("ritardo_secondi", "REAL"), ("ritardo_utc", "TEXT"), ("senza_video", "TEXT")]
 COLONNA_ESISTE_SQLITE = "SELECT name FROM pragma_table_info(?) WHERE name = ?"
 COLONNA_ESISTE_POSTGRES = (
     "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? "
@@ -123,8 +125,8 @@ NUOVO_ALLARME = (
 
 COLONNE_UTENTE = "SELECT id, email, nome, password, google_sub, casa_id FROM utenti"
 NUOVO_UTENTE = "INSERT INTO utenti (email, nome, password, google_sub) VALUES (?, ?, ?, ?) RETURNING id"
-COLONNE_CASA = ("SELECT id, codice_invito, impronta_token, ultimo_contatto_utc, ritardo_secondi, ritardo_utc "
-                "FROM abitazioni")
+COLONNE_CASA = ("SELECT id, codice_invito, impronta_token, ultimo_contatto_utc, ritardo_secondi, ritardo_utc, "
+                "senza_video FROM abitazioni")
 NUOVA_CASA = "INSERT INTO abitazioni (codice_invito) VALUES (?) RETURNING id"
 
 SALVA_FOTO_FARMACO = (
@@ -174,6 +176,7 @@ class RigaCasa:
     ultimo_contatto: datetime.datetime | None
     ritardo_secondi: float | None = None
     ritardo_aggiornato: datetime.datetime | None = None
+    telecamere_senza_video: list[str] = field(default_factory=list)
 
 
 def riga_utente(riga: tuple) -> RigaUtente:
@@ -187,8 +190,11 @@ def riga_casa(riga: tuple) -> RigaCasa:
     ritardo_aggiornato = None
     if riga[5] is not None:
         ritardo_aggiornato = momento_da_testo_utc(riga[5])
+    senza_video = []
+    if riga[6] is not None:
+        senza_video = json.loads(riga[6])
     return RigaCasa(id=riga[0], codice_invito=riga[1], impronta_token=riga[2], ultimo_contatto=ultimo_contatto,
-                    ritardo_secondi=riga[4], ritardo_aggiornato=ritardo_aggiornato)
+                    ritardo_secondi=riga[4], ritardo_aggiornato=ritardo_aggiornato, telecamere_senza_video=senza_video)
 
 
 class ArchivioDatabase:
@@ -488,10 +494,13 @@ class ArchivioDatabase:
         """L'ultima volta che il programma di casa ha mandato eventi: la web app dice se è collegato."""
         self.esegui("UPDATE abitazioni SET ultimo_contatto_utc = ? WHERE id = ?", (testo_utc(momento), casa_id))
 
-    def segna_ritardo(self, casa_id: int, ritardo_secondi: float, momento: datetime.datetime) -> None:
-        """Quanto è indietro l'analisi del programma di casa (lo manda ogni minuto): vale anche come contatto."""
-        self.esegui("UPDATE abitazioni SET ritardo_secondi = ?, ritardo_utc = ?, ultimo_contatto_utc = ? WHERE id = ?",
-                    (ritardo_secondi, testo_utc(momento), testo_utc(momento), casa_id))
+    def segna_ritardo(self, casa_id: int, ritardo_secondi: float, senza_video: list[str],
+                      momento: datetime.datetime) -> None:
+        """Quanto è indietro l'analisi del programma di casa e quali telecamere non mandano video (lo manda ogni
+        minuto): vale anche come contatto."""
+        self.esegui("UPDATE abitazioni SET ritardo_secondi = ?, ritardo_utc = ?, senza_video = ?, ultimo_contatto_utc = ? "
+                    "WHERE id = ?",
+                    (ritardo_secondi, testo_utc(momento), json.dumps(senza_video), testo_utc(momento), casa_id))
 
     def cancella_casa(self, casa_id: int) -> None:
         """Cancella la casa con tutti i suoi dati (quando se ne va l'ultimo familiare). Mai la casa demo."""

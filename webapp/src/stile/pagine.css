@@ -641,6 +641,16 @@
   color: var(--attenzione-testo);
 }
 
+/* Una telecamera senza video (Marco, 10/12): più seria del ritardo, la casa non è guardata */
+.striscia-senza-video {
+  color: var(--critico-testo);
+  background: var(--critico-fondo);
+}
+
+.striscia-senza-video .bolla-icona {
+  color: var(--critico-testo);
+}
+
 .titolo-passi {
   padding: var(--spazio-2) var(--spazio-1) 0;
 }

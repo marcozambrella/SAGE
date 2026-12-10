@@ -135,6 +135,19 @@ function minutiDiRitardo(casa: Casa): number {
   return Math.round(casa.ritardo_secondi / 60);
 }
 
+// Le telecamere senza video (Marco, 10/12: avvisare se la telecamera non è collegata): solo se SAGE Home l'ha detto
+// negli ultimi 5 minuti; se tace, lo stato in alto dice già che SAGE Home non si sente.
+function senzaVideo(casa: Casa): string[] {
+  if (casa.ritardo_aggiornato === null) {
+    return [];
+  }
+  const minutiDaAllora = (Date.now() - new Date(casa.ritardo_aggiornato).getTime()) / 60000;
+  if (minutiDaAllora > 5) {
+    return [];
+  }
+  return casa.telecamere_senza_video;
+}
+
 function TelecamereCasaCliente({ onCambiaUnita }: ProprietaCasa) {
   const unita = useUnita();
   const [personalizzazione, setPersonalizzazione] = useState<Personalizzazione | null>(null);
@@ -173,6 +186,13 @@ function TelecamereCasaCliente({ onCambiaUnita }: ProprietaCasa) {
   const telecamere = personalizzazione.telecamere;
   const stato = statoCollegamento(casa, personalizzazione.fuso_orario, unita);
   const ritardo = minutiDiRitardo(casa);
+  const idSenzaVideo = senzaVideo(casa);
+  const nomiSenzaVideo: string[] = [];
+  for (const telecamera of telecamere) {
+    if (idSenzaVideo.includes(telecamera.id)) {
+      nomiSenzaVideo.push(telecamera.nome);
+    }
+  }
 
   async function scaricaSageEnv() {
     if (casa !== null && casa.programma_collegato) {
@@ -217,6 +237,17 @@ function TelecamereCasaCliente({ onCambiaUnita }: ProprietaCasa) {
           <p>
             <strong>SAGE Home is {quanti(ritardo, "minute", "minutes")} behind</strong> (a busy moment). Nothing is
             lost: events will appear a little late.
+          </p>
+        </div>
+      )}
+      {nomiSenzaVideo.length > 0 && (
+        <div className="striscia-ritardo striscia-senza-video" role="alert">
+          <span className="bolla-icona" aria-hidden="true">
+            <Icona nome="avviso" />
+          </span>
+          <p>
+            <strong>No video from {nomiSenzaVideo.join(", ")}.</strong> Check that the camera is on and connected to the
+            home Wi-Fi. SAGE Home keeps trying by itself.
           </p>
         </div>
       )}
@@ -293,6 +324,11 @@ function TelecamereCasaCliente({ onCambiaUnita }: ProprietaCasa) {
                   <div style={{ minWidth: 0 }}>
                     <strong>{telecamera.nome}</strong>
                     <p className="testo-secondario testo-piccolo">{telecamera.stanza}</p>
+                    {idSenzaVideo.includes(telecamera.id) && (
+                      <p className="testo-piccolo" style={{ color: "var(--critico-testo)" }}>
+                        No video
+                      </p>
+                    )}
                   </div>
                 </li>
               ))}
