@@ -418,10 +418,9 @@ SAGE Home is running. Leave this window open and the computer on.
               Each time you start it, SAGE Home also opens the SAGE web app in the browser.
             </p>
             <p>
-              To start SAGE Home by itself when the computer turns on: on Windows press <kbd>Win</kbd>+<kbd>R</kbd>,
-              type <code>shell:startup</code> and put a shortcut to <code>Start SAGE Home.bat</code> in the folder
-              that opens; on a Mac open System Settings, General, Login Items and add
-              <code>Start SAGE Home.command</code>.
+              After the first start, SAGE Home starts by itself when the computer is switched on, and on Windows and
+              Mac it puts a <strong>SAGE Home</strong> icon on the desktop: double-click it to start SAGE Home or to
+              open the camera page.
             </p>
           </article>
         </div>
@@ -447,7 +446,11 @@ SAGE Home is running. Leave this window open and the computer on.
           <article class="scheda">
             <h3>Removing SAGE Home</h3>
             <p>
-              Close its window and delete the <code>sage-home</code> folder: everything SAGE Home installed is in there.
+              Close its window, delete the <code>sage-home</code> folder and the <strong>SAGE Home</strong> icon on the
+              desktop, then the file that starts it with the computer: on Windows press <kbd>Win</kbd>+<kbd>R</kbd>,
+              type <code>shell:startup</code> and delete <code>SAGE Home.bat</code>; on a Mac delete
+              <code>com.sage.home.plist</code> in your home folder, Library, LaunchAgents; on Linux delete
+              <code>~/.config/autostart/sage-home.desktop</code>.
             </p>
           </article>
         </div>

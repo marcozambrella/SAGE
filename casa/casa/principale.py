@@ -38,6 +38,7 @@ from casa import diagnostica
 from casa.agitazione import AnalizzatoreAgitazione
 from casa.aiuto import PORTA_PAGINA, aiuto, silenzia_avvisi, tieni_sveglio, trova_chiave
 from casa.alzata_notturna import AnalizzatoreAlzataNotturna, AnalizzatorePresenzaNotturna
+from casa.avvio_automatico import metti_avvio_automatico
 from casa.bagno import AnalizzatoreBagno
 from casa.bevuta import AnalizzatoreBevuta
 from casa.bottiglia_giorno import AnalizzatoreBottigliaGiorno
@@ -1384,6 +1385,8 @@ def main(argomenti: list | None = None) -> None:
                               "sage.env); mai per tarare soglie o allenare")
     lettore.add_argument("--diagnostica", action="store_true",
                          help="lo stesso registro della modalità prova, senza tenere i fotogrammi")
+    lettore.add_argument("--all-accensione", action="store_true",
+                         help="avviato all'accensione del computer (avvio_automatico.py): non apre la web app")
     lettore.add_argument("--apri-pagina", action="store_true",
                          help="apre nel browser la pagina delle telecamere (doppio clic Connect cameras)")
     scelte = lettore.parse_args(argomenti)
@@ -1416,9 +1419,14 @@ def main(argomenti: list | None = None) -> None:
     if scelte.apri_pagina and Path(scelte.configurazione).exists():
         print("Leave this window open: SAGE Home watches the cameras while it is open.")
         mostra_la_pagina(pagina, True)
-    # "Start SAGE Home" con le telecamere già collegate: si apre anche la web app, una volta (coordinatore, 09/12)
-    if not scelte.apri_pagina and Path(scelte.configurazione).exists():
+    # "Start SAGE Home" con le telecamere già collegate: si apre anche la web app, una volta (coordinatore, 09/12);
+    # all'accensione del computer no, è a casa della persona seguita
+    if not scelte.apri_pagina and not scelte.all_accensione and Path(scelte.configurazione).exists():
         apri_la_web_app()
+    # avvio all'accensione e icona sul desktop (Marco, 10/12), non in modalità prova: registrerebbe a ogni accensione
+    prova = scelte.prova or os.environ.get("MODALITA_PROVA", "") == "1"
+    if Path(scelte.configurazione).exists() and not prova:
+        metti_avvio_automatico(scelte.configurazione)
     try:
         avvia(scelte, backend, pagina)
     finally:
