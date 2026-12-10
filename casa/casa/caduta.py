@@ -12,7 +12,7 @@ tracker):
   busto è quasi orizzontale (70°, se la posa lo vede). Le due cose contro i falsi allarmi le ha scelte l'agente di
   allenamento sui dati pubblici (25/11). Le cadute non fanno passare a 10 fotogrammi al secondo: una volta caduta la
   persona resta a terra e si vede lo stesso (Marco, 25/11).
-- senza conferma l'allarme parte lo stesso se resta a terra 30 s, anche senza la caduta rapida (coordinatore, 09/12:
+- senza conferma l'allarme parte lo stesso se resta a terra 15 s (Marco 10/12; prima 30), anche senza la caduta rapida (coordinatore, 09/12:
   chi scivola giù piano, o è già a terra quando la telecamera lo vede, prima non dava mai l'allarme). Senza pesi del
   classificatore basta la geometria per la caduta rapida;
 - corpo tagliato dal bordo dell'immagine (coordinatore, 09/12): il box non dice più com'è la persona, conta solo il
@@ -48,7 +48,7 @@ SECONDI_CADUTA_RAPIDA = 3.0
 SECONDI_A_TERRA = 2.0
 SECONDI_RIALZATO = 3.0             # non più a terra da tanto: si è rialzato
 SECONDI_TRACCIA_DIMENTICATA = 60.0
-SECONDI_A_TERRA_SENZA_CONFERMA = 30.0
+SECONDI_A_TERRA_SENZA_CONFERMA = 15.0  # Marco, 10/12: 30 s erano troppi
 # con la conferma del classificatore l'allarme parte solo con il busto ad almeno 70° ("a terra" resta 60°): sul test
 # pubblico i falsi allarmi scendono da 16 a 8 all'ora con la posa n e da 20 a 8 con la s, perdendo una caduta su 39
 # con la s (agente di allenamento, 25/11, insieme alle 3 finestre di fila in principale.py)
@@ -60,7 +60,7 @@ SECONDI_STESSO_ALLARME = 10.0      # allarmi o conferme sicure della stessa pers
 # cadute: a casa, dove cadere è raro, la precisione vera è più bassa.
 CONFIDENZA_CONFERMATA = 0.91             # caduta rapida + conferma del classificatore: 29 giusti su 31
 CONFIDENZA_CLASSIFICATORE_SICURO = 0.94  # il classificatore molto sicuro da solo: 29 giusti su 30
-# a terra da 30 s senza conferma, o senza classificatore: nessun allarme così nei filmati pubblici (troppo corti),
+# a terra da 15 s senza conferma, o senza classificatore: nessun allarme così nei filmati pubblici (troppo corti),
 # quindi nessuna prova: (0 + 1) / (0 + 2)
 CONFIDENZA_SENZA_CONFERMA = 0.5
 # isteresi su "a terra" (coordinatore, 25/11; valore dell'agente di allenamento sulla validazione pubblica)
@@ -319,7 +319,7 @@ class AnalizzatoreCaduta:
             if self.a_terra_con_isteresi(stato, persona, ora, larghezza, altezza) and not nel_letto:
                 stato.non_a_terra_da = None
                 if stato.a_terra_da is None:
-                    # a terra da adesso anche senza la caduta rapida: vale per l'allarme dei 30 s
+                    # a terra da adesso anche senza la caduta rapida: vale per l'allarme dei 15 s
                     caduta_rapida = stato.in_piedi is not None
                     if caduta_rapida:
                         caduta_rapida = (ora - stato.in_piedi).total_seconds() <= SECONDI_CADUTA_RAPIDA
@@ -375,9 +375,9 @@ class AnalizzatoreCaduta:
         return []
 
     def in_corso(self) -> bool:
-        """Qualcuno a terra dopo una caduta (l'allarme dei 30 s deve partire anche se resta fermo) o il classificatore
+        """Qualcuno a terra dopo una caduta (l'allarme dei 15 s deve partire anche se resta fermo) o il classificatore
         che vede una caduta adesso: niente standby (coordinatore, 02/12: "mai standby con una persona a terra"). Chi
-        è a terra senza la caduta rapida conta solo fino al suo allarme dei 30 s: chi dorme sul divano non deve
+        è a terra senza la caduta rapida conta solo fino al suo allarme dei 15 s: chi dorme sul divano non deve
         tenere SAGE Home sveglio e sulla posa più lenta per ore."""
         for stato in self.persone.values():
             if stato.a_terra_da is not None and (stato.caduta_rapida or not stato.segnalata):

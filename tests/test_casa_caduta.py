@@ -205,7 +205,7 @@ def test_conferma_solo_con_k_finestre_di_fila():
 
 
 def test_con_la_conferma_serve_il_busto_a_70_gradi():
-    # il classificatore conferma ma il busto è a 65°: niente allarme finché non arriva a 70° o passano 30 s
+    # il classificatore conferma ma il busto è a 65°: niente allarme finché non arriva a 70° o passano 15 s
     assert scena_ibrida(ClassificatoreFinto(True, 5, 3), [IN_PIEDI] * 3 + [SEMI_SDRAIATA] * 10) == []
     eventi = scena_ibrida(ClassificatoreFinto(True, 5, 3), [IN_PIEDI] * 3 + [SEMI_SDRAIATA] * 4 + [A_TERRA] * 2)
     assert len(eventi) == 1
@@ -271,23 +271,24 @@ def test_molto_sicuro_e_geometria_un_allarme_solo():
     assert eventi[1].fine is not None
 
 
-def test_a_terra_piano_allarme_dopo_30_secondi():
-    # si sdraia piano (niente caduta rapida): prima non dava mai l'allarme; ora dopo 30 s a terra sì (coordinatore,
-    # 09/12), con l'inizio al primo fotogramma a terra, e alla rialzata parte la fine
+def test_a_terra_piano_allarme_dopo_15_secondi():
+    # si sdraia piano (niente caduta rapida): prima non dava mai l'allarme; ora dopo 15 s a terra sì (coordinatore,
+    # 09/12; 15 s invece di 30 Marco, 10/12), con l'inizio al primo fotogramma a terra, e alla rialzata parte la fine
     eventi = scena(SOGGIORNO, ripeti(IN_PIEDI, 3) + ripeti(A_META, 5) + ripeti(A_TERRA, 35) + ripeti(IN_PIEDI, 6))
     assert len(eventi) == 2
     assert eventi[0].inizio == INIZIO + datetime.timedelta(seconds=8)
     assert eventi[0].fine is None
     assert eventi[1].valori.secondi_a_terra == 36
-    # meno di 30 s a terra: niente
-    assert scena(SOGGIORNO, ripeti(IN_PIEDI, 3) + ripeti(A_META, 5) + ripeti(A_TERRA, 29)) == []
+    # meno di 15 s a terra: niente
+    assert scena(SOGGIORNO, ripeti(IN_PIEDI, 3) + ripeti(A_META, 5) + ripeti(A_TERRA, 14)) == []
     # nel letto mai
     assert scena(CAMERA, ripeti(IN_PIEDI, 3) + ripeti(A_META, 5) + ripeti(NEL_LETTO, 40)) == []
 
 
-def test_gia_a_terra_quando_compare_allarme_dopo_30_secondi():
-    # a terra dal primo fotogramma (caduta fuori dall'inquadratura, o SAGE Home avviato dopo): allarme a 30 s
-    eventi = scena(SOGGIORNO, ripeti(A_TERRA, 31))
+def test_gia_a_terra_quando_compare_allarme_dopo_15_secondi():
+    # a terra dal primo fotogramma (caduta fuori dall'inquadratura, o SAGE Home avviato dopo): allarme a 15 s
+    assert scena(SOGGIORNO, ripeti(A_TERRA, 15)) == []
+    eventi = scena(SOGGIORNO, ripeti(A_TERRA, 16))
     assert len(eventi) == 1
     assert eventi[0].inizio == INIZIO
 
