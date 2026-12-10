@@ -132,10 +132,11 @@ class Isteresi:
             return rapporto <= 1 / RAPPORTO_A_TERRA_SENZA_BUSTO
         return angolo <= self.angolo_uscita and rapporto < self.rapporto_uscita
 
-    def a_terra(self, persona: Persona) -> bool:
+    def a_terra(self, persona: Persona, larghezza: int, altezza: int) -> bool:
+        # stessa firma di caduta.a_terra di adesso (corpi tagliati dal bordo: servono le misure dell'immagine)
         traccia = persona.id_traccia
         if not self.a_terra_per_traccia.get(traccia, False):
-            if A_TERRA_DI_CASA(persona):
+            if A_TERRA_DI_CASA(persona, larghezza, altezza):
                 self.a_terra_per_traccia[traccia] = True
                 self.in_piedi_da[traccia] = None
                 return True
@@ -646,7 +647,7 @@ if ALLARME_CLASSIFICATORE:
     # sul codice di casa com'è (755c443: regole, isteresi ed eredità dentro caduta.py): il registro senza isteresi in
     # più riproduce casa; si sceglie sulla validazione la conferma sicura che prende più cadute senza più falsi allarmi
     from casa.principale import PESI_CADUTE
-    pesi_della_posa = {"n": PESI_CADUTE["pesi/yolo26n-pose.pt"], "s": PESI_CADUTE["pesi/yolo26s-pose.pt"]}
+    pesi_della_posa = {"n": PESI_CADUTE["pesi/yolo26n-pose.onnx"], "s": PESI_CADUTE["pesi/yolo26s-pose.onnx"]}
     regole_di_casa = {"angolo": casa.caduta.ANGOLO_A_TERRA_CONFERMATA}
     registri = registra(["val", "test"], None)
     for posa in ["s", "n"]:
@@ -703,7 +704,7 @@ if ALLARME_CLASSIFICATORE:
 if SOLO_CASA:
     # il codice di casa com'è, senza registro: gli allarmi veri dell'analizzatore, con soglia e finestre di principale.py
     from casa.principale import PESI_CADUTE
-    pesi_della_posa = {"n": PESI_CADUTE["pesi/yolo26n-pose.pt"], "s": PESI_CADUTE["pesi/yolo26s-pose.pt"]}
+    pesi_della_posa = {"n": PESI_CADUTE["pesi/yolo26n-pose.onnx"], "s": PESI_CADUTE["pesi/yolo26s-pose.onnx"]}
     for posa in CARTELLE_SCHELETRI:
         pesi = pesi_della_posa[posa]
         classificatore = ClassificatoreCadute(str(CARTELLA_CASA / pesi.percorso), pesi.soglia, pesi.finestre_di_fila,
