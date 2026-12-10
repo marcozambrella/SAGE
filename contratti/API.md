@@ -81,7 +81,7 @@ clienti lo genera la web app (`POST /casa/token-programma`) e finisce nel file `
 Novità dei contratti (Marco, 08/12):
 - `Personalizzazione.unita`: `"metrico"` (predefinito) o `"usa"` (once liquide, orario a 12 ore, date mese/giorno). I dati restano in ml: si converte solo a video e negli input, anche nei testi degli avvisi del backend.
 - `Anziano` senza `note` e `anno_nascita` (nessuno li usava; se arrivano vengono ignorati).
-- `ValoriBevuta.stimato` / `sorsi`: con `stimato` i ml vengono dai sorsi (20 ml a sorso, al massimo 100 ml) e il backend non li ricalcola con la capienza.
+- `ValoriBevuta.stimato` / `sorsi`: con `stimato` i ml vengono dai sorsi (25 ml a sorso, al massimo 100 ml) e il backend non li ricalcola con la capienza.
 - `ValoriFarmaco.bevuta_dopo`: ha bevuto subito dopo la pillola (alza la confidenza).
 
 ## Coordinamento degli eventi (Marco, 24/11)

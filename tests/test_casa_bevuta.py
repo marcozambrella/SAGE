@@ -231,10 +231,10 @@ def test_un_attimo_alla_bocca_non_e_un_sorso():
 
 def test_livello_non_visibile_stima_dai_sorsi():
     # la bottiglia rimessa giù è tutta uguale (il liquido sembra salito: non è un calo): bevuta vista, livello non
-    # misurato, 20 ml dal sorso (Marco, 08/12) e la confidenza del gesto, non dimezzata (coordinatore, 09/12)
+    # misurato, 25 ml dal sorso (Marco, 10/12) e la confidenza del gesto, non dimezzata (coordinatore, 09/12)
     eventi = scena_bevuta(3, 100)
     assert len(eventi) == 1
-    assert eventi[0].valori.ml == 20
+    assert eventi[0].valori.ml == 25
     assert eventi[0].valori.stimato
     assert eventi[0].valori.sorsi == 1
     assert not eventi[0].valori.livello_visibile
@@ -246,7 +246,7 @@ def test_livello_non_visibile_arriva_al_backend():
     dati = LETTORE_EVENTO.dump_python(evento, mode="json")
     assert dati["valori"]["livello_visibile"] is False
     assert dati["valori"]["stimato"] is True
-    assert dati["valori"]["ml"] == 20
+    assert dati["valori"]["ml"] == 25
     assert leggi_evento(dati).valori.stimato
 
 
@@ -502,11 +502,11 @@ def test_il_portapillole_visto_come_tazza_non_e_una_bevuta():
 
 
 def test_i_sorsi_mentre_la_bottiglia_e_via():
-    # due volte alla bocca mentre la bottiglia è via, e non torna più: stima dai sorsi, 2 × 20 ml
+    # due volte alla bocca mentre la bottiglia è via, e non torna più: stima dai sorsi, 2 × 25 ml
     passi = (PRIMA_DELLA_PRESA + [("bocca", None, 0)] * 3 + [("giu", None, 0)] * 2 + [("bocca", None, 0)] * 3
              + [("giu", None, 0)] * 65)
     eventi = scena_presa(passi)
     assert len(eventi) == 1
     assert eventi[0].valori.sorsi == 2
-    assert eventi[0].valori.ml == 40
+    assert eventi[0].valori.ml == 50
     assert eventi[0].valori.stimato

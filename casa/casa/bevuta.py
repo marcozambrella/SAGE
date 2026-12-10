@@ -84,8 +84,8 @@ CALI_FALSI = 5 / 85
 # posto, così una persona che ci passa davanti e lo copre non lo "prende". Rimesso giù: mai una traccia alta più del
 # doppio o meno della metà (un bicchiere è alto 10-12 cm, una bottiglia da 1,5 L 30-33 cm)
 RAPPORTO_ALTEZZE_MASSIMO = 2.0
-# Stima dai sorsi quando il livello non si misura (Marco, 08/12)
-ML_A_SORSO = 20
+# Stima dai sorsi quando il livello non si misura (Marco, 08/12; 25 ml dal 10/12)
+ML_A_SORSO = 25
 ML_MASSIMI_STIMATI = 100
 
 # Controllo sui pixel del livello. Il ritaglio si porta sempre a 100 righe (una riga = 1% dell'altezza): soglie e

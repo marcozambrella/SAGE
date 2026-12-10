@@ -69,7 +69,7 @@ export interface ValoriBevuta {
   // false se il livello non si vedeva (tazza opaca, poco contrasto): ml = 0 vuol dire "non misurato",
   // non "non ha bevuto". Queste bevute non si sommano ai ml: si contano a parte.
   livello_visibile: boolean;
-  // true se i ml vengono dai sorsi e non dal livello (stima bassa: 20 ml a sorso, al massimo 100 ml).
+  // true se i ml vengono dai sorsi e non dal livello (stima bassa: 25 ml a sorso, al massimo 100 ml).
   stimato: boolean;
   sorsi: number;
 }

@@ -91,7 +91,7 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
   if (evento.tipo === "bevuta") {
     const valori = evento.valori;
     const contenitore = NOMI_CONTENITORI[valori.contenitore];
-    // Livello non visibile ma stimato dai sorsi (Marco, 08/12: 20 ml a sorso, al massimo 100 ml): si dice "about".
+    // Livello non visibile ma stimato dai sorsi (Marco, 08/12 e 10/12: 25 ml a sorso, al massimo 100 ml): si dice "about".
     if (valori.stimato) {
       return {
         icona: "goccia",
