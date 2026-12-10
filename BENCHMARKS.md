@@ -379,6 +379,15 @@ The whole drink analyzer on the Charades skeletons (pose n) and objects (yolo26n
 | before (container seen at the head) | 253 | 531 | 243 (46%) | 33.6 |
 | now (also: picked up and still away) | 265 | 561 | 255 (45%) | 35.7 |
 | only the new path (picked up, never seen at the head) | | 36 | 17 (47%) | 2.2 |
+| final (also: wrist within 1 shoulder width, container picked up before the hand left the mouth) | 290 (66%) | 608 | 276 (45%) | 38.8 |
+
+The last row adds two later changes. A hand to the mouth now also counts within one shoulder width of the nose (see
+"Seated behind a table" in the gestures section). And a container counts as picked up only if it left its place
+before the last frame of the gesture: in the home test the bottle was picked up right after a bite with the fingers,
+and the bite became the first sip. Same data and script as the other rows; more drinks are caught (60% to 66%) and
+precision stays at 45%. In the replay of the home test (used only as a pass/fail check) both real drinks are now
+found: one at 17:19:59 (opening the cap at the chin, then drinking) and one at 17:20:22. The bite at 17:19:56 is no
+longer a drink.
 
 Seeing the container at the head did not make a sip more likely to be right (45-46% with it, 47% without), so it does
 not raise the confidence. In Charades the level cannot be measured (no images stored), so only the timing is checked
