@@ -523,3 +523,30 @@ def test_bottiglia_stretta_spostata_di_poco_resta_la_stessa():
     analizzatore.elabora(Osservazione("cucina", "kitchen", ora, immagine, [], [prima]))
     analizzatore.elabora(Osservazione("cucina", "kitchen", ora + datetime.timedelta(seconds=1), immagine, [], [dopo]))
     assert len(analizzatore.contenitori) == 1
+
+
+def test_acqua_dal_livello_da_piena_all_ultimo_livello():
+    # Marco, 10/12: dal primo livello visto all'ultimo, calcolato alla fine. Dall'80% al 60% della bottiglia da 1,5 L
+    # della personalizzazione: 300 ml. Il collo tagliato dal box conta poco: si usa il box fermo più alto
+    analizzatore = AnalizzatoreBevuta(CUCINA, PERSONALIZZAZIONE)
+    inizio = datetime.datetime(2026, 12, 1, 10, 0, tzinfo=ROMA)
+    sequenza = [("tavolo", 112)] * 6 + [("bocca", 112)] * 3 + [("tavolo", 124)] * 15
+    for indice in range(len(sequenza)):
+        ora = inizio + datetime.timedelta(seconds=indice)
+        analizzatore.elabora(passo(ora, sequenza[indice][0], sequenza[indice][1]))
+    analizzatore.fine()
+    assert analizzatore.ml_dal_livello() == pytest.approx(300, abs=15)
+
+
+def test_acqua_dal_livello_bottiglia_sparita_tiene_l_ultimo_livello():
+    # la bottiglia esce dalla vista e non torna: la sua traccia si dimentica ma l'ultimo livello resta
+    analizzatore = AnalizzatoreBevuta(CUCINA, PERSONALIZZAZIONE)
+    inizio = datetime.datetime(2026, 12, 1, 10, 0, tzinfo=ROMA)
+    sequenza = [("tavolo", 112)] * 6 + [("bocca", 112)] * 3 + [("tavolo", 124)] * 15
+    for indice in range(len(sequenza)):
+        ora = inizio + datetime.timedelta(seconds=indice)
+        analizzatore.elabora(passo(ora, sequenza[indice][0], sequenza[indice][1]))
+    dopo = inizio + datetime.timedelta(seconds=len(sequenza) + 200)
+    analizzatore.elabora(Osservazione("cucina", "kitchen", dopo, immagine_con_bottiglia(124), [], []))
+    assert len(analizzatore.contenitori) == 0
+    assert analizzatore.ml_dal_livello() == pytest.approx(300, abs=15)

@@ -29,7 +29,7 @@ alla bocca e ritorno:
 - confidenza dalle prove pubbliche (CONFIDENZA_SORSO).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import datetime
 import statistics
 import uuid
@@ -92,6 +92,9 @@ RAPPORTO_ALTEZZE_MASSIMO = 2.0
 # Stima dai sorsi quando il livello non si misura (Marco, 08/12; 25 ml dal 10/12)
 ML_A_SORSO = 25
 ML_MASSIMI_STIMATI = 100
+# Acqua dal livello (Marco, 10/12): da bottiglia piena fino all'ultimo livello visto, calcolato alla fine. Un livello
+# per ogni volta che il contenitore resta fermo, con almeno MISURE_PER_LIVELLO misure; l'altezza è quella del box fermo
+# più alto di quel momento (il rilevatore a volte taglia il collo della bottiglia).
 
 # Controllo sui pixel del livello. Il ritaglio si porta sempre a 100 righe (una riga = 1% dell'altezza): soglie e
 # margini valgono uguali da vicino e da lontano.
@@ -338,6 +341,9 @@ class TracciaContenitore:
     preso: datetime.datetime | None    # quando ha lasciato il suo posto da fermo
     posto: np.ndarray                  # il box dell'ultima volta che era fermo
     toccata: datetime.datetime | None  # l'ultima volta che una mano lo teneva
+    livelli: list = field(default_factory=list)       # livello (0-1) di ogni volta che è rimasto fermo, in ordine
+    misure_del_fermo: list = field(default_factory=list)  # altezza del liquido in px, da fermo, adesso
+    altezza_del_fermo: float = 0.0                    # il box più alto da fermo, adesso
 
     def classe(self) -> str:
         """Il tipo dai voti; una "cup" alta e stretta è una bottiglia."""
@@ -402,6 +408,7 @@ class AnalizzatoreBevuta:
         self.personalizzazione = personalizzazione
         self.portapillole = zone_del_tipo(telecamera, "portapillole")
         self.contenitori = {}     # numero → TracciaContenitore
+        self.contenitori_dimenticati = []  # TracciaContenitore non più seguite: servono all'acqua dal livello
         self.prossimo_numero = 1
         self.sorsi = {}           # id traccia della persona → Sorso in corso
         self.gesti = {}           # id traccia → Gesto (polso vicino al naso)
@@ -462,6 +469,7 @@ class AnalizzatoreBevuta:
         for traccia in self.contenitori.values():
             if traccia.vista is None and traccia.fermo_da is not None:
                 # sparito dal suo posto: in mano, alla bocca o coperto
+                chiudi_il_fermo(traccia)
                 traccia.fermo_da = None
                 traccia.preso = ora
         self.dimentica_i_contenitori(ora)
@@ -518,6 +526,7 @@ class AnalizzatoreBevuta:
         if not fermo:
             if traccia.fermo_da is not None:
                 traccia.preso = ora
+                chiudi_il_fermo(traccia)
             traccia.fermo_da = None
             return
         if traccia.fermo_da is None:
@@ -532,6 +541,9 @@ class AnalizzatoreBevuta:
         frazione = frazione_piena_dai_pixel(osservazione.immagine, oggetto.box, traccia.classe())
         if frazione is not None:
             traccia.frazioni = (traccia.frazioni + [frazione])[-MISURE_PER_LIVELLO:]
+            altezza = float(oggetto.box[3] - oggetto.box[1])
+            traccia.misure_del_fermo.append(frazione * altezza)
+            traccia.altezza_del_fermo = max(traccia.altezza_del_fermo, altezza)
 
     def dimentica_i_contenitori(self, ora: datetime.datetime) -> None:
         bevuti = set()
@@ -543,7 +555,10 @@ class AnalizzatoreBevuta:
             if numero not in bevuti and (ora - traccia.ultima_vista).total_seconds() > SECONDI_PER_DIMENTICARE:
                 vecchi.append(numero)
         for numero in vecchi:
-            self.contenitori.pop(numero)
+            # i suoi livelli restano per l'acqua dal livello: la bottiglia sparita tiene l'ultimo livello conosciuto
+            traccia = self.contenitori.pop(numero)
+            chiudi_il_fermo(traccia)
+            self.contenitori_dimenticati.append(traccia)
 
     def contenitore_preso(self, persona: Persona, ora: datetime.datetime,
                           solo_con_la_mano: bool) -> TracciaContenitore | None:
@@ -727,6 +742,25 @@ class AnalizzatoreBevuta:
         return {"sorsi": self.sorsi, "gesti": self.gesti, "contenitori_alla_testa": self.contenitori_alla_testa,
                 "contenitori": contenitori}
 
+    def ml_dal_livello(self) -> float:
+        """Acqua dal livello (Marco, 10/12): per ogni contenitore, dal primo livello visto (bottiglia piena)
+        all'ultimo, per la capienza. Mai sotto zero (bottiglia riempita)."""
+        totale = 0.0
+        tracce = list(self.contenitori_dimenticati)
+        for traccia in self.contenitori.values():
+            chiudi_il_fermo(traccia)
+            tracce.append(traccia)
+        for traccia in tracce:
+            if len(traccia.livelli) < 2:
+                continue
+            classe = traccia.classe()
+            capienza = CAPIENZA_PREDEFINITA[TIPI_DA_CLASSE[classe][0]]
+            contenitore = contenitore_della_personalizzazione(self.personalizzazione, classe)
+            if contenitore is not None:
+                capienza = contenitore.capienza_ml
+            totale = totale + max(0.0, traccia.livelli[0] - traccia.livelli[-1]) * capienza
+        return totale
+
     def fine(self) -> list[EventoBevuta]:
         eventi = []
         # i sorsi nascono solo da gesti abbastanza lunghi: valgono tutti
@@ -793,6 +827,15 @@ def distanza_dei_centri(box_a: np.ndarray, box_b: np.ndarray) -> float:
     centro_a = (box_a[0:2] + box_a[2:4]) / 2
     centro_b = (box_b[0:2] + box_b[2:4]) / 2
     return float(np.linalg.norm(centro_a - centro_b))
+
+
+def chiudi_il_fermo(traccia: TracciaContenitore) -> None:
+    """Il contenitore non è più fermo (preso, sparito, dimenticato o fine): il livello di quel fermo, se misurato
+    abbastanza volte, va in traccia.livelli."""
+    if len(traccia.misure_del_fermo) >= MISURE_PER_LIVELLO and traccia.altezza_del_fermo > 0:
+        traccia.livelli.append(statistics.median(traccia.misure_del_fermo) / traccia.altezza_del_fermo)
+    traccia.misure_del_fermo = []
+    traccia.altezza_del_fermo = 0.0
 
 
 def confidenza_di(oggetto: Oggetto) -> float:
