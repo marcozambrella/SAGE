@@ -510,3 +510,16 @@ def test_i_sorsi_mentre_la_bottiglia_e_via():
     assert eventi[0].valori.sorsi == 2
     assert eventi[0].valori.ml == 50
     assert eventi[0].valori.stimato
+
+
+def test_bottiglia_stretta_spostata_di_poco_resta_la_stessa():
+    # prova a casa 10/12: una bottiglia stretta rimessa giù 12 px più in là si sovrappone poco al box di prima, ma è
+    # la stessa (prima diventava un contenitore nuovo e il livello non si confrontava mai)
+    analizzatore = AnalizzatoreBevuta(CUCINA, PERSONALIZZAZIONE)
+    ora = datetime.datetime(2026, 12, 1, 10, 0, tzinfo=ROMA)
+    prima = Oggetto("bottle", np.array([150, 100, 170, 160], np.float32), 0.7)
+    dopo = Oggetto("bottle", np.array([162, 102, 182, 162], np.float32), 0.7)
+    immagine = immagine_con_bottiglia(112)
+    analizzatore.elabora(Osservazione("cucina", "kitchen", ora, immagine, [], [prima]))
+    analizzatore.elabora(Osservazione("cucina", "kitchen", ora + datetime.timedelta(seconds=1), immagine, [], [dopo]))
+    assert len(analizzatore.contenitori) == 1

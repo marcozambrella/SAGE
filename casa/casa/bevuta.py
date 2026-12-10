@@ -60,6 +60,11 @@ MISURE_PER_LIVELLO = 5             # mediana di tante misure, prima e dopo
 
 # Tracce dei contenitori (coordinatore, 09/12)
 SOVRAPPOSIZIONE_STESSO_CONTENITORE = 0.3
+# Se i box si sovrappongono poco (una bottiglia è stretta: 10 px di scarto bastano) vale anche la vicinanza: centro a
+# meno di così (× altezza) dall'ultimo box o dal posto da fermo, e altezza simile. Prova a casa 10/12: senza, una sola
+# bottiglia diventava 27 contenitori diversi e il livello non si confrontava mai.
+DISTANZA_STESSO_CONTENITORE = 0.5
+RAPPORTO_ALTEZZE_STESSO_CONTENITORE = 1.3
 CONFIDENZA_PER_NASCERE = 0.25      # come CONFIDENZA_MINIMA_OGGETTI della percezione
 CONFIDENZA_PER_RESTARE = 0.1
 SPOSTAMENTO_FERMO = 0.05           # il box si è spostato meno di così (× la sua altezza) dal fotogramma prima: fermo
@@ -481,6 +486,21 @@ class AnalizzatoreBevuta:
             if valore >= migliore:
                 migliore = valore
                 scelta = traccia
+        if scelta is not None:
+            return scelta
+        # niente sovrapposizione: la traccia più vicina di altezza simile
+        distanza_scelta = None
+        for traccia in self.contenitori.values():
+            if traccia.vista is not None:
+                continue
+            if not altezze_simili(traccia.box, box):
+                continue
+            distanza = min(distanza_dei_centri(traccia.box, box), distanza_dei_centri(traccia.posto, box))
+            if distanza > DISTANZA_STESSO_CONTENITORE * float(box[3] - box[1]):
+                continue
+            if distanza_scelta is None or distanza < distanza_scelta:
+                distanza_scelta = distanza
+                scelta = traccia
         return scelta
 
     def aggiorna_la_traccia(self, traccia: TracciaContenitore, oggetto: Oggetto, osservazione: Osservazione) -> None:
@@ -759,6 +779,20 @@ class AnalizzatoreBevuta:
             foto_prova=foto_prova(sorso.immagine),
             valori=valori,
         )
+
+
+def altezze_simili(box_a: np.ndarray, box_b: np.ndarray) -> bool:
+    altezza_a = float(box_a[3] - box_a[1])
+    altezza_b = float(box_b[3] - box_b[1])
+    if altezza_a <= 0 or altezza_b <= 0:
+        return False
+    return max(altezza_a / altezza_b, altezza_b / altezza_a) <= RAPPORTO_ALTEZZE_STESSO_CONTENITORE
+
+
+def distanza_dei_centri(box_a: np.ndarray, box_b: np.ndarray) -> float:
+    centro_a = (box_a[0:2] + box_a[2:4]) / 2
+    centro_b = (box_b[0:2] + box_b[2:4]) / 2
+    return float(np.linalg.norm(centro_a - centro_b))
 
 
 def confidenza_di(oggetto: Oggetto) -> float:
