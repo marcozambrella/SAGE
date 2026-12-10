@@ -82,6 +82,8 @@ export interface ValoriFarmaco {
   mano_alla_bocca: boolean;
   // true se subito dopo ha bevuto: la pillola si prende quasi sempre con l'acqua.
   bevuta_dopo: boolean;
+  // false se il portapillole non c'era: solo mano alla bocca e poi una bevuta, pillola "possibile".
+  dal_portapillole: boolean;
 }
 
 export interface ValoriPasto {

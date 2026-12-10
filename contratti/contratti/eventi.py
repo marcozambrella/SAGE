@@ -94,6 +94,9 @@ class ValoriFarmaco(BaseModel):
     mano_alla_bocca: bool
     # True se subito dopo ha bevuto (Marco, 08/12: la pillola si prende quasi sempre con l'acqua): alza la confidenza.
     bevuta_dopo: bool = False
+    # False se il portapillole non c'era (Marco, 10/12: si sposta o non si usa): solo mano alla bocca senza contenitore,
+    # fuori dal pasto, e poi una bevuta. È una pillola "possibile": non conta come dose presa.
+    dal_portapillole: bool = True
 
 
 class ValoriPasto(BaseModel):

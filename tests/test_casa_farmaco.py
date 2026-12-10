@@ -474,3 +474,39 @@ def test_modello_vero_dei_farmaci():
     assert modello.scatole_e_blister(immagine, area) == []
     assert modello.farmaci_nel_riquadro(immagine, np.array([50, 50, 150, 150], np.float32)) == []
     assert modello.farmaci_nel_riquadro(immagine, np.array([190, 190, 260, 260], np.float32)) == []  # 10 px: troppo
+
+
+BOTTIGLIA_ALLA_BOCCA = [Oggetto("bottle", np.array([105, 30, 120, 90], np.float32), 0.7)]
+
+
+def test_pillola_senza_portapillole_poi_la_bevuta():
+    # Marco, 10/12: il portapillole spesso non c'è. Mano alla bocca senza contenitore ai secondi 3-4, poi un sorso ai
+    # secondi 12-13: pillola solo possibile (confidenza 0,5, non dal portapillole)
+    sequenza = [persona("giu")] * 3 + [persona("bocca")] * 2 + [persona("giu")] * 7 + [persona("bocca")] * 2
+    sequenza = sequenza + [persona("giu")] * 5
+    eventi = eventi_coi_secondi(sequenza, {12: BOTTIGLIA_ALLA_BOCCA, 13: BOTTIGLIA_ALLA_BOCCA})
+    assert len(eventi) == 1
+    evento = eventi[0][1]
+    assert not evento.valori.dal_portapillole
+    assert evento.valori.bevuta_dopo
+    assert evento.valori.farmaco_id is None
+    assert evento.confidenza == pytest.approx(0.5)
+    assert evento.inizio == INIZIO + datetime.timedelta(seconds=3)
+
+
+def test_senza_portapillole_e_senza_bevuta_non_e_una_pillola():
+    sequenza = [persona("giu")] * 3 + [persona("bocca")] * 2 + [persona("giu")] * 100
+    assert eventi_coi_secondi(sequenza) == []
+
+
+def test_senza_portapillole_due_bocconi_prima_della_bevuta_sono_un_pasto():
+    boccone = [persona("bocca")] * 2 + [persona("giu")] * 6
+    sequenza = [persona("giu")] * 3 + boccone + boccone + [persona("bocca")] * 2 + [persona("giu")] * 5
+    assert eventi_coi_secondi(sequenza, {19: BOTTIGLIA_ALLA_BOCCA, 20: BOTTIGLIA_ALLA_BOCCA}) == []
+
+
+def test_senza_portapillole_un_boccone_nel_minuto_prima_non_e_una_pillola():
+    # boccone, poi dopo 30 s mano alla bocca e bevuta: è ancora il pasto
+    sequenza = [persona("giu")] * 3 + [persona("bocca")] * 2 + [persona("giu")] * 30 + [persona("bocca")] * 2
+    sequenza = sequenza + [persona("giu")] * 7 + [persona("bocca")] * 2 + [persona("giu")] * 5
+    assert eventi_coi_secondi(sequenza, {44: BOTTIGLIA_ALLA_BOCCA, 45: BOTTIGLIA_ALLA_BOCCA}) == []

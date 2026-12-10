@@ -126,6 +126,15 @@ export function descriviEvento(evento: Evento, personalizzazione: Personalizzazi
     }
     // Quale farmaco fosse di solito non si riconosce (Marco, 09/12: "non lo riconoscerà mai"): niente "not
     // recognised", è una pillola presa come le altre.
+    // Senza portapillole (Marco, 10/12) è solo una pillola possibile: mano alla bocca e poi una bevuta.
+    if (!evento.valori.dal_portapillole) {
+      return {
+        icona: "pillola",
+        titolo: "Maybe took a pill",
+        dettaglio: "Hand to the mouth, then a drink · no pill box seen",
+        gravita: "neutro",
+      };
+    }
     if (evento.valori.farmaco_id === null) {
       return {
         icona: "pillola",

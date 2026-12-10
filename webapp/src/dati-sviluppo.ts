@@ -368,6 +368,7 @@ function eventiGiornoVero(): Evento[] {
       portapillole_aperto: true,
       mano_alla_bocca: true,
       bevuta_dopo: false,
+      dal_portapillole: true,
     },
   });
   eventi.push({
@@ -384,6 +385,7 @@ function eventiGiornoVero(): Evento[] {
       portapillole_aperto: true,
       mano_alla_bocca: true,
       bevuta_dopo: false,
+      dal_portapillole: true,
     },
   });
   eventi.push(
@@ -435,6 +437,7 @@ function eventiGiornoVero(): Evento[] {
       portapillole_aperto: true,
       mano_alla_bocca: true,
       bevuta_dopo: false,
+      dal_portapillole: true,
     },
   });
   eventi.push({
@@ -842,6 +845,7 @@ function eventiSimulati(report: ReportGiornaliero): Evento[] {
         portapillole_aperto: true,
         mano_alla_bocca: true,
         bevuta_dopo: false,
+        dal_portapillole: true,
       },
     });
   }

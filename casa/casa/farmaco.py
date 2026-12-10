@@ -19,6 +19,10 @@ sempre con l'acqua; coordinatore, 09/12): se beve, bevuta_dopo e più confidenza
 anche il rilevatore di oggetti (bevuta o pasto sulla stessa telecamera). Se il tracker cambia id, la presa e l'evento
 in attesa passano alla traccia nuova più vicina (come eredita_in_piedi in caduta.py). Le prese senza la mano alla
 bocca non sono eventi: in modalità prova vanno nel diario (scartati.jsonl).
+Pillola senza portapillole (Marco, 10/12: il portapillole è piccolo, si sposta e spesso non c'è): una mano alla bocca
+senza contenitore, lontana da altri bocconi (nessuna nel minuto prima e nessuna prima della bevuta), seguita entro 90 s
+da una bevuta della stessa persona. Solo "possibile" (dal_portapillole False, confidenza 0,5): il backend non la conta
+come dose presa. Serve il rilevatore di oggetti sulla telecamera, per distinguere la bevuta.
 Se la presa è in orario, in ritardo o saltata lo decide il backend. Lo stato è per persona (id del tracker).
 """
 
@@ -71,6 +75,9 @@ PIU_PORTAPILLOLE_APERTO = 0.1
 PIU_FARMACO_VISTO = 0.15         # per la confidenza di farmaci_det: una pillola vista a 0,1 alla bocca vale poco
 PIU_RICONOSCIUTO = 0.1           # CLIP ha riconosciuto un farmaco del piano dalle foto
 PIU_BEVUTA_DOPO = 0.15
+# Pillola senza portapillole (Marco, 10/12): solo il gesto e la bevuta dopo, "Possible"
+CONFIDENZA_SENZA_PORTAPILLOLE = 0.5
+SECONDI_TRA_BOCCONI = 60.0       # un'altra mano alla bocca senza contenitore così vicina: è un pasto, non una pillola
 
 
 class ModelloFarmaci:
@@ -145,6 +152,20 @@ class PresaInAttesa:
     gesto_bevuta: Gesto | None     # polso vicino al naso dopo la pillola
     ultimo_contenitore: datetime.datetime | None  # ultima volta con un contenitore vicino alla testa
     bevuta_dopo: bool
+
+
+@dataclass
+class GestoLibero:
+    """Le mani alla bocca di una persona lontano dal portapillole: un boccone, una bevuta o una pillola senza
+    portapillole."""
+
+    gesto: Gesto | None                         # la mano alla bocca adesso (o finita da meno di 2 s)
+    immagine_del_gesto: np.ndarray | None       # il primo fotogramma del gesto (foto di prova)
+    contenitore_visto: datetime.datetime | None  # ultima volta con un contenitore vicino alla testa
+    ultimo_boccone: datetime.datetime | None    # fine dell'ultima mano alla bocca senza contenitore
+    candidato: Gesto | None                     # mano alla bocca senza contenitore che aspetta la bevuta
+    immagine_del_candidato: np.ndarray | None
+    confidenza: float                           # la più alta della persona vista dalla posa
 
 
 def quadrato(centro: np.ndarray, lato: float) -> np.ndarray:
@@ -249,6 +270,7 @@ class AnalizzatoreFarmaco:
         self.prese = {}          # id traccia → Presa in corso
         self.in_attesa = []      # PresaInAttesa
         self.ultime_tracce = set()  # id delle persone del fotogramma prima
+        self.gesti_liberi = {}   # id traccia → GestoLibero
 
     def e_ora_di_rilevare(self, ora: datetime.datetime) -> bool:
         if self.ultimo_rilevamento is None:
@@ -404,6 +426,9 @@ class AnalizzatoreFarmaco:
             presa = self.prese.get(persona.id_traccia)
             if mano_sul_portapillole is not None:
                 mani_al_portapillole = True
+                if persona.id_traccia in self.gesti_liberi:
+                    # la mano è al portapillole: vale la regola con il portapillole
+                    self.gesti_liberi.pop(persona.id_traccia)
                 if presa is None:
                     presa = Presa(ora, ora, False, [], immagine, 0.0, [], None, None, [], {}, persona.box, ora, False)
                     self.prese[persona.id_traccia] = presa
@@ -455,6 +480,12 @@ class AnalizzatoreFarmaco:
             self.in_attesa.append(PresaInAttesa(presa, persona.id_traccia, ora, None, None, False))
             self.prese.pop(persona.id_traccia)
 
+        for persona in osservazione.persone:
+            evento = self.segui_il_gesto_libero(persona, osservazione)
+            if evento is not None:
+                eventi.append(evento)
+        self.dimentica_i_gesti_liberi(osservazione)
+
         dimenticate = []
         for id_traccia in self.prese:
             if (ora - self.prese[id_traccia].ultima_mano_nella_zona).total_seconds() > SECONDI_DALLA_PRESA_ALLA_BOCCA:
@@ -468,9 +499,90 @@ class AnalizzatoreFarmaco:
                 self.riferimenti[zona.id].aggiorna(immagine)
         return eventi
 
+    def in_attesa_della_bevuta(self, id_traccia: int) -> bool:
+        for attesa in self.in_attesa:
+            if attesa.id_traccia == id_traccia:
+                return True
+        return False
+
+    def segui_il_gesto_libero(self, persona: Persona, osservazione: Osservazione) -> EventoFarmaco | None:
+        """La pillola senza portapillole: una mano alla bocca senza contenitore lontana da altri bocconi, poi una
+        bevuta entro SECONDI_ATTESA_BEVUTA. Il gesto si giudica quando è finito da 2 s (il contenitore conta se
+        visto fino a 2 s dopo)."""
+        ora = osservazione.ora
+        id_traccia = persona.id_traccia
+        if id_traccia in self.prese or self.in_attesa_della_bevuta(id_traccia):
+            return None  # c'è già la regola con il portapillole
+        stato = self.gesti_liberi.get(id_traccia)
+        if stato is None:
+            stato = GestoLibero(None, None, None, None, None, None, 0.0)
+            self.gesti_liberi[id_traccia] = stato
+        stato.confidenza = max(stato.confidenza, persona.confidenza)
+        if contenitore_alla_testa(persona, osservazione):
+            stato.contenitore_visto = ora
+        prima = stato.gesto
+        stato.gesto = gesto_dopo(prima, mano_alla_bocca(persona), ora, SECONDI_BUCO_DEL_GESTO)
+        if stato.gesto is not None and stato.gesto is not prima:
+            stato.immagine_del_gesto = osservazione.immagine
+        if stato.candidato is not None:
+            if (ora - stato.candidato.ultimo).total_seconds() > SECONDI_ATTESA_BEVUTA:
+                stato.candidato = None  # nessuna bevuta: non si sa cosa fosse
+        gesto = stato.gesto
+        if gesto is None or not gesto.scaduto(ora):
+            return None
+        stato.gesto = None
+        if not gesto.abbastanza_lungo():
+            return None
+        if gesto.oggetto_visto_intorno(stato.contenitore_visto):
+            # una bevuta: se prima c'era una mano alla bocca senza contenitore, era la pillola
+            candidato = stato.candidato
+            stato.candidato = None
+            if candidato is None:
+                return None
+            return self.evento_senza_portapillole(candidato, stato.immagine_del_candidato, stato.confidenza)
+        lontano_dai_bocconi = stato.ultimo_boccone is None
+        if stato.ultimo_boccone is not None:
+            lontano_dai_bocconi = (gesto.inizio - stato.ultimo_boccone).total_seconds() > SECONDI_TRA_BOCCONI
+        if stato.candidato is not None:
+            # due mani alla bocca senza contenitore prima della bevuta: è un pasto
+            stato.candidato = None
+        elif lontano_dai_bocconi:
+            stato.candidato = gesto
+            stato.immagine_del_candidato = stato.immagine_del_gesto
+        stato.ultimo_boccone = gesto.ultimo
+        return None
+
+    def dimentica_i_gesti_liberi(self, osservazione: Osservazione) -> None:
+        """Via le persone sparite senza una pillola in attesa della bevuta."""
+        presenti = set()
+        for persona in osservazione.persone:
+            presenti.add(persona.id_traccia)
+        sparite = []
+        for id_traccia in self.gesti_liberi:
+            if id_traccia not in presenti and self.gesti_liberi[id_traccia].candidato is None:
+                sparite.append(id_traccia)
+        for id_traccia in sparite:
+            self.gesti_liberi.pop(id_traccia)
+
+    def evento_senza_portapillole(self, gesto: Gesto, immagine: np.ndarray, confidenza_persona: float) -> EventoFarmaco:
+        confidenza = min(CONFIDENZA_SENZA_PORTAPILLOLE, confidenza_persona)
+        fonte = Fonte(telecamera_id=self.telecamera_id, analizzatore="farmaco", confidenza=confidenza)
+        return EventoFarmaco(
+            id=str(uuid.uuid4()),
+            tipo="farmaco",
+            inizio=gesto.inizio,
+            fine=gesto.ultimo,
+            stanza=self.stanza,
+            confidenza=confidenza,
+            fonti=[fonte],
+            foto_prova=foto_prova(immagine),
+            valori=ValoriFarmaco(farmaco_id=None, portapillole_aperto=False, mano_alla_bocca=True, bevuta_dopo=True,
+                                 dal_portapillole=False),
+        )
+
     def stato_per_il_diario(self) -> dict:
         """Lo stato in breve per la modalità prova (diagnostica.py)."""
-        return {"prese": self.prese, "in_attesa": self.in_attesa}
+        return {"prese": self.prese, "in_attesa": self.in_attesa, "gesti_liberi": self.gesti_liberi}
 
     def fine(self) -> list[EventoFarmaco]:
         # senza la mano alla bocca non è una presa: le prese a metà a fine video vanno solo nel diario; gli eventi in
@@ -485,8 +597,14 @@ class AnalizzatoreFarmaco:
         return eventi
 
     def in_corso(self) -> bool:
-        """Una presa dal portapillole aspetta la mano alla bocca, o un evento aspetta la bevuta."""
-        return len(self.prese) > 0 or len(self.in_attesa) > 0
+        """Una presa dal portapillole aspetta la mano alla bocca, o un evento aspetta la bevuta (anche senza
+        portapillole)."""
+        if len(self.prese) > 0 or len(self.in_attesa) > 0:
+            return True
+        for stato in self.gesti_liberi.values():
+            if stato.candidato is not None:
+                return True
+        return False
 
     def evento(self, attesa: PresaInAttesa) -> EventoFarmaco:
         presa = attesa.presa

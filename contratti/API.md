@@ -83,6 +83,8 @@ Novità dei contratti (Marco, 08/12):
 - `Anziano` senza `note` e `anno_nascita` (nessuno li usava; se arrivano vengono ignorati).
 - `ValoriBevuta.stimato` / `sorsi`: con `stimato` i ml vengono dai sorsi (25 ml a sorso, al massimo 100 ml) e il backend non li ricalcola con la capienza.
 - `ValoriFarmaco.bevuta_dopo`: ha bevuto subito dopo la pillola (alza la confidenza).
+- `ValoriFarmaco.dal_portapillole` (predefinito `true`): `false` per la pillola senza portapillole (mano alla bocca
+  senza contenitore, fuori dal pasto, poi una bevuta entro 90 s). È solo "possibile": non conta come dose presa.
 
 ## Coordinamento degli eventi (Marco, 24/11)
 Lo stesso fatto può arrivare più volte: da telecamere diverse, dalla stessa telecamera in pezzi vicini, o rimandato

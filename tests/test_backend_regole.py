@@ -185,6 +185,13 @@ def test_presa_non_riconosciuta_vale_per_la_dose():
     assert dose.farmaco_riconosciuto is False
 
 
+def test_pillola_senza_portapillole_non_vale_per_la_dose():
+    # solo possibile (Marco, 10/12): se contasse toglierebbe l'avviso della dose saltata
+    possibile = presa("2026-12-01T08:10:00+01:00", None)
+    possibile.valori.dal_portapillole = False
+    assert stato_unico([possibile]).stato == "saltata"
+
+
 def test_presa_di_un_altro_farmaco_non_conta():
     assert stato_unico([presa("2026-12-01T08:10:00+01:00", "memantine")]).stato == "saltata"
 
