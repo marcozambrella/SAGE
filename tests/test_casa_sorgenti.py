@@ -476,6 +476,28 @@ def test_pts_che_va_piano_dentro_ogni_gop_si_lascia_per_l_orologio(monkeypatch, 
         assert dopo_il_controllo[indice] - dopo_il_controllo[indice - 1] < 0.14
 
 
+def test_pts_lento_del_20_per_cento_si_lascia_dopo_30_secondi_di_ritardo(monkeypatch, attese_brevi, tmp_path):
+    # piano 11/12: una telecamera a 12 al secondo con il PTS all'80% dell'orologio passa il controllo del passo (30% di
+    # tolleranza: al 10% anche un flusso giusto veniva preso per sbagliato all'avvio, 9,3 salvati al secondo invece di
+    # 10) e si salvano 8 al secondo; quando il PTS resta indietro di PTS_INDIETRO_MASSIMO (dopo 150 s) vale l'orologio
+    orologio = OrologioFinto()
+    monkeypatch.setattr(sorgenti, "time", orologio)
+    cattura = CatturaFinta(0, 2400, passo_ms=1000 / 12, velocita_pts=0.8, orologio=orologio)
+    monkeypatch.setattr(sorgenti, "nuova_cattura", AperturaFinta([cattura, CatturaFinta(0, 0, aperta=False)]).apri)
+    flusso = FlussoDalVivo("rtsp://telecamera-finta/stream1", 10, "prova", tmp_path / "prova", orologio.monotonic())
+    aspetta_che_cada(flusso)
+    secondi = []
+    while flusso.prossimi_secondi() is not None:
+        secondi.append(flusso.leggi().secondi)
+    flusso.ferma()
+    # gli ultimi 30 s (ora dall'orologio; alla riconnessione il PTS si riprova da capo): 10 al secondo
+    ultimi = []
+    for valore_secondi in secondi:
+        if valore_secondi >= secondi[-1] - 30:
+            ultimi.append(valore_secondi)
+    assert len(ultimi) / 30 == pytest.approx(10, abs=0.3)
+
+
 def test_fotogrammi_a_gruppi_con_l_orologio_se_ne_salvano_10_al_secondo(monkeypatch, attese_brevi, tmp_path):
     # MJPEG via HTTP (ora dall'orologio) a 15 al secondo, che arrivano a gruppi di 3 ogni 0,2 s: la griglia di 0,1 s
     # recupera i punti saltati tenendo due fotogrammi dello stesso gruppo, e se ne salvano 10 al secondo, non 5
