@@ -47,8 +47,8 @@ from casa.spostamento import percorso_riferimento, salva_riferimento
 
 PAGINA = Path(__file__).with_name("collega.html")
 # La zona che serve a ogni analizzatore, come nella web app (ModuloTelecamere.tsx).
-ZONE_PER_ANALIZZATORE = {"farmaco": "portapillole", "pasto": "tavolo", "sonno": "letto", "uscita": "porta",
-                         "bagno": "bagno"}
+# Niente zona del portapillole (Marco, 11/12: si sposta e spesso non c'è; la pillola si riconosce dal gesto)
+ZONE_PER_ANALIZZATORE = {"pasto": "tavolo", "sonno": "letto", "uscita": "porta", "bagno": "bagno"}
 PORTA_RTSP = 554
 # App da telecamera IP per il telefono: nome, porta, percorso del video e una parola della loro pagina iniziale.
 APP_TELEFONO = [("IP Webcam", 8080, "/video", "IP Webcam"), ("DroidCam", 4747, "/video", "DroidCam")]

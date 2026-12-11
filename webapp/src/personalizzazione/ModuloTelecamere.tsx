@@ -15,7 +15,8 @@ const ANALIZZATORI: { nome: Analizzatore; titolo: string; zona: string }[] = [
   { nome: "alzata_notturna", titolo: "Night-time rises", zona: "" },
   { nome: "agitazione", titolo: "Restless pacing", zona: "" },
   { nome: "bevuta", titolo: "Drinks", zona: "" },
-  { nome: "farmaco", titolo: "Medications", zona: "pill box" },
+  // niente zona del portapillole (Marco, 11/12): la pillola si riconosce dal gesto
+  { nome: "farmaco", titolo: "Medications", zona: "" },
   { nome: "pasto", titolo: "Meals", zona: "table" },
   { nome: "sonno", titolo: "Time in bed", zona: "bed" },
   { nome: "uscita", titolo: "Leaving home", zona: "front door" },

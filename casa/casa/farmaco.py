@@ -15,8 +15,8 @@
 3. riconoscimento: quale farmaco, confrontando i ritagli con le foto di scatola/blister (riconoscimento_farmaci.py,
    CLIP congelato). I ritagli sono i box di scatola e blister di farmaci_det; senza, i ritagli intorno alla mano.
 Dopo il gesto l'evento aspetta fino a 90 s una bevuta della stessa persona (Marco, 08/12: la pillola si prende quasi
-sempre con l'acqua; coordinatore, 09/12): se beve, bevuta_dopo e più confidenza. La bevuta si vede solo dove gira
-anche il rilevatore di oggetti (bevuta o pasto sulla stessa telecamera). Se il tracker cambia id, la presa e l'evento
+sempre con l'acqua; coordinatore, 09/12): se beve, bevuta_dopo e più confidenza. Il rilevatore di oggetti gira sempre
+(Marco, 11/12: niente più zona del portapillole da disegnare, conta il gesto; quella vecchia, se c'è, vale ancora). Se il tracker cambia id, la presa e l'evento
 in attesa passano alla traccia nuova più vicina (come eredita_in_piedi in caduta.py). Le prese senza la mano alla
 bocca non sono eventi: in modalità prova vanno nel diario (scartati.jsonl).
 Pillola senza portapillole (Marco, 10/12: il portapillole è piccolo, si sposta e spesso non c'è): una mano alla bocca
@@ -250,9 +250,9 @@ def confidenza_del_farmaco(presa: Presa, riconosciuto: bool, bevuta_dopo: bool) 
 
 
 class AnalizzatoreFarmaco:
-    # gli oggetti servono a escludere le bevute e a vedere la bevuta dopo la pillola: si usano se la telecamera ha già
-    # il rilevatore per la bevuta o il pasto
-    usa_oggetti = False
+    # gli oggetti servono a escludere le bevute e a vedere la bevuta dopo la pillola: senza la zona del portapillole
+    # (Marco, 11/12) la pillola si riconosce dal gesto e dalla bevuta, quindi il rilevatore serve sempre
+    usa_oggetti = True
 
     def __init__(self, telecamera: TelecameraLocale, riconoscitore: RiconoscitoreFarmaci | None,
                  modello_farmaci: ModelloFarmaci | None = None):
