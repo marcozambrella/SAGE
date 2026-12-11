@@ -5,7 +5,8 @@ Dati: le cartelle di estrai_gesti_casa.py, una per tipo di gesto (bevute_*, pill
 solo tipo di gesto, come da copione, quindi ogni gesto del video prende quell'etichetta, tranne quelli con un
 contenitore alla bocca, che sono bevute (la pillola si prende con l'acqua).
 Ingresso del modello: dieci misure del gesto (caratteristiche) dallo scheletro da 1 s prima a 1 s dopo, centrato tra
-le spalle e diviso per la larghezza delle spalle. Modello: regressione logistica (pochi esempi: niente di più grande). Prova: lascia fuori un video alla volta.
+le spalle e diviso per la larghezza delle spalle. Modello: regressione logistica (pochi esempi: niente di più grande). Prova: lascia fuori un video alla volta
+(i video lunghi a pezzi da 20 s).
 
 Uso: python allenamento/allena_gesti_casa.py <cartella con le sottocartelle> <pesi in uscita .pt>
 """
@@ -31,6 +32,7 @@ GOMITO_DESTRO = 8
 POLSO_SINISTRO = 9
 POLSO_DESTRO = 10
 LONTANO = 10.0           # distanza di un punto che non si vede
+SECONDI_PER_PEZZO = 20.0
 
 
 def persona_di(p: dict) -> Persona:
@@ -186,7 +188,10 @@ def leggi_dati(cartella: Path) -> tuple[list, list, list]:
                     etichette.append("bevuta")
                 else:
                     etichette.append(tipo)
-                video.append(sottocartella.name + "/" + file.stem)
+                # i video lunghi (un pasto, i gesti finti) contano come pezzi da SECONDI_PER_PEZZO: lasciando fuori un
+                # video intero non resterebbe nessun esempio di quel tipo
+                pezzo = int(fotogrammi[inizio]["secondi"] // SECONDI_PER_PEZZO)
+                video.append(sottocartella.name + "/" + file.stem + "/" + str(pezzo))
     return esempi, etichette, video
 
 
