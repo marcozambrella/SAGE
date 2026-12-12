@@ -183,12 +183,10 @@ def test_case_separate(archivio):
 
 
 def test_utenti_sessioni_e_casa(archivio):
-    anna = archivio.crea_utente("anna@esempio.it", "Anna", "sale$impronta", None)
+    anna = archivio.crea_utente("anna@esempio.it", "Anna", "sale$impronta")
     assert archivio.utente_per_email("anna@esempio.it").id == anna
     assert archivio.utente_per_email("altro@esempio.it") is None
     assert archivio.utente(anna).casa_id is None
-    archivio.collega_google(anna, "sub-1")
-    assert archivio.utente_per_google("sub-1").id == anna
 
     adesso = datetime.datetime(2026, 12, 6, 12, 0, tzinfo=datetime.UTC)
     archivio.crea_sessione("impronta-s", anna, adesso + datetime.timedelta(days=30))
@@ -207,7 +205,7 @@ def test_utenti_sessioni_e_casa(archivio):
     assert archivio.casa(casa_id).ultimo_contatto is None
     archivio.segna_contatto(casa_id, adesso)
     assert archivio.casa(casa_id).ultimo_contatto == adesso
-    bruno = archivio.crea_utente("bruno@esempio.it", "Bruno", None, "sub-2")
+    bruno = archivio.crea_utente("bruno@esempio.it", "Bruno", None)
     archivio.metti_nella_casa(bruno, casa_id)
     nomi = []
     for membro in archivio.membri(casa_id):
@@ -217,7 +215,7 @@ def test_utenti_sessioni_e_casa(archivio):
 
 def test_cancella_casa_con_i_dati(archivio):
     casa_id = archivio.crea_casa("codice")
-    anna = archivio.crea_utente("anna@esempio.it", "Anna", None, None)
+    anna = archivio.crea_utente("anna@esempio.it", "Anna", None)
     archivio.metti_nella_casa(anna, casa_id)
     archivio.salva_personalizzazione(casa_id, personalizzazione("Anna"))
     archivio.aggiungi_grezzi(casa_id, [evento("x", "caduta", "2026-12-01T10:00:00+01:00", {})], [FOTO])

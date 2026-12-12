@@ -1,4 +1,4 @@
-// Pagine della web app e flusso (Marco, 06/12): apertura → accesso (email e password o Google) → crea la casa o entra
+// Pagine della web app e flusso (Marco, 06/12): apertura → accesso (email e password) → crea la casa o entra
 // in quella della famiglia → personalizzazione salvata sul server → Cameras (collegare SAGE Home) → dashboard.
 // Ogni pagina dati esiste due volte: nella casa del cliente ("/today", con i suoi dati, solo dopo il login) e nella
 // casa demo ("/demo/today", pubblica, D22).

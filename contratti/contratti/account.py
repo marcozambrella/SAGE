@@ -1,6 +1,6 @@
 """Account dei familiari e case dei clienti (D74, Marco 06/12).
 
-Ogni cliente entra con email e password oppure con Google; più familiari stanno nella stessa casa con un codice di
+Ogni cliente entra con email e password (Marco, 13/12: niente Google); più familiari stanno nella stessa casa con un codice di
 invito e sono tutti uguali. Ogni casa ha il suo token per il programma di casa. La casa demo resta pubblica.
 """
 
@@ -21,11 +21,6 @@ class Registrazione(BaseModel):
 class Accesso(BaseModel):
     email: str
     password: str
-
-
-class AccessoGoogle(BaseModel):
-    # Il "credential" che Google Identity Services dà al browser: il server lo controlla con Google.
-    id_token: str
 
 
 class Utente(BaseModel):

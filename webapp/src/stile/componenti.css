@@ -668,10 +668,3 @@
   align-items: center;
   gap: var(--spazio-3);
 }
-
-/* ---------- Accesso: il pulsante di Google, disegnato da Google, al centro sotto il modulo ---------- */
-.pulsante-google {
-  display: flex;
-  justify-content: center;
-  min-height: 44px;
-}

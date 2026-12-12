@@ -54,7 +54,8 @@ TABELLE = [
 TABELLE_SQLITE = [
     "CREATE TABLE IF NOT EXISTS abitazioni (id INTEGER PRIMARY KEY, codice_invito TEXT UNIQUE, "
     "impronta_token TEXT UNIQUE, ultimo_contatto_utc TEXT)",
-    # password: "sale$impronta" di scrypt, NULL per chi entra solo con Google
+    # password: "sale$impronta" di scrypt. google_sub non si usa più (Marco, 13/12: solo email e password): resta
+    # per i database già creati
     "CREATE TABLE IF NOT EXISTS utenti (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, nome TEXT NOT NULL, "
     "password TEXT, google_sub TEXT UNIQUE, casa_id INTEGER)",
     "CREATE TABLE IF NOT EXISTS foto_prova (casa_id INTEGER NOT NULL, id_grezzo TEXT NOT NULL, jpeg BLOB NOT NULL, "
@@ -123,8 +124,8 @@ NUOVO_ALLARME = (
     "INSERT INTO allarmi (casa_id, id_grezzo) VALUES (?, ?) ON CONFLICT (casa_id, id_grezzo) DO NOTHING"
 )
 
-COLONNE_UTENTE = "SELECT id, email, nome, password, google_sub, casa_id FROM utenti"
-NUOVO_UTENTE = "INSERT INTO utenti (email, nome, password, google_sub) VALUES (?, ?, ?, ?) RETURNING id"
+COLONNE_UTENTE = "SELECT id, email, nome, password, casa_id FROM utenti"
+NUOVO_UTENTE = "INSERT INTO utenti (email, nome, password) VALUES (?, ?, ?) RETURNING id"
 COLONNE_CASA = ("SELECT id, codice_invito, impronta_token, ultimo_contatto_utc, ritardo_secondi, ritardo_utc, "
                 "senza_video FROM abitazioni")
 NUOVA_CASA = "INSERT INTO abitazioni (codice_invito) VALUES (?) RETURNING id"
@@ -162,9 +163,8 @@ class RigaUtente:
     id: int
     email: str
     nome: str
-    # "sale$impronta" di scrypt; None per chi entra solo con Google
+    # "sale$impronta" di scrypt; None per i vecchi account entrati con Google
     password: str | None
-    google_sub: str | None
     casa_id: int | None
 
 
@@ -180,7 +180,7 @@ class RigaCasa:
 
 
 def riga_utente(riga: tuple) -> RigaUtente:
-    return RigaUtente(id=riga[0], email=riga[1], nome=riga[2], password=riga[3], google_sub=riga[4], casa_id=riga[5])
+    return RigaUtente(id=riga[0], email=riga[1], nome=riga[2], password=riga[3], casa_id=riga[4])
 
 
 def riga_casa(riga: tuple) -> RigaCasa:
@@ -404,9 +404,9 @@ class ArchivioDatabase:
 
     # --- utenti e sessioni ---
 
-    def crea_utente(self, email: str, nome: str, password: str | None, google_sub: str | None) -> int:
+    def crea_utente(self, email: str, nome: str, password: str | None) -> int:
         """L'id del nuovo utente. L'email va controllata prima (utente_per_email): è unica."""
-        return self.inserisci_e_dai_id(NUOVO_UTENTE, (email, nome, password, google_sub))
+        return self.inserisci_e_dai_id(NUOVO_UTENTE, (email, nome, password))
 
     def utente(self, utente_id: int) -> RigaUtente | None:
         righe = self.leggi(COLONNE_UTENTE + " WHERE id = ?", (utente_id,))
@@ -419,15 +419,6 @@ class ArchivioDatabase:
         if len(righe) == 0:
             return None
         return riga_utente(righe[0])
-
-    def utente_per_google(self, google_sub: str) -> RigaUtente | None:
-        righe = self.leggi(COLONNE_UTENTE + " WHERE google_sub = ?", (google_sub,))
-        if len(righe) == 0:
-            return None
-        return riga_utente(righe[0])
-
-    def collega_google(self, utente_id: int, google_sub: str) -> None:
-        self.esegui("UPDATE utenti SET google_sub = ? WHERE id = ?", (google_sub, utente_id))
 
     def metti_nella_casa(self, utente_id: int, casa_id: int) -> None:
         self.esegui("UPDATE utenti SET casa_id = ? WHERE id = ?", (casa_id, utente_id))

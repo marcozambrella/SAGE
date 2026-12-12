@@ -7,8 +7,6 @@ Variabili d'ambiente (in sviluppo nel file backend/.env, mai nel repo; online ne
 - TOKEN_CASA: il token "Bearer" del programma di casa, lo stesso che ha nel suo .env.
 - TOKEN_CRON: il token "Bearer" del cron esterno che chiama /cron/controlli (D39).
 - DATABASE_URL: l'indirizzo PostgreSQL (Neon) online; se manca si usa il file SQLite backend/sage.sqlite3.
-- GOOGLE_CLIENT_ID: l'id del client OAuth della web app su Google Cloud, per l'accesso con Google (non è un
-  segreto: sta anche nella web app). Se manca l'accesso con Google è spento.
 """
 
 import base64
@@ -28,7 +26,6 @@ from pydantic import BaseModel
 
 from contratti.account import (
     Accesso,
-    AccessoGoogle,
     Casa,
     InserimentoAMano,
     Membro,
@@ -45,7 +42,7 @@ from contratti.report import Avviso, ReportGiornaliero, ReportPeriodo
 
 from backend.account import (
     cifra_password,
-    controlla_token_google,
+    email_valida,
     normalizza_codice,
     normalizza_email,
     nuovo_codice_invito,
@@ -91,7 +88,6 @@ async def ciclo_di_vita(app: FastAPI):
     load_dotenv(CARTELLA_BACKEND / ".env")
     app.state.token_casa = os.environ.get("TOKEN_CASA", "")
     app.state.token_cron = os.environ.get("TOKEN_CRON", "")
-    app.state.google_client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
     # Su Render l'indirizzo si incolla a mano: tolgo spazi e virgolette intorno (03/12, primo deploy fallito)
     indirizzo_database = os.environ.get("DATABASE_URL", "").strip().strip("\"'")
     if indirizzo_database == "":
@@ -470,9 +466,11 @@ def report_mensile_demo(
 def registrati(request: Request, registrazione: Registrazione) -> Sessione:
     archivio = request.app.state.archivio
     email = normalizza_email(registrazione.email)
+    if not email_valida(email):
+        raise HTTPException(status_code=422, detail="This email address is not valid")
     if archivio.utente_per_email(email) is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists: please sign in")
-    utente_id = archivio.crea_utente(email, registrazione.nome.strip(), cifra_password(registrazione.password), None)
+    utente_id = archivio.crea_utente(email, registrazione.nome.strip(), cifra_password(registrazione.password))
     return apri_sessione(archivio, utente_id)
 
 
@@ -484,24 +482,6 @@ def accedi(request: Request, accesso: Accesso) -> Sessione:
     if utente is None or utente.password is None or not password_giusta(accesso.password, utente.password):
         raise HTTPException(status_code=401, detail="Wrong email or password")
     return apri_sessione(archivio, utente.id)
-
-
-@app.post("/account/google", response_model=Sessione)
-def accedi_con_google(request: Request, accesso: AccessoGoogle) -> Sessione:
-    """Crea l'utente se è nuovo; se c'è già un account con la stessa email (verificata da Google) entra in quello."""
-    archivio = request.app.state.archivio
-    da_google = controlla_token_google(accesso.id_token, request.app.state.google_client_id)
-    if da_google is None:
-        raise HTTPException(status_code=401, detail="Google sign-in failed: please try again")
-    utente = archivio.utente_per_google(da_google.sub)
-    if utente is not None:
-        return apri_sessione(archivio, utente.id)
-    utente = archivio.utente_per_email(da_google.email)
-    if utente is not None:
-        archivio.collega_google(utente.id, da_google.sub)
-        return apri_sessione(archivio, utente.id)
-    utente_id = archivio.crea_utente(da_google.email, da_google.nome, None, da_google.sub)
-    return apri_sessione(archivio, utente_id)
 
 
 @app.get("/account/io", response_model=Utente)

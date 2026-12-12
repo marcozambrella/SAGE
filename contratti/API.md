@@ -8,7 +8,7 @@ Tutto in JSON, date e ore con fuso orario (ISO 8601). I giorni dei report si con
 - Un cliente scarica il programma di casa con i modelli (zip nelle Release di GitHub, pagina statica di guida sul
   sito), lo tiene acceso sul suo PC e lo collega alla sua telecamera o al telefono. Il programma manda gli eventi al
   server con il **token della sua casa**; il server li elabora e il cliente li vede solo nella web app, dopo il login.
-- **Login** con email e password o con Google. Più familiari stanno nella stessa casa con un **codice di invito** e
+- **Login** con email e password (Marco, 13/12: niente Google). Più familiari stanno nella stessa casa con un **codice di invito** e
   sono tutti uguali: vedono tutto, cambiano le impostazioni, invitano.
 - **Impostazioni** (anziano, farmaci con orari e foto, telecamere previste, regole) e **inserimenti a mano** stanno
   sul server, nella casa del cliente. Il programma di casa scarica le impostazioni; nel suo file locale restano solo
@@ -41,9 +41,8 @@ La sessione è un token da mettere nell'header `Authorization: Bearer <sessione>
 
 | Metodo | Percorso | Corpo → risposta |
 |---|---|---|
-| POST | `/account/registrati` | `Registrazione` → `Sessione` (409 se l'email c'è già) |
+| POST | `/account/registrati` | `Registrazione` → `Sessione` (409 se l'email c'è già, 422 se non è valida per lo standard HTML) |
 | POST | `/account/accedi` | `Accesso` → `Sessione` (401 se email o password sono sbagliate) |
-| POST | `/account/google` | `AccessoGoogle` → `Sessione`: il server controlla l'id_token con Google (destinatario = `GOOGLE_CLIENT_ID`, email verificata); crea l'utente se è nuovo, altrimenti entra in quello con la stessa email |
 | GET | `/account/io` | → `Utente` (con sessione) |
 | POST | `/account/esci` | → 204, chiude la sessione |
 | DELETE | `/account` | → 204, cancella l'utente; se era l'ultimo della sua casa cancella anche la casa con tutti i dati |

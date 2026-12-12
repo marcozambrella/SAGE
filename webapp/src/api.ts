@@ -236,12 +236,6 @@ export async function accedi(email: string, password: string): Promise<Sessione>
   return (await risposta.json()) as Sessione;
 }
 
-// idToken: il "credential" che dà il pulsante di Google.
-export async function accediConGoogle(idToken: string): Promise<Sessione> {
-  const risposta = await chiedi("POST", "/account/google", { id_token: idToken }, false);
-  return (await risposta.json()) as Sessione;
-}
-
 export async function leggiUtente(): Promise<Utente> {
   return leggiJson<Utente>("/account/io", true);
 }

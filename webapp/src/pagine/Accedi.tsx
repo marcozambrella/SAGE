@@ -1,33 +1,16 @@
-// Accesso (Marco, 06/12): con email e password, o con Google. Chi non ha un account lo crea qui.
-// Il pulsante di Google compare solo se la web app conosce l'id del client OAuth (VITE_GOOGLE_CLIENT_ID).
-import { useEffect, useRef, useState, type FormEvent } from "react";
+// Accesso (Marco, 06/12): con email e password (13/12: niente Google). Chi non ha un account lo crea qui.
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { Sessione } from "../contratti";
-import { accedi, accediConGoogle, messaggioErrore, registrati } from "../api";
+import { accedi, messaggioErrore, registrati } from "../api";
 import Campo from "../componenti/Campo";
 import Icona from "../componenti/Icona";
 import logo from "../logo.svg";
 
-let ID_CLIENT_GOOGLE = "";
-if (import.meta.env.VITE_GOOGLE_CLIENT_ID) {
-  ID_CLIENT_GOOGLE = import.meta.env.VITE_GOOGLE_CLIENT_ID.trim();
-}
-
-// Quello che serve di Google Identity Services (lo script https://accounts.google.com/gsi/client).
-type RispostaGoogle = { credential: string };
-type GoogleIdentita = {
-  accounts: {
-    id: {
-      initialize: (opzioni: { client_id: string; callback: (risposta: RispostaGoogle) => void }) => void;
-      renderButton: (elemento: HTMLElement, opzioni: Record<string, string | number>) => void;
-    };
-  };
-};
-declare global {
-  interface Window {
-    google?: GoogleIdentita;
-  }
-}
+// L'espressione ufficiale dello standard HTML per un indirizzo email valido (Marco, 13/12), la stessa del server
+// (backend/account.py): https://html.spec.whatwg.org/multipage/input.html#valid-e-mail-address
+const EMAIL_VALIDA =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
 
 type Proprieta = {
   onEntrato: (sessione: Sessione) => void;
@@ -44,6 +27,10 @@ export default function Accedi({ onEntrato }: Proprieta) {
   async function invia(evento: FormEvent) {
     evento.preventDefault();
     setProblema("");
+    if (!EMAIL_VALIDA.test(email.trim())) {
+      setProblema("This email address is not valid.");
+      return;
+    }
     setInCorso(true);
     try {
       if (nuovoAccount) {
@@ -55,15 +42,6 @@ export default function Accedi({ onEntrato }: Proprieta) {
       setProblema(messaggioErrore(errore));
     }
     setInCorso(false);
-  }
-
-  async function conGoogle(idToken: string) {
-    setProblema("");
-    try {
-      onEntrato(await accediConGoogle(idToken));
-    } catch (errore) {
-      setProblema(messaggioErrore(errore));
-    }
   }
 
   let titolo = "Sign in";
@@ -116,7 +94,6 @@ export default function Accedi({ onEntrato }: Proprieta) {
         >
           {inCorso ? "Please wait…" : testoPulsante} <Icona nome="freccia" />
         </button>
-        {ID_CLIENT_GOOGLE !== "" && <PulsanteGoogle onCredenziale={conGoogle} />}
       </form>
 
       <Link to="/" className="pulsante pulsante-secondario">
@@ -124,42 +101,4 @@ export default function Accedi({ onEntrato }: Proprieta) {
       </Link>
     </div>
   );
-}
-
-// Il pulsante "Continue with Google" disegnato da Google: alla fine dà un id_token da mandare al nostro server.
-function PulsanteGoogle({ onCredenziale }: { onCredenziale: (idToken: string) => void }) {
-  const contenitore = useRef<HTMLDivElement>(null);
-
-  // Si prepara una volta sola: onCredenziale usa solo funzioni che non cambiano (messaggio d'errore e accesso).
-  useEffect(() => {
-    function rispostaDiGoogle(risposta: RispostaGoogle) {
-      onCredenziale(risposta.credential);
-    }
-    function disegna() {
-      if (window.google === undefined || contenitore.current === null) {
-        return;
-      }
-      window.google.accounts.id.initialize({ client_id: ID_CLIENT_GOOGLE, callback: rispostaDiGoogle });
-      window.google.accounts.id.renderButton(contenitore.current, {
-        theme: "outline",
-        size: "large",
-        shape: "pill",
-        text: "continue_with",
-        width: 300,
-      });
-    }
-    // lo script si carica una volta sola, anche tornando su questa pagina
-    if (window.google !== undefined) {
-      disegna();
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.onload = disegna;
-    document.head.appendChild(script);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- il pulsante di Google si disegna una volta sola
-  }, []);
-
-  return <div ref={contenitore} className="pulsante-google" />;
 }

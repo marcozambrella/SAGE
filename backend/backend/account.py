@@ -1,14 +1,12 @@
-"""Password, token e accesso con Google per gli account dei familiari (D74, Marco 06/12).
+"""Password e token per gli account dei familiari (D74, Marco 06/12). Solo email e password (Marco, 13/12: niente
+accesso con Google).
 
-Niente librerie nuove: scrypt e secrets sono nella libreria standard; l'id_token di Google si controlla chiedendolo a
-Google (tokeninfo), che risponde solo se la firma è valida e il token non è scaduto.
+Niente librerie nuove: scrypt, secrets e re sono nella libreria standard.
 """
 
-from dataclasses import dataclass
 import hashlib
+import re
 import secrets
-
-import httpx2
 
 # scrypt con i parametri consigliati per le password di accesso (16 MB di memoria per prova: lento per chi prova a
 # indovinarle, veloce abbastanza per un accesso)
@@ -21,9 +19,10 @@ LUNGHEZZA_IMPRONTA = 32
 CARATTERI_CODICE = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 LUNGHEZZA_CODICE = 8
 
-INDIRIZZO_TOKENINFO = "https://oauth2.googleapis.com/tokeninfo"
-EMITTENTI_GOOGLE = ["accounts.google.com", "https://accounts.google.com"]
-SECONDI_ATTESA_GOOGLE = 10
+# L'espressione ufficiale dello standard HTML per un indirizzo email valido (Marco, 13/12), la stessa dei moduli
+# <input type="email"> dei browser: https://html.spec.whatwg.org/multipage/input.html#valid-e-mail-address
+EMAIL_VALIDA = re.compile(r"[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+                          r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*")
 
 
 def cifra_password(password: str) -> str:
@@ -69,42 +68,5 @@ def normalizza_email(email: str) -> str:
     return email.strip().lower()
 
 
-@dataclass
-class UtenteGoogle:
-    # l'id dell'utente per Google: non cambia anche se cambia l'email
-    sub: str
-    email: str
-    nome: str
-
-
-def controlla_token_google(id_token: str, client_id: str) -> UtenteGoogle | None:
-    """None se il token non è valido, non è per la nostra web app (aud) o l'email non è verificata."""
-    if client_id == "":
-        return None
-    try:
-        risposta = httpx2.get(INDIRIZZO_TOKENINFO, params={"id_token": id_token}, timeout=SECONDI_ATTESA_GOOGLE)
-    except httpx2.HTTPError:
-        return None
-    if risposta.status_code != 200:
-        return None
-    dati = risposta.json()
-    return utente_dai_dati_google(dati, client_id)
-
-
-def utente_dai_dati_google(dati: dict, client_id: str) -> UtenteGoogle | None:
-    """I controlli sulla risposta di tokeninfo (separati per poterli provare senza rete)."""
-    if dati.get("aud") != client_id:
-        return None
-    if dati.get("iss") not in EMITTENTI_GOOGLE:
-        return None
-    # tokeninfo dà "true" come testo
-    if str(dati.get("email_verified")).lower() != "true":
-        return None
-    sub = dati.get("sub")
-    email = dati.get("email")
-    if not sub or not email:
-        return None
-    nome = dati.get("name")
-    if not nome:
-        nome = email.split("@")[0]
-    return UtenteGoogle(sub=sub, email=normalizza_email(email), nome=nome)
+def email_valida(email: str) -> bool:
+    return EMAIL_VALIDA.fullmatch(email) is not None
