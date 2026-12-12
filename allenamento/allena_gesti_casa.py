@@ -33,6 +33,7 @@ POLSO_SINISTRO = 9
 POLSO_DESTRO = 10
 LONTANO = 10.0           # distanza di un punto che non si vede
 SECONDI_PER_PEZZO = 20.0
+QUOTA_BEVUTA = 0.5       # quota di fotogrammi del gesto con un contenitore alla testa per chiamarlo bevuta
 
 
 def persona_di(p: dict) -> Persona:
@@ -183,8 +184,9 @@ def leggi_dati(cartella: Path) -> tuple[list, list, list]:
                     continue
                 esempi.append(esempio)
                 # un contenitore alla bocca è una bevuta anche nei video delle pillole (la pillola si prende con
-                # l'acqua) e dei pasti: l'ultima caratteristica è la quota di fotogrammi con il contenitore alla testa
-                if esempio[-1] > 0:
+                # l'acqua) e dei pasti: l'ultima caratteristica è la quota di fotogrammi con il contenitore alla testa.
+                # Non basta un fotogramma: nei bocconi e nei gesti finti il rilevatore vede per un attimo una "cup"
+                if esempio[-1] >= QUOTA_BEVUTA:
                     etichette.append("bevuta")
                 else:
                     etichette.append(tipo)
