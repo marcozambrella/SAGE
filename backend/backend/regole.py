@@ -212,6 +212,24 @@ def cerca_presa(
     return non_riconosciuta
 
 
+def cerca_pillola_possibile(
+    eventi_farmaco: list[EventoFarmaco],
+    dal: datetime.datetime,
+    al: datetime.datetime,
+    prese_usate: set[str],
+) -> EventoFarmaco | None:
+    """La prima pillola possibile (modello dei gesti) senza risposta della famiglia tra dal e al: la dose è "forse"
+    (Marco, 13/12: un colore diverso finché la famiglia non guarda la clip)."""
+    for evento in eventi_farmaco:
+        if evento.id in prese_usate:
+            continue
+        if evento.inizio < dal or evento.inizio > al:
+            continue
+        if not evento.valori.dal_portapillole and evento.valori.confermato is None:
+            return evento
+    return None
+
+
 def stato_delle_dosi(
     data: datetime.date,
     personalizzazione: Personalizzazione,
@@ -234,6 +252,13 @@ def stato_delle_dosi(
         presa = cerca_presa(eventi_farmaco, farmaco.id, inizio_finestra, fine_finestra, prese_usate)
 
         if presa is None:
+            forse = cerca_pillola_possibile(eventi_farmaco, inizio_finestra, fine_finestra, prese_usate)
+            if forse is not None:
+                prese_usate.add(forse.id)
+                dose = DoseFarmaco(farmaco_id=farmaco.id, nome=farmaco.nome, orario_previsto=orario, stato="forse",
+                                   ora_presa=forse.inizio, id_evento=forse.id)
+                dosi.append(dose)
+                continue
             if adesso > fine_finestra:
                 stato = "saltata"
             else:

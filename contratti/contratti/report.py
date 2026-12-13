@@ -27,7 +27,9 @@ class Avviso(BaseModel):
 
 
 # in_attesa: la finestra della dose non è ancora finita e la presa non si è vista.
-StatoDose = Literal["in_orario", "in_ritardo", "saltata", "in_attesa"]
+# "forse" (Marco, 13/12): nessuna presa che conta, ma una pillola possibile del modello dei gesti senza risposta della
+# famiglia; ora_presa e id_evento sono quelli della pillola possibile, da confermare con la clip
+StatoDose = Literal["in_orario", "in_ritardo", "saltata", "in_attesa", "forse"]
 
 
 class DoseFarmaco(BaseModel):
@@ -39,6 +41,8 @@ class DoseFarmaco(BaseModel):
     minuti_ritardo: int | None = None
     # False: gesto visto ma farmaco non riconosciuto dalle foto. None: dose non presa.
     farmaco_riconosciuto: bool | None = None
+    # Solo per "forse": l'evento della pillola possibile (clip e conferma: /casa/eventi/{id}/clip e /conferma).
+    id_evento: str | None = None
 
 
 class PastoDelGiorno(BaseModel):

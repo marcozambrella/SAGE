@@ -186,10 +186,12 @@ def test_presa_non_riconosciuta_vale_per_la_dose():
 
 
 def test_pillola_senza_portapillole_non_vale_per_la_dose():
-    # solo possibile (Marco, 10/12): se contasse toglierebbe l'avviso della dose saltata
+    # solo possibile (Marco, 10/12): non è presa; senza risposta della famiglia la dose è "forse" (Marco, 13/12)
     possibile = presa("2026-12-01T08:10:00+01:00", None)
     possibile.valori.dal_portapillole = False
-    assert stato_unico([possibile]).stato == "saltata"
+    dose = stato_unico([possibile])
+    assert dose.stato == "forse"
+    assert dose.id_evento == possibile.id
     # con il sì della famiglia alla clip conta (Marco, 13/12)
     possibile.valori.confermato = True
     assert stato_unico([possibile]).stato == "in_orario"
