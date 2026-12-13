@@ -62,6 +62,8 @@ La sessione è un token da mettere nell'header `Authorization: Bearer <sessione>
 | PUT | `/casa/inserimenti/{id}` | `InserimentoAMano` → `InserimentoAMano` (lo crea o lo sostituisce) |
 | DELETE | `/casa/inserimenti/{id}` | → 204 |
 | GET | `/casa/periodo`, `/casa/eventi`, `/casa/eventi/{id}/foto`, `/casa/report/giornaliero`, `/casa/avvisi`, `/casa/report/settimanale`, `/casa/report/mensile` | come le chiamate `/demo/...` qui sopra, ma sulla casa dell'utente |
+| GET | `/casa/eventi/{id}/clip` | `{foto: list[str]}`: la clip di conferma della pillola possibile (JPEG in base64, 5 al secondo); 404 se non c'è o dopo 24 ore |
+| POST | `/casa/eventi/{id}/conferma` | `{pillola: bool}` → 204: `true` la pillola conta come dose (`valori.confermato`), `false` l'evento si toglie |
 
 Quando la web app salva la personalizzazione, il server cancella le foto dei farmaci che nessun farmaco usa più.
 
@@ -82,8 +84,11 @@ Novità dei contratti (Marco, 08/12):
 - `Anziano` senza `note` e `anno_nascita` (nessuno li usava; se arrivano vengono ignorati).
 - `ValoriBevuta.stimato` / `sorsi`: con `stimato` i ml vengono dai sorsi (25 ml a sorso, al massimo 100 ml) e il backend non li ricalcola con la capienza.
 - `ValoriFarmaco.bevuta_dopo`: ha bevuto subito dopo la pillola (alza la confidenza).
-- `ValoriFarmaco.dal_portapillole` (predefinito `true`): `false` per la pillola senza portapillole (mano alla bocca
-  senza contenitore, fuori dal pasto, poi una bevuta entro 90 s). È solo "possibile": non conta come dose presa.
+- `ValoriFarmaco.dal_portapillole` (predefinito `true`): `false` per la pillola senza portapillole (Marco, 13/12: la
+  mano alla bocca che il modello dei gesti chiama pillola). È solo "possibile": conta come dose solo con
+  `ValoriFarmaco.confermato` `true`, la risposta della famiglia alla clip.
+- `clip_conferma` (Marco, 13/12): 25 JPEG piccoli in base64 (5 s) che il programma di casa manda con la pillola
+  possibile. Il server la tiene 24 ore; nelle liste è `null` e `ha_clip` dice se c'era.
 
 ## Coordinamento degli eventi (Marco, 24/11)
 Lo stesso fatto può arrivare più volte: da telecamere diverse, dalla stessa telecamera in pezzi vicini, o rimandato
@@ -122,7 +127,8 @@ Niente più bot Telegram: il backend scrive allarmi e promemoria come `Avviso` (
 - **Stato delle dosi**: per ogni farmaco e orario previsto, la prima presa con quel `farmaco_id` (o non riconosciuta)
   vicino all'orario (D38): da 1 ora prima fino a `tolleranza_minuti` dopo → `in_orario`; fino a 2 ore dopo →
   `in_ritardo` con `minuti_ritardo`; finita la finestra senza presa → `saltata` (avviso `farmaco_saltato`); finestra non
-  ancora finita → `in_attesa`.
+  ancora finita → `in_attesa`. Senza presa ma con una pillola possibile non ancora confermata → `forse`, con
+  `ora_presa` e `id_evento` (Marco, 13/12; nei giorni dei report `dosi_forse`).
 - **Uscita in orario vietato**: `inizio` dell'uscita dentro una fascia di `orari_uscita_vietati`; il backend lo
   scrive in `valori.in_orario_vietato`.
 - **ml della bevuta** (Marco, 24/11): la `percentuale` viene dal programma di casa, misurata in ogni fotogramma come
