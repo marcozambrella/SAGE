@@ -1,0 +1,228 @@
+/*
+  La mascotte che spunta nella guida (Marco, 08/12): copia di webapp/src/stile/mascotte-che-spunta.css (il sito non ha
+  una build e non può importarla); se si cambia lì, va ricopiata qui. La muove mascotte.js. Nel sito sbuca solo in basso.
+  .spunta sta ferma sul bordo (in basso, o in alto come se scendesse dal soffitto); dentro, .spunta-corpo scivola fuori
+  dal bordo di --sporgenza e poi rientra. Le classi fa-<emozione> mostrano le parti del viso giuste; guarda-su e
+  guarda-giu seguono lo scorrimento.
+*/
+.spunta {
+  position: fixed;
+  /* Sotto la barra in basso (10) e il foglio More (20): non copre mai i comandi */
+  z-index: 9;
+  pointer-events: none;
+}
+
+.spunta-basso {
+  bottom: 0;
+}
+
+.spunta-alto {
+  top: 0;
+}
+
+/* Negli angoli si sporge un poco verso il centro della pagina */
+.spunta-basso.spunta-sinistra,
+.spunta-alto.spunta-destra {
+  --inclinazione: 12deg;
+}
+
+.spunta-basso.spunta-destra,
+.spunta-alto.spunta-sinistra {
+  --inclinazione: -12deg;
+}
+
+.spunta-corpo {
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: 50% 100%;
+  /* Nascosta: tutta oltre il bordo */
+  transform: translateY(105%) rotate(var(--inclinazione, 0deg));
+  transition: transform 0.7s cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+
+.spunta.fuori .spunta-corpo {
+  transform: translateY(calc(100% - var(--sporgenza))) rotate(var(--inclinazione, 0deg));
+}
+
+/* In alto scende dal bordo dritta, così il viso si legge: si vede la metà di sotto, occhi e bocca */
+.spunta-alto .spunta-corpo {
+  transform-origin: 50% 0%;
+  transform: translateY(-105%) rotate(var(--inclinazione, 0deg));
+}
+
+.spunta-alto.fuori .spunta-corpo {
+  transform: translateY(calc(var(--sporgenza) - 100%)) rotate(var(--inclinazione, 0deg));
+}
+
+/* Toccata scappa in fretta, senza molla */
+.spunta.scappa .spunta-corpo {
+  transition: transform 0.22s ease-in;
+}
+
+.spunta-disegno {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 6px 8px rgba(44, 64, 86, 0.22));
+  transition: transform 0.3s ease;
+}
+
+/* ---------- Il viso: di base occhi aperti e sorriso; le altre parti si accendono con le emozioni ---------- */
+.spunta-occhiolino,
+.spunta-ride,
+.spunta-bocca-o,
+.spunta-bocca-ride,
+.spunta-braccio,
+.spunta-cuore {
+  opacity: 0;
+}
+
+.spunta-occhi,
+.spunta-occhio-sinistro,
+.spunta-occhio-destro,
+.spunta-pupille,
+.spunta-braccio,
+.spunta-cuore {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Sbatte le ciglia ogni tanto */
+.spunta-occhi {
+  animation: spunta-ciglia 4.2s infinite;
+}
+
+@keyframes spunta-ciglia {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* Occhiolino: l'occhio destro diventa un archetto */
+.fa-occhiolino .spunta-occhio-destro {
+  opacity: 0;
+}
+
+.fa-occhiolino .spunta-pupille circle:last-child {
+  opacity: 0;
+}
+
+.fa-occhiolino .spunta-occhiolino {
+  opacity: 1;
+}
+
+/* Risata: occhi ad archetto, bocca aperta, saltella */
+.fa-risata .spunta-occhi,
+.fa-risata .spunta-sorriso {
+  opacity: 0;
+}
+
+.fa-risata .spunta-ride,
+.fa-risata .spunta-bocca-ride {
+  opacity: 1;
+}
+
+.fa-risata .spunta-disegno {
+  animation: spunta-saltelli 0.5s ease-in-out 3;
+}
+
+@keyframes spunta-saltelli {
+  50% {
+    transform: translateY(-5px) rotate(-3deg);
+  }
+}
+
+/* Stupore: occhi grandi, bocca a "o", un saltino all'indietro */
+.fa-stupore .spunta-occhio-sinistro,
+.fa-stupore .spunta-occhio-destro {
+  transform: scale(1.25);
+}
+
+.fa-stupore .spunta-sorriso {
+  opacity: 0;
+}
+
+.fa-stupore .spunta-bocca-o {
+  opacity: 1;
+}
+
+.fa-stupore .spunta-disegno {
+  animation: spunta-salto 0.45s ease-out;
+}
+
+@keyframes spunta-salto {
+  40% {
+    transform: translateY(-8px) scale(1.04, 0.96);
+  }
+}
+
+/* Cuore: sale dalla testa e svanisce, le guance si colorano */
+.fa-cuore .spunta-cuore {
+  animation: spunta-cuore-sale 1.8s ease-out;
+}
+
+.fa-cuore .spunta-guancia {
+  opacity: 0.85;
+}
+
+@keyframes spunta-cuore-sale {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.4);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-26px) scale(1);
+  }
+}
+
+/* Saluta: il braccino esce e si muove avanti e indietro dalla spalla */
+.fa-saluta .spunta-braccio {
+  opacity: 1;
+  transform-origin: 50% 100%;
+  animation: spunta-saluta 0.4s ease-in-out 5 alternate;
+}
+
+@keyframes spunta-saluta {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(40deg);
+  }
+}
+
+/* ---------- Scorrendo: guarda nel verso dello scorrimento e si sporge (o si abbassa) ---------- */
+.guarda-giu .spunta-pupille {
+  transform: translateY(2.2px);
+}
+
+.guarda-su .spunta-pupille {
+  transform: translateY(-2.2px);
+}
+
+.guarda-su .spunta-disegno {
+  transform: translateY(-4px);
+}
+
+.guarda-giu .spunta-disegno {
+  transform: translateY(4px) scale(1.03, 0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spunta {
+    display: none;
+  }
+}

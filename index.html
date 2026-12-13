@@ -14,7 +14,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f4f0ea" />
+    <meta name="theme-color" content="#e8f0f3" />
     <title>SAGE · Safety Alert Guardian Engine</title>
     <meta
       name="description"
@@ -38,9 +38,6 @@
   <body>
     <!-- Icone (le stesse della web app), usate più sotto con <use href="#nome"> -->
     <svg class="nascosto" aria-hidden="true">
-      <symbol id="cuore" viewBox="0 0 24 24">
-        <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
-      </symbol>
       <symbol id="pillola" viewBox="0 0 24 24">
         <g transform="rotate(-45 12 12)">
           <rect x="3" y="8.5" width="18" height="7" rx="3.5" />
@@ -109,9 +106,7 @@
 
     <header class="testata">
       <a class="logo" href="#inizio" aria-label="SAGE, back to the top">
-        <span class="logo-pallina"
-          ><svg class="icona"><use href="#cuore" /></svg
-        ></span>
+        <img class="logo-icona" src="logo.svg" alt="" width="46" height="46" />
         <span class="logo-nome">SAGE</span>
       </a>
       <nav class="menu" aria-label="Sections">
@@ -142,7 +137,7 @@
           <div class="schermo">
             <img
               src="immagini/today.jpg"
-              alt="SAGE web app: Anna's day in the demo home, with the water she drank and her medications"
+              alt="SAGE web app: Rosa's day in the demo home, with the water she drank and her medications"
             />
           </div>
           <figcaption>Today, in the demo home</figcaption>
@@ -412,7 +407,7 @@
             <div class="schermo">
               <img
                 src="immagini/night.jpg"
-                alt="Today: last night's time in bed, times up at night, and the safety counters"
+                alt="Today: meals, last night in bed, safety alerts, pacing and bathroom visits at a glance"
                 loading="lazy"
               />
             </div>
@@ -452,31 +447,31 @@
             <div class="schermo">
               <img
                 src="immagini/alerts.jpg"
-                alt="Alerts: turn on notifications on this device, and the exit alarm with its pause"
+                alt="Alerts: a possible fall and a night-time exit to check, and alerts on this device"
                 loading="lazy"
               />
             </div>
-            <figcaption>Alerts and the exit alarm</figcaption>
+            <figcaption>Alerts</figcaption>
           </figure>
           <figure class="telefono">
             <div class="schermo">
               <img
-                src="immagini/reports.jpg"
-                alt="Weekly report: what changed this week, less water and more pacing than usual"
+                src="immagini/medications.jpg"
+                alt="Medications: the day's pill box, one box per dose, on time or late"
                 loading="lazy"
               />
             </div>
-            <figcaption>Weekly report</figcaption>
+            <figcaption>Medications</figcaption>
           </figure>
           <figure class="telefono">
             <div class="schermo">
               <img
-                src="immagini/setup.jpg"
-                alt="Setting up a home: a medication with its time of day and its on-time window"
+                src="immagini/water.jpg"
+                alt="Water: what she drank today against the goal, and a button to log a drink"
                 loading="lazy"
               />
             </div>
-            <figcaption>Setting up a home</figcaption>
+            <figcaption>Water</figcaption>
           </figure>
         </div>
       </section>
@@ -549,7 +544,7 @@
               </li>
               <li>
                 <svg class="icona"><use href="#scudo" /></svg>
-                <span>No face recognition. The family's setup stays in their own browser, with no account.</span>
+                <span>No face recognition. Each family's page is private: only the accounts of that family can see it.</span>
               </li>
             </ul>
           </div>
@@ -564,11 +559,13 @@
           <p>
             SAGE is a working prototype by Marco Zambrella: the models, the home program, the server and the web app
             are all real. The demo home needs no account: it shows the models' results on videos recorded for the
-            demo, plus a simulated history. You can also set up your own home to see how it works.
+            demo, plus a simulated history. A family can also create an account, install SAGE Home on a computer in
+            the house and see their own data on a private page.
           </p>
           <div class="pulsanti">
             <a class="pulsante pulsante-principale" data-web-app href="https://sage-4z02.onrender.com/#/demo/today">Open the demo home <svg class="icona"><use href="#freccia" /></svg></a>
             <a class="pulsante pulsante-secondario" data-web-app href="https://sage-4z02.onrender.com/">Open the web app</a>
+            <a class="pulsante pulsante-secondario" href="download.html">Download SAGE Home</a>
             <a class="pulsante pulsante-secondario" href="https://github.com/marcozambrella/SAGE">
               <svg class="icona"><use href="#codice" /></svg> Source code on GitHub
             </a>

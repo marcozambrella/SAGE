@@ -1,0 +1,740 @@
+<!doctype html>
+<!--
+  Guida passo passo per scaricare e avviare SAGE Home (Marco, 06/12): pagina statica come index.html, pubblicata su
+  gh-pages da sito/pubblica.sh. Lo zip non sta sui nostri server: lo scarica dalle Release di GitHub
+  (releases/latest/download/sage-home-<sistema>.zip, sempre l'ultima versione; li crea casa/crea_zip.sh). Uno zip per
+  sistema (Marco, 08/12): i link con data-scarica puntano a quello di chi legge (script in fondo), Windows di base.
+  La web app la apre dalla pagina Cameras; anche il README del repo punta qui.
+  - Web app: come in index.html, il segnaposto WEB_APP tra doppi trattini bassi lo sostituisce pubblica.sh; le righe
+    con data-web-app spariscono finché l'indirizzo non c'è.
+  - File e pulsanti citati devono restare uguali a casa/pacchetto/ ("Start SAGE Home", "Connect cameras") e a
+    casa/casa/collega.html.
+  - Problemi (Marco, 07/12: "una guida comprendendo anche gli errori"): una scheda per ogni messaggio del programma,
+    con l'id a cui portano i link "Help: ...#problem-..." di casa/casa/aiuto.py, collega.py e program/sage.*.
+    Se si cambia un messaggio o un id lì, va cambiato anche qui.
+  - Telecamere (Marco, 08/12: "metti solo quelle non compatibili, penso siano di meno"): un solo elenco con id
+    cameras-not-working, richiamato dove si scarica, dove si collegano le telecamere e dalla pagina collega.html.
+  - Guida a immagini (Marco, 08/12): passi brevi, ognuno con una schermata (web app e collega.html veri con dati
+    finti e un soggiorno disegnato, finestre dei sistemi disegnate in HTML). Le immagini stanno fuori da git in
+    runs/sito-immagini/guida/ (con i programmi che le rifanno in sorgenti/) e le copia pubblica.sh. Le parti per
+    Windows, Mac o Linux (data-solo-sistema) le sceglie lo script in fondo.
+  - La mascotte che spunta dal bordo in basso: mascotte.js e mascotte.css.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e8f0f3" />
+    <title>Download SAGE Home · SAGE</title>
+    <meta
+      name="description"
+      content="Step-by-step guide to install SAGE Home on a computer in the house and connect the cameras to the SAGE web app."
+    />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="stile.css" />
+    <link rel="stylesheet" href="mascotte.css" />
+  </head>
+  <body>
+    <!-- Icone (le stesse della web app), usate più sotto con <use href="#nome"> -->
+    <svg class="nascosto" aria-hidden="true">
+      <symbol id="freccia" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+      <symbol id="scarica" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></symbol>
+      <symbol id="telecamera" viewBox="0 0 24 24">
+        <rect x="2.5" y="7" width="13" height="10" rx="3" />
+        <path d="M15.5 10.5l5-3v9l-5-3" />
+      </symbol>
+      <symbol id="chip" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="3" />
+        <path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3" />
+      </symbol>
+      <symbol id="telefono" viewBox="0 0 24 24">
+        <rect x="6" y="2.5" width="12" height="19" rx="3" />
+        <path d="M10.5 18.5h3" />
+      </symbol>
+      <symbol id="lucchetto" viewBox="0 0 24 24">
+        <rect x="5" y="10.5" width="14" height="10" rx="3" />
+        <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+      </symbol>
+      <symbol id="codice" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></symbol>
+      <!-- I tre sistemi, disegnati semplici con lo stesso tratto delle altre icone -->
+      <!-- loghi ufficiali dei tre sistemi (Marco, 12/12), da Simple Icons -->
+      <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623" /></symbol>
+      <symbol id="mac" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" /></symbol>
+      <symbol id="linux" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z" /></symbol>
+    </svg>
+
+    <header class="testata">
+      <a class="logo" href="index.html" aria-label="SAGE, home page">
+        <img class="logo-icona" src="logo.svg" alt="" width="46" height="46" />
+        <span class="logo-nome">SAGE</span>
+      </a>
+      <nav class="menu" aria-label="Sections">
+        <a href="#serve">What you need</a>
+        <a href="#passi">Steps</a>
+        <a href="#problems">Problems</a>
+      </nav>
+      <a class="pulsante pulsante-principale pulsante-piccolo" data-web-app href="https://sage-4z02.onrender.com/#/cameras">Open the web app</a>
+    </header>
+
+    <main id="inizio">
+      <section class="sezione" aria-labelledby="titolo-download">
+        <p class="occhiello">SAGE Home</p>
+        <h1 id="titolo-download">Connect the cameras at home</h1>
+        <p class="sezione-sotto">
+          SAGE Home is the program that runs on a computer in the house. It reads the cameras (or a phone used as a
+          camera), recognises falls, exits, drinks, medications, meals and nights, and sends only the events to your
+          family's page in the SAGE web app. The video never leaves the house.
+        </p>
+        <!-- Tutti e tre sempre visibili (Marco, 08/12); lo script in fondo fa blu quello del sistema di chi legge -->
+        <div class="pulsanti scarica-sistemi" role="group" aria-label="Download SAGE Home">
+          <a class="pulsante pulsante-secondario pulsante-sistema" data-sistema="windows" href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-windows.zip">
+            <svg class="icona"><use href="#windows" /></svg>
+            <span><span class="pulsante-sistema-nome">Download for Windows</span><small>Windows 10 or 11</small></span>
+          </a>
+          <a class="pulsante pulsante-secondario pulsante-sistema" data-sistema="mac" href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-mac.zip">
+            <svg class="icona"><use href="#mac" /></svg>
+            <span><span class="pulsante-sistema-nome">Download for Mac</span><small>Apple chip, M1 or later</small></span>
+          </a>
+          <a class="pulsante pulsante-secondario pulsante-sistema" data-sistema="linux" href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-linux.zip">
+            <svg class="icona"><use href="#linux" /></svg>
+            <span><span class="pulsante-sistema-nome">Download for Linux</span><small>64-bit, with a desktop</small></span>
+          </a>
+        </div>
+        <p class="nota-fonte">
+          About 80 MB: the program, the recognition models and the start files. Free, for non-commercial use.
+          <a href="#passi">Read the steps first</a>.
+        </p>
+      </section>
+
+      <section class="sezione" id="serve" aria-labelledby="titolo-serve">
+        <p class="occhiello">What you need</p>
+        <h2 id="titolo-serve">Before you start</h2>
+        <div class="griglia-tre">
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#chip" /></svg
+            ></span>
+            <h3>A computer that stays on</h3>
+            <p>
+              A Windows 10 or 11 PC with an Intel or AMD processor, a Mac with an Apple chip (M1 or later) and macOS
+              15 or later, or a 64-bit Linux PC with a desktop (Ubuntu 22.04 or later, Fedora, Mint and similar). 8 GB of
+              memory and 5 GB of free space. A recent laptop is enough for one or two cameras.
+            </p>
+            <p>
+              Not supported: Macs with an Intel processor, Windows PCs with an ARM processor (such as Snapdragon),
+              Chromebooks and tablets.
+            </p>
+          </article>
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#telecamera" /></svg
+            ></span>
+            <h3>Cameras or a phone</h3>
+            <p>
+              Almost any Wi-Fi camera with a power cable, an old phone with an IP camera app, or the computer's own
+              webcam. On the same home Wi-Fi as the computer.
+            </p>
+            <p>Some cameras can't be used: <a href="#cameras-not-working">check the list below</a>.</p>
+          </article>
+          <article class="scheda">
+            <span class="bolla"
+              ><svg class="icona"><use href="#telefono" /></svg
+            ></span>
+            <h3>Your SAGE account</h3>
+            <p>
+              Sign in to the web app, set up the home and add the cameras in Settings, choosing what each one watches.
+            </p>
+          </article>
+        </div>
+        <div class="problemi">
+          <article class="scheda problema" id="cameras-not-working">
+            <h3>Cameras that don't work</h3>
+            <p>SAGE Home needs the video all the time, from inside the house. These cameras don't give it:</p>
+            <ul class="lista-guida">
+              <li>
+                <strong>Battery cameras</strong>, the ones without a power cable: they sleep and wake up only when
+                something moves. For example Tapo C400, C410, C420, C425 and the Tapo D230 doorbell.
+              </li>
+              <li><strong>Ring, Google Nest, Arlo and Blink</strong>: they send the video only to their company's servers.</li>
+              <li><strong>Most Xiaomi cameras</strong> (Xiaomi Home app), for example the Xiaomi Smart Camera C300.</li>
+              <li>
+                <strong>Most cheap cameras that use the Smart Life or Tuya app</strong>, unless the app has a
+                <em>Local RTSP</em> or <em>ONVIF</em> switch.
+              </li>
+            </ul>
+            <p>
+              Not sure about yours? Look for <strong>RTSP</strong> or <strong>ONVIF</strong> in the camera's app or
+              manual: if it's there (sometimes it has to be switched on), the camera works. If not, use an old phone with
+              an IP camera app in its place: it costs nothing.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="sezione" id="passi" aria-labelledby="titolo-passi">
+        <p class="occhiello">Step by step</p>
+        <h2 id="titolo-passi">With pictures, about 20 minutes</h2>
+        <!-- Le parti che cambiano da un sistema all'altro (data-solo-sistema) le mostra lo script in fondo, con questi
+             pulsanti; senza script si vedono tutte. Immagini: runs/sito-immagini/guida/, fuori da git (Marco, 08/12). -->
+        <div class="scegli-sistema" role="group" aria-label="Show the steps for" hidden>
+          <button type="button" data-mostra-sistema="windows">Windows</button>
+          <button type="button" data-mostra-sistema="mac">Mac</button>
+          <button type="button" data-mostra-sistema="linux">Linux</button>
+        </div>
+        <ol class="guida">
+          <li class="scheda guida-passo">
+            <span class="passo-numero">1</span>
+            <h3>Download and unzip SAGE Home</h3>
+            <ul class="lista-guida">
+              <li>
+                Press the download button for your computer at the top of this page:
+                <a data-scarica href="https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-windows.zip"><span>Download SAGE Home for Windows</span></a>.
+              </li>
+              <li data-solo-sistema="windows">
+                Right-click the zip, choose <strong>Extract All</strong> and pick your user folder, for example
+                <code>C:\Users\Anna\sage-home</code>. Not Documents or Desktop if they are synced with OneDrive.
+              </li>
+              <li data-solo-sistema="mac">Double-click the zip in Downloads and move the <code>sage-home</code> folder to your home folder.</li>
+              <li data-solo-sistema="linux">
+                Right-click the zip, choose <strong>Extract Here</strong> and move the <code>sage-home</code> folder to
+                your home folder.
+              </li>
+            </ul>
+            <figure class="foto-guida" data-solo-sistema="windows">
+              <a href="immagini/guida/cartella-windows.jpg"><img src="immagini/guida/cartella-windows.jpg" alt="The sage-home folder in Windows: program, Connect cameras, Start SAGE Home, LICENSE and README." width="756" height="316" loading="lazy" /></a>
+              <figcaption>The <code>sage-home</code> folder after unzipping.</figcaption>
+            </figure>
+            <figure class="foto-guida" data-solo-sistema="mac">
+              <a href="immagini/guida/cartella-mac.jpg"><img src="immagini/guida/cartella-mac.jpg" alt="The sage-home folder in the Mac Finder: program, Connect cameras.command, Start SAGE Home.command, LICENSE and README.txt." width="756" height="245" loading="lazy" /></a>
+              <figcaption>The <code>sage-home</code> folder after unzipping.</figcaption>
+            </figure>
+            <figure class="foto-guida" data-solo-sistema="linux">
+              <a href="immagini/guida/cartella-linux.jpg"><img src="immagini/guida/cartella-linux.jpg" alt="The sage-home folder in the Linux file manager: program, Connect cameras, Start SAGE Home, LICENSE and README.txt." width="756" height="231" loading="lazy" /></a>
+              <figcaption>The <code>sage-home</code> folder after unzipping.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">2</span>
+            <h3>Download your home's key</h3>
+            <ul class="lista-guida">
+              <li>In the web app, open the <strong>Cameras</strong> page and press <strong>Download sage.env</strong>.</li>
+              <li>Leave it in Downloads: SAGE Home finds it there (or put it in the <code>sage-home</code> folder).</li>
+              <li>Keep it private. If you download a new one, the old one stops working.</li>
+            </ul>
+            <figure class="foto-guida">
+              <a href="immagini/guida/web-sage-env.jpg"><img src="immagini/guida/web-sage-env.jpg" alt="The second step on the Cameras page of the web app, with the Download sage.env button." width="760" height="254" loading="lazy" /></a>
+              <figcaption>Step 2 on the Cameras page of the web app.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">3</span>
+            <h3>Start SAGE Home</h3>
+            <ul class="lista-guida">
+              <li>In the <code>sage-home</code> folder, double-click <strong>Start SAGE Home</strong>.</li>
+              <li data-solo-sistema="windows">
+                If Windows says <em>Windows protected your PC</em>: click <strong>More info</strong>, then
+                <strong>Run anyway</strong>.
+              </li>
+              <li data-solo-sistema="mac">
+                If the Mac says the file was not opened: click <strong>Done</strong>, open System Settings,
+                Privacy &amp; Security, and click <strong>Open Anyway</strong>. <a href="#problem-security-mac">More</a>
+              </li>
+              <li data-solo-sistema="linux">
+                If it opens a text editor or nothing happens: right-click it and choose <strong>Allow Launching</strong>.
+                <a href="#problem-linux">More</a>
+              </li>
+            </ul>
+            <figure class="foto-guida" data-solo-sistema="windows">
+              <a href="immagini/guida/fiducia-windows.jpg"><img src="immagini/guida/fiducia-windows.jpg" alt="The Windows protected your PC message: first click More info, then Run anyway." width="918" height="413" loading="lazy" /></a>
+              <figcaption>Only the first time: <strong>More info</strong>, then <strong>Run anyway</strong>.</figcaption>
+            </figure>
+            <figure class="foto-guida" data-solo-sistema="mac">
+              <a href="immagini/guida/fiducia-mac.jpg"><img src="immagini/guida/fiducia-mac.jpg" alt="System Settings, Privacy and Security: Start SAGE Home.command was blocked, with the Open Anyway button." width="756" height="296" loading="lazy" /></a>
+              <figcaption>Only the first time: <strong>Open Anyway</strong> in Privacy &amp; Security.</figcaption>
+            </figure>
+            <figure class="foto-guida" data-solo-sistema="linux">
+              <a href="immagini/guida/fiducia-linux.jpg"><img src="immagini/guida/fiducia-linux.jpg" alt="Right-click menu on Start SAGE Home in the file manager, with Allow Launching." width="756" height="367" loading="lazy" /></a>
+              <figcaption>Only the first time: right-click, <strong>Allow Launching</strong>.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">4</span>
+            <h3>The first time, wait a little</h3>
+            <ul class="lista-guida">
+              <li>A window opens and downloads what SAGE Home needs: about 1 GB, 5 to 20 minutes, only the first time.</li>
+              <li>Then the camera page opens in the browser by itself.</li>
+            </ul>
+            <figure class="foto-guida">
+              <a href="immagini/guida/prima-volta.jpg"><img src="immagini/guida/prima-volta.jpg" alt="The SAGE Home window downloading what it needs the first time, then showing the address of the camera page." width="796" height="364" loading="lazy" /></a>
+              <figcaption>The SAGE Home window. Leave it open.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">5</span>
+            <h3>Pick the camera</h3>
+            <ul class="lista-guida">
+              <li>The page looks for cameras on the home Wi-Fi (about 10 seconds).</li>
+              <li>
+                Under each camera, click the one it should use: an <strong>IP camera</strong>, a <strong>phone</strong>
+                with an IP camera app, or <strong>This computer's webcam</strong>.
+              </li>
+              <li>Nothing found? See <a href="#problem-not-found">what to do</a>.</li>
+            </ul>
+            <figure class="foto-guida">
+              <a href="immagini/guida/collega-cerca.jpg"><img src="immagini/guida/collega-cerca.jpg" alt="The camera page found one IP camera and one phone on the home network; they appear under the Living room camera." width="760" height="613" loading="lazy" /></a>
+              <figcaption>The camera page, on the computer where SAGE Home runs.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">6</span>
+            <h3>Write the camera's own account</h3>
+            <ul class="lista-guida">
+              <li>
+                Use the camera's own account, not the login of its app. Tapo: in the Tapo app open the camera,
+                <strong>Camera Settings</strong>, <strong>Advanced Settings</strong>, <strong>Camera Account</strong>,
+                and create a user name and password.
+              </li>
+              <li>Ezviz: user <code>admin</code> and the code on the camera's sticker. Reolink, Hikvision, Dahua: the admin user.</li>
+              <li>Write them on the page and press <strong>Find the address</strong>.</li>
+            </ul>
+            <figure class="foto-guida foto-media">
+              <a href="immagini/guida/account-telefono.jpg"><img src="immagini/guida/account-telefono.jpg" alt="A camera app: Advanced Settings, then Camera Account, with a new user name and password just for the camera." width="774" height="581" loading="lazy" /></a>
+              <figcaption>In the camera's app (Tapo shown): Advanced Settings, Camera Account.</figcaption>
+            </figure>
+            <figure class="foto-guida">
+              <a href="immagini/guida/collega-account.jpg"><img src="immagini/guida/collega-account.jpg" alt="The camera page asks for the user name and password of the IP camera, with the Find the address button." width="712" height="408" loading="lazy" /></a>
+              <figcaption>Then on the camera page.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">7</span>
+            <h3>Check the live picture</h3>
+            <ul class="lista-guida">
+              <li>The page says <strong>Connected</strong> and shows the camera live.</li>
+              <li>No picture? See <a href="#problem-camera">what to do</a>.</li>
+            </ul>
+            <figure class="foto-guida">
+              <a href="immagini/guida/collega-immagine.jpg"><img src="immagini/guida/collega-immagine.jpg" alt="The camera page says Connected and shows the living room live." width="712" height="600" loading="lazy" /></a>
+              <figcaption>The living room, live from the camera.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">8</span>
+            <h3>Keep the camera still</h3>
+            <ul class="lista-guida">
+              <li>
+                If the camera can turn by itself, switch off <strong>auto-tracking</strong> and <strong>patrol</strong> in
+                its app. Tapo: turn off <strong>Smart tracking</strong> (or Auto-tracking) and <strong>Patrol</strong>.
+              </li>
+              <li>The zones are drawn on a still picture: if the camera turns, they no longer match.</li>
+            </ul>
+            <figure class="foto-guida foto-stretta">
+              <a href="immagini/guida/tracking-telefono.jpg"><img src="immagini/guida/tracking-telefono.jpg" alt="A camera app with Auto-tracking and Patrol both switched off." width="360" height="581" loading="lazy" /></a>
+              <figcaption>Both off.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">9</span>
+            <h3>Draw the zones</h3>
+            <ul class="lista-guida">
+              <li>The page lists the zones this camera needs: front door, bed, table, bathroom door.</li>
+              <li>
+                Choose the kind, press <strong>Draw a zone</strong>, click its corners on the picture and press
+                <strong>Close the zone</strong>.
+              </li>
+              <li>Draw only the front door: every door you draw counts as a way out.</li>
+              <li>
+                Water is counted better from a clear glass on the table: in a big bottle a sip is too small to see, so
+                SAGE can only estimate it from the sips.
+              </li>
+            </ul>
+            <figure class="foto-guida">
+              <a href="immagini/guida/collega-zone.jpg"><img src="immagini/guida/collega-zone.jpg" alt="Drawing the table on the living room picture: the front door is already drawn, three corners of the table are clicked, with the Close the zone button." width="712" height="782" loading="lazy" /></a>
+              <figcaption>The front door is done; three corners of the table are clicked.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">10</span>
+            <h3>Save</h3>
+            <ul class="lista-guida">
+              <li>Press <strong>Save</strong>: SAGE Home starts by itself. You can close the page.</li>
+              <li>Addresses, passwords and zones stay on this computer.</li>
+            </ul>
+            <figure class="foto-guida">
+              <a href="immagini/guida/collega-salva.jpg"><img src="immagini/guida/collega-salva.jpg" alt="The Save card on the camera page: Saved 1 camera, SAGE Home is starting." width="760" height="243" loading="lazy" /></a>
+              <figcaption>Saved.</figcaption>
+            </figure>
+          </li>
+          <li class="scheda guida-passo">
+            <span class="passo-numero">11</span>
+            <h3>Connected</h3>
+            <ul class="lista-guida">
+              <li>On the Cameras page of the web app, SAGE Home now says <strong>Connected</strong>. You are done.</li>
+              <li>Leave the SAGE Home window open and the computer on.</li>
+            </ul>
+            <figure class="foto-guida">
+              <a href="immagini/guida/web-collegato.jpg"><img src="immagini/guida/web-collegato.jpg" alt="The Cameras page of the web app: SAGE Home Connected, last contact today." width="760" height="184" loading="lazy" /></a>
+              <figcaption>The Cameras page of the web app.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </section>
+
+      <section class="sezione" id="window" aria-labelledby="titolo-finestra">
+        <p class="occhiello">While it runs</p>
+        <h2 id="titolo-finestra">Leave the window open</h2>
+        <div class="griglia-due">
+          <article class="scheda">
+            <h3>What the window says</h3>
+            <pre class="comando finestra"><code>SAGE Home is starting.
+Loading the recognition models for Anna's home (up to a minute)...
+Kitchen camera: connected.
+SAGE Home is running. Leave this window open and the computer on.
+2026-12-07 09:41:27  fall - Kitchen</code></pre>
+            <p>
+              Each event also appears here, with its time and room. If a camera loses the video the window says
+              <em>no video</em> and SAGE Home keeps trying by itself; it says <em>the video is back</em> when it
+              returns.
+            </p>
+          </article>
+          <article class="scheda">
+            <h3>Keep the computer on</h3>
+            <p>
+              While SAGE Home runs, the computer doesn't go to sleep (the screen can turn off). Don't close the
+              laptop lid and keep it plugged in.
+            </p>
+            <p>
+              Each time you start it, SAGE Home also opens the SAGE web app in the browser.
+            </p>
+            <p>
+              After the first start, SAGE Home starts by itself when the computer is switched on, and on Windows and
+              Mac it puts a <strong>SAGE Home</strong> icon on the desktop: double-click it to start SAGE Home or to
+              open the camera page.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="sezione" aria-labelledby="titolo-dopo">
+        <p class="occhiello">Later</p>
+        <h2 id="titolo-dopo">Changing things</h2>
+        <div class="griglia-tre">
+          <article class="scheda">
+            <h3>Medications, alerts, night hours</h3>
+            <p>Change them in the web app: SAGE Home picks them up by itself within 5 minutes.</p>
+          </article>
+          <article class="scheda">
+            <h3>Cameras and zones</h3>
+            <p>
+              Add a camera in the web app's Settings, then double-click <code>Connect cameras</code> (or press
+              <strong>Edit cameras and zones</strong> in the web app, on the computer where SAGE Home runs) to connect
+              it and draw its zones. When you press Save, SAGE Home uses the new cameras and zones right away. If SAGE
+              Home was off, <code>Connect cameras</code> starts it too.
+            </p>
+          </article>
+          <article class="scheda">
+            <h3>Removing SAGE Home</h3>
+            <p>
+              Close its window, delete the <code>sage-home</code> folder and the <strong>SAGE Home</strong> icon on the
+              desktop, then the file that starts it with the computer: on Windows press <kbd>Win</kbd>+<kbd>R</kbd>,
+              type <code>shell:startup</code> and delete <code>SAGE Home.bat</code>; on a Mac delete
+              <code>com.sage.home.plist</code> in your home folder, Library, LaunchAgents; on Linux delete
+              <code>~/.config/autostart/sage-home.desktop</code>.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="sezione" id="problems" aria-labelledby="titolo-problemi">
+        <p class="occhiello">If something goes wrong</p>
+        <h2 id="titolo-problemi">Messages and what to do</h2>
+        <p class="sezione-sotto">
+          Every message of SAGE Home ends with a <em>Help</em> link that brings you to the right card below.
+        </p>
+
+        <h3 class="problemi-gruppo">Installing and starting</h3>
+        <div class="problemi">
+          <article class="scheda problema" id="problem-security-windows">
+            <h4>Windows: "Windows protected your PC" or "Do you want to run this file?"</h4>
+            <p>
+              Windows asks this the first time for files downloaded from the internet. Click <strong>More info</strong>
+              and then <strong>Run anyway</strong> (or <strong>Run</strong>).
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-security-mac">
+            <h4>Mac: "Start SAGE Home.command" Not Opened, or "Apple could not verify..."</h4>
+            <p>
+              Click <strong>Done</strong>, open <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>,
+              scroll down and click <strong>Open Anyway</strong> next to the SAGE Home file, then confirm. You need to
+              do this once for each of the two files.
+            </p>
+            <p>
+              If the Mac asks whether Terminal may access the Downloads folder or the camera, click
+              <strong>Allow</strong>: SAGE Home looks for your key in Downloads and may use the webcam.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-linux">
+            <h4>Linux: Start SAGE Home opens a text editor, nothing happens, or "a graphics library is missing"</h4>
+            <ul class="lista-guida">
+              <li>
+                The first time, right-click <strong>Start SAGE Home</strong> and choose <strong>Allow Launching</strong>
+                (GNOME), or confirm <strong>Launch anyway</strong> or <strong>Execute</strong> (Cinnamon, KDE). If
+                that option is missing, open the file's Properties and allow executing it as a program.
+              </li>
+              <li>
+                If double-clicking still doesn't work, open a terminal in the <code>sage-home</code> folder and run:
+                <code>bash program/sage.sh casa --configurazione ../configurazione.json --zone ../zone.json --env ../sage.env</code>
+              </li>
+              <li>
+                "A graphics library is missing": install it and start again. Ubuntu or Debian:
+                <code>sudo apt install libgl1</code>. Fedora: <code>sudo dnf install mesa-libGL</code>.
+              </li>
+            </ul>
+          </article>
+          <article class="scheda problema" id="problem-computer">
+            <h4>"This computer can't run SAGE Home" or "This Mac can't run SAGE Home"</h4>
+            <p>
+              The recognition models need a Windows PC with an Intel or AMD processor, a Mac with an Apple chip (M1
+              or later) and macOS 15 or later, or a 64-bit Linux PC. On a Mac, check in Apple menu, About This Mac;
+              update macOS if the chip is Apple but the version is older. Otherwise use another computer in the house.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-install">
+            <h4>"Couldn't install the tools SAGE Home needs" or "Couldn't download what SAGE Home needs"</h4>
+            <p>
+              Check that the computer is online and has 5 GB of free space, then start SAGE Home again: it continues
+              from where it stopped. A company network or an antivirus can block the download; try at home or allow
+              SAGE Home in the antivirus.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-key">
+            <h4>"Your home's key (sage.env) is missing" or "The SAGE server does not accept the key"</h4>
+            <p>
+              Download <code>sage.env</code> again from the Cameras page of the web app (only the last one you
+              downloaded works), leave it in Downloads or put it in the <code>sage-home</code> folder, and start SAGE
+              Home again. SAGE Home always uses the newest key it finds.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-already">
+            <h4>"SAGE Home is already running in another window"</h4>
+            <p>
+              Nothing to do: SAGE Home is already on. Look for its window in the taskbar (Windows) or in Terminal
+              (Mac). Running two copies would send every event twice.
+            </p>
+            <p>
+              If the message says <em>"The Connect cameras window is open"</em>, that window comes from an older SAGE
+              Home: close it, then double-click <code>Start SAGE Home</code>.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-stopped">
+            <h4>"Something went wrong and SAGE Home stopped"</h4>
+            <p>
+              Start SAGE Home again. If it happens again, send the file <code>sage-home-errors.txt</code> (in the
+              <code>program</code> folder inside <code>sage-home</code>; the message shows where) to whoever helps you
+              with SAGE.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="problemi-gruppo">Connecting the cameras</h3>
+        <div class="problemi">
+          <article class="scheda problema" id="problem-browser">
+            <h4>The camera page did not open</h4>
+            <p>
+              The window shows its address, <code>http://127.0.0.1:48731/</code>: copy it into the browser. The page
+              works only on this computer.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-not-found">
+            <h4>"Nothing found on the home network"</h4>
+            <p>
+              Check that the cameras are on and connected to the same Wi-Fi as the computer (not a guest network). For a
+              phone, start the server in the IP camera app. You can always write the address by hand. The
+              <a href="#cameras-not-working">cameras that don't work</a> never appear here.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-camera">
+            <h4>"No video from this address", "No video from this camera" or "no video" in the window</h4>
+            <ul class="lista-guida">
+              <li>Check that the camera is on and on the same Wi-Fi as the computer.</li>
+              <li>
+                Tapo: create a camera account in the Tapo app (camera settings, Advanced settings, Camera account) and
+                use that, not your Tapo login. Ezviz: user <code>admin</code> and the verification code on the camera's
+                sticker. Reolink, Hikvision, Dahua: the admin user. Some cameras need RTSP turned on in their app.
+              </li>
+              <li>
+                Check that the camera is not among the <a href="#cameras-not-working">cameras that don't work</a>.
+              </li>
+              <li>
+                You can try an address in VLC (Media, Open Network Stream). If VLC can't play it either, the address,
+                the user name or the password is wrong.
+              </li>
+            </ul>
+          </article>
+          <article class="scheda problema" id="problem-webcam">
+            <h4>"No picture from this webcam"</h4>
+            <p>
+              A webcam can be used by one program at a time: close video calls or camera apps, and if SAGE Home is
+              running, close its window, connect the webcam and start SAGE Home again. On a Mac, allow Terminal in
+              System Settings, Privacy &amp; Security, Camera.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-zones">
+            <h4>"draw the bathroom door", "draw the bed" or "no bed found in the picture"</h4>
+            <p>
+              Some things need a zone on the picture. Double-click <code>Connect cameras</code>, draw the zone the
+              message names and press Save: SAGE Home uses it right away.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="problemi-gruppo">While it runs</h3>
+        <div class="problemi">
+          <article class="scheda problema" id="problem-server">
+            <h4>"No connection to the SAGE server" or "The SAGE server is not answering"</h4>
+            <p>
+              Check the internet connection. SAGE Home keeps the events on this computer and sends them when the
+              connection is back, then writes <em>Connected to the SAGE server again</em>. The server can take a minute
+              to wake up after a quiet period: that is normal.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-setup">
+            <h4>"Your home is not set up yet"</h4>
+            <p>Finish the setup in the web app (name, medications, cameras). SAGE Home waits and starts by itself.</p>
+          </article>
+          <article class="scheda problema" id="problem-behind">
+            <h4>"SAGE Home is N minutes behind"</h4>
+            <figure class="foto-guida foto-avviso">
+              <a href="immagini/guida/web-ritardo.jpg"><img src="immagini/guida/web-ritardo.jpg" alt="The Cameras page of the web app says: SAGE Home is 7 minutes behind (a busy moment). Nothing is lost: events will appear a little late." width="760" height="123" loading="lazy" /></a>
+            </figure>
+            <p>
+              The computer had a busy moment (many things to look at, or other programs running). Nothing is lost: the
+              events reach the web app a little late, and SAGE Home catches up by itself.
+            </p>
+            <p>
+              If it stays behind for hours, close other programs on that computer, keep it plugged in, or connect fewer
+              cameras to it.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-disk">
+            <h4>"The disk of this computer is almost full"</h4>
+            <p>
+              SAGE Home keeps a few seconds of video on the computer while it looks at it, and deletes it right after.
+              When the disk is almost full it skips some video, so it may miss events.
+            </p>
+            <p>
+              Free some space (empty the trash, delete big files you don't need): SAGE Home starts again by itself as
+              soon as there is enough room.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-moved">
+            <h4>"The camera has moved. Draw the zones again"</h4>
+            <p>
+              The picture no longer matches the zones: someone moved the camera, or it turned by itself. Switch off
+              auto-tracking and patrol in the camera's app (<a href="#passi">step 8</a>), then double-click
+              <code>Connect cameras</code>, draw the zones again and press Save.
+            </p>
+          </article>
+          <article class="scheda problema" id="problem-connected">
+            <h4>The web app says "Not connected yet" or "Is the computer on?"</h4>
+            <p>
+              Check that the SAGE Home window is open, that the computer is on and not asleep, and that it is online.
+              If you downloaded a new <code>sage.env</code>, start SAGE Home again so it uses the new one.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="sezione" aria-labelledby="titolo-privacy">
+        <div class="scheda privacy">
+          <span class="bolla bolla-grande"
+            ><svg class="icona"><use href="#lucchetto" /></svg
+          ></span>
+          <div>
+            <p class="occhiello">Privacy and licence</p>
+            <h2 id="titolo-privacy">The video stays at home</h2>
+            <p>
+              Video is analysed on your computer and never uploaded. Only short event records reach the web app,
+              sometimes with one small photo as evidence, and only your family's accounts can see them.
+            </p>
+            <p>
+              SAGE is a hackathon prototype for non-commercial use (see the licence in the zip): some models were
+              trained on datasets that allow only non-commercial use, and Ultralytics YOLO is licensed under AGPL-3.0.
+            </p>
+            <div class="pulsanti">
+              <a class="pulsante pulsante-secondario" href="https://github.com/marcozambrella/SAGE">
+                <svg class="icona"><use href="#codice" /></svg> Source code on GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="piede">
+      <p>SAGE is a hackathon prototype, not a medical device. It does not replace care, supervision or a doctor.</p>
+    </footer>
+    <script>
+      // I link "Download SAGE Home" (data-scarica) puntano allo zip del sistema di chi legge: Windows se non si capisce,
+      // per esempio da un telefono. Gli altri sistemi restano accanto, nei tre pulsanti in alto.
+      const ZIP = "https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-";
+      const agente = navigator.userAgent;
+      let sistema = "windows";
+      let nomeSistema = "Windows";
+      if (agente.includes("Macintosh")) {
+        sistema = "mac";
+        nomeSistema = "Mac";
+      } else if (agente.includes("Linux") && !agente.includes("Android")) {
+        sistema = "linux";
+        nomeSistema = "Linux";
+      }
+      for (const collegamento of document.querySelectorAll("[data-scarica]")) {
+        collegamento.href = ZIP + sistema + ".zip";
+        collegamento.querySelector("span").textContent = "Download SAGE Home for " + nomeSistema;
+      }
+      // Dei tre pulsanti in alto, quello del sistema di chi legge diventa il pulsante blu
+      for (const pulsante of document.querySelectorAll("[data-sistema]")) {
+        if (pulsante.dataset.sistema === sistema) {
+          pulsante.classList.remove("pulsante-secondario");
+          pulsante.classList.add("pulsante-principale");
+          pulsante.setAttribute("aria-current", "true");
+        }
+      }
+
+      // Nella guida si vedono le parti del sistema scelto: di base quello di chi legge, poi quello dei pulsanti
+      function mostraSistema(scelto) {
+        for (const parte of document.querySelectorAll("[data-solo-sistema]")) {
+          parte.hidden = parte.dataset.soloSistema !== scelto;
+        }
+        for (const pulsante of document.querySelectorAll("[data-mostra-sistema]")) {
+          pulsante.setAttribute("aria-pressed", String(pulsante.dataset.mostraSistema === scelto));
+        }
+      }
+      for (const pulsante of document.querySelectorAll("[data-mostra-sistema]")) {
+        pulsante.addEventListener("click", function () {
+          mostraSistema(pulsante.dataset.mostraSistema);
+        });
+      }
+      document.querySelector(".scegli-sistema").hidden = false;
+      mostraSistema(sistema);
+
+      // Arrivando da un link "Help" di SAGE Home (download.html#problem-...): il browser scorre alla scheda prima che
+      // arrivino i caratteri, che poi accorciano il testo sopra e la spostano; a caratteri pronti la si rimette in vista.
+      if (location.hash !== "") {
+        document.fonts.ready.then(function () {
+          const voce = document.getElementById(location.hash.slice(1));
+          if (voce !== null) {
+            voce.scrollIntoView();
+          }
+        });
+      }
+    </script>
+    <script src="mascotte.js"></script>
+  </body>
+</html>
