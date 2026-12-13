@@ -190,6 +190,9 @@ def test_pillola_senza_portapillole_non_vale_per_la_dose():
     possibile = presa("2026-12-01T08:10:00+01:00", None)
     possibile.valori.dal_portapillole = False
     assert stato_unico([possibile]).stato == "saltata"
+    # con il sì della famiglia alla clip conta (Marco, 13/12)
+    possibile.valori.confermato = True
+    assert stato_unico([possibile]).stato == "in_orario"
 
 
 def test_presa_di_un_altro_farmaco_non_conta():

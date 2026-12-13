@@ -114,6 +114,16 @@ class RispostaEventi(BaseModel):
     nuovi: int
 
 
+class ClipConferma(BaseModel):
+    # le foto della clip di conferma, JPEG in base64, in ordine (5 al secondo)
+    foto: list[str]
+
+
+class ConfermaPillola(BaseModel):
+    # la risposta della famiglia alla clip: True "sì, una pillola" (conta come dose), False "no" (l'evento si toglie)
+    pillola: bool
+
+
 class PeriodoDemo(BaseModel):
     # primo e ultimo giorno con eventi nella casa demo, None se non ce ne sono (API.md)
     dal: datetime.date | None
@@ -316,6 +326,25 @@ def report_di_periodo(
     primo = dal - datetime.timedelta(weeks=SETTIMANE_DI_CONFRONTO) - un_giorno
     eventi = eventi_dei_giorni(archivio, casa_id, primo, al + un_giorno, personalizzazione.fuso_orario, None)
     return calcola_report_periodo(tipo, dal, al, eventi, personalizzazione, adesso())
+
+
+ORE_DELLE_CLIP = 24       # Marco, 13/12: le clip di conferma si cancellano dopo 24 ore
+FOTO_MASSIME_CLIP = 25    # 5 s a 5 foto al secondo
+
+
+def leggi_clip_conferma(evento: EventoBase) -> list[bytes]:
+    """Le foto della clip di conferma (contratti/eventi.py); vuota se l'evento non ce l'ha."""
+    if evento.clip_conferma is None:
+        return []
+    if len(evento.clip_conferma) > FOTO_MASSIME_CLIP:
+        raise HTTPException(status_code=422, detail="clip_conferma of event " + evento.id + " has too many photos")
+    clip = []
+    for foto in evento.clip_conferma:
+        try:
+            clip.append(base64.b64decode(foto, validate=True))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="clip_conferma of event " + evento.id + " is not valid base64")
+    return clip
 
 
 def leggi_foto_prova(evento: EventoBase) -> bytes | None:
@@ -675,6 +704,44 @@ def foto_evento_casa(request: Request, id_evento: str, casa_id: Annotated[int, D
     return foto_della_casa(request.app.state.archivio, casa_id, id_evento)
 
 
+@app.get("/casa/eventi/{id_evento}/clip", response_model=ClipConferma)
+def clip_evento_casa(
+    request: Request, id_evento: str, casa_id: Annotated[int, Depends(casa_dell_utente)]
+) -> ClipConferma:
+    """La clip di conferma della pillola possibile (Marco, 13/12); 404 se non c'è o è già stata cancellata (24 ore)."""
+    archivio = request.app.state.archivio
+    archivio.cancella_clip_vecchie(adesso() - datetime.timedelta(hours=ORE_DELLE_CLIP))
+    coordinato = coordinato_del_grezzo(archivio, casa_id, id_evento)
+    if coordinato is None:
+        raise HTTPException(status_code=404, detail="No clip for this event")
+    for id_grezzo in coordinato.grezzi:
+        clip = archivio.leggi_clip(casa_id, id_grezzo)
+        if len(clip) > 0:
+            foto = []
+            for jpeg in clip:
+                foto.append(base64.b64encode(jpeg).decode("ascii"))
+            return ClipConferma(foto=foto)
+    raise HTTPException(status_code=404, detail="No clip for this event")
+
+
+@app.post("/casa/eventi/{id_evento}/conferma", status_code=204)
+def conferma_pillola(
+    request: Request, id_evento: str, conferma: ConfermaPillola, casa_id: Annotated[int, Depends(casa_dell_utente)]
+) -> None:
+    """La risposta della famiglia alla pillola possibile: sì → conta come dose, no → l'evento si toglie."""
+    archivio = request.app.state.archivio
+    coordinato = coordinato_del_grezzo(archivio, casa_id, id_evento)
+    if coordinato is None or coordinato.evento.tipo != "farmaco":
+        raise HTTPException(status_code=404, detail="No medication event with this id")
+    if not conferma.pillola:
+        archivio.cancella_grezzi(casa_id, coordinato.grezzi)
+        return
+    for id_grezzo in coordinato.grezzi:
+        grezzo = archivio.leggi_grezzo(casa_id, id_grezzo)
+        valori = grezzo.valori.model_copy(update={"confermato": True})
+        archivio.aggiorna_grezzo(casa_id, grezzo.model_copy(update={"valori": valori}))
+
+
 @app.get("/casa/avvisi", response_model=list[Avviso])
 def avvisi_casa(
     request: Request,
@@ -776,11 +843,15 @@ def ricevi_eventi(
     archivio = request.app.state.archivio
     # prima si leggono tutte le foto: se una è sbagliata non si salva niente
     foto_degli_eventi = []
+    clip_degli_eventi = []
     for evento in eventi:
         foto_degli_eventi.append(leggi_foto_prova(evento))
+        clip_degli_eventi.append(leggi_clip_conferma(evento))
 
     personalizzazione = archivio.leggi_personalizzazione(casa_id)
-    sono_nuovi = archivio.aggiungi_grezzi(casa_id, eventi, foto_degli_eventi)
+    momento = adesso()
+    sono_nuovi = archivio.aggiungi_grezzi(casa_id, eventi, foto_degli_eventi, clip_degli_eventi, momento)
+    archivio.cancella_clip_vecchie(momento - datetime.timedelta(hours=ORE_DELLE_CLIP))
     archivio.segna_contatto(casa_id, adesso())
     nuovi = 0
     for evento, nuovo in zip(eventi, sono_nuovi):

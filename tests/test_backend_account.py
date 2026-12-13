@@ -1,6 +1,7 @@
 """Test di account, sessioni, case dei clienti e token del programma di casa (D74, Marco 06/12), con il client di
 test di FastAPI. Solo email e password (Marco, 13/12)."""
 
+import datetime
 import sqlite3
 
 import pytest
@@ -307,3 +308,44 @@ def test_letture_della_casa_separate(client):
     # e nemmeno la casa demo
     assert client.get("/demo/eventi").json() == []
     assert client.get("/demo/eventi/c1/foto").status_code == 404
+
+
+# --- clip di conferma della pillola possibile (Marco, 13/12) ---
+
+def pillola_possibile(id_evento: str, clip: list[str] | None) -> dict:
+    return {"id": id_evento, "tipo": "farmaco", "inizio": "2025-12-01T08:05:00+01:00", "stanza": "kitchen",
+            "confidenza": 0.5, "fonti": FONTI, "clip_conferma": clip,
+            "valori": {"farmaco_id": None, "portapillole_aperto": False, "mano_alla_bocca": True,
+                       "bevuta_dopo": True, "dal_portapillole": False}}
+
+
+def test_clip_e_conferma_della_pillola(client):
+    sessione, programma = casa_con_token(client)
+    client.put("/casa/personalizzazione", json=PERSONALIZZAZIONE, headers=sessione)
+    clip = ["/9j/AA==", "/9j/AQ=="]
+    risposta = client.post("/programma-casa/eventi", json=[pillola_possibile("p1", clip)], headers=programma)
+    assert risposta.status_code == 200
+    giorno = {"dal": "2025-12-01", "al": "2025-12-01"}
+    evento = client.get("/casa/eventi", params=giorno, headers=sessione).json()[0]
+    assert evento["ha_clip"] is True
+    assert evento["clip_conferma"] is None
+    assert client.get("/casa/eventi/p1/clip", headers=sessione).json() == {"foto": clip}
+    # il sì della famiglia: la pillola conta come dose
+    assert client.post("/casa/eventi/p1/conferma", json={"pillola": True}, headers=sessione).status_code == 204
+    evento = client.get("/casa/eventi", params=giorno, headers=sessione).json()[0]
+    assert evento["valori"]["confermato"] is True
+    # dopo 24 ore la clip non c'è più
+    archivio = app.state.archivio
+    archivio.cancella_clip_vecchie(datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1))
+    assert client.get("/casa/eventi/p1/clip", headers=sessione).status_code == 404
+
+
+def test_il_no_della_famiglia_toglie_la_pillola(client):
+    sessione, programma = casa_con_token(client)
+    client.post("/programma-casa/eventi", json=[pillola_possibile("p2", ["/9j/AA=="])], headers=programma)
+    assert client.post("/casa/eventi/p2/conferma", json={"pillola": False}, headers=sessione).status_code == 204
+    giorno = {"dal": "2025-12-01", "al": "2025-12-01"}
+    assert client.get("/casa/eventi", params=giorno, headers=sessione).json() == []
+    assert client.get("/casa/eventi/p2/clip", headers=sessione).status_code == 404
+    # un evento che non c'è
+    assert client.post("/casa/eventi/x/conferma", json={"pillola": True}, headers=sessione).status_code == 404

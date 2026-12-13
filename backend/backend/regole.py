@@ -202,8 +202,8 @@ def cerca_presa(
         if evento.inizio < dal or evento.inizio > al:
             continue
         # la pillola senza portapillole è solo possibile: se contasse, un falso "presa" toglierebbe l'avviso della
-        # dose saltata (Marco, 10/12)
-        if not evento.valori.dal_portapillole:
+        # dose saltata (Marco, 10/12). Conta solo con il sì della famiglia alla clip (Marco, 13/12)
+        if not evento.valori.dal_portapillole and evento.valori.confermato is not True:
             continue
         if evento.valori.farmaco_id == farmaco_id:
             return evento
