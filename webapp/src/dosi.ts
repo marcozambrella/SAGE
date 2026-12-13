@@ -24,6 +24,8 @@ export type DoseDelGiorno = {
   farmaco_riconosciuto: boolean | null;
   // L'id dell'inserimento a mano se la presa l'ha segnata la famiglia, altrimenti "".
   id_a_mano: string;
+  // Solo per "forse": l'evento della pillola possibile da confermare con la clip, altrimenti "".
+  id_evento: string;
 };
 
 export function dentroLaFinestra(orarioPrevisto: string, ora: string): boolean {
@@ -57,6 +59,7 @@ function presaAMano(presa: DoseAMano, tolleranza: number): DoseDelGiorno {
     minuti_ritardo: ritardo,
     farmaco_riconosciuto: null,
     id_a_mano: presa.id,
+    id_evento: "",
   };
 }
 
@@ -91,9 +94,13 @@ export function dosiDelGiornoDemo(
   const risultato: DoseDelGiorno[] = [];
   for (const dose of dosi) {
     const presa = presaDi(prese, dose.farmaco_id, dose.orario_previsto);
-    if (presa !== null && (dose.stato === "saltata" || dose.stato === "in_attesa")) {
+    if (presa !== null && (dose.stato === "saltata" || dose.stato === "in_attesa" || dose.stato === "forse")) {
       risultato.push(presaAMano(presa, tolleranzaDi(farmaci, dose.farmaco_id)));
       continue;
+    }
+    let idEventoForse = "";
+    if (dose.id_evento !== null) {
+      idEventoForse = dose.id_evento;
     }
     let oraPresa: string | null = null;
     if (dose.ora_presa !== null) {
@@ -108,6 +115,7 @@ export function dosiDelGiornoDemo(
       minuti_ritardo: dose.minuti_ritardo,
       farmaco_riconosciuto: dose.farmaco_riconosciuto,
       id_a_mano: "",
+      id_evento: idEventoForse,
     });
   }
   return risultato;
@@ -117,7 +125,12 @@ export function dosiDelGiornoDemo(
 export function dosiDaSegnare(dosi: DoseDelGiorno[]): DoseDelGiorno[] {
   const libere: DoseDelGiorno[] = [];
   for (const dose of dosi) {
-    if (dose.stato === "saltata" || dose.stato === "in_attesa" || dose.stato === "non_segnata") {
+    if (
+      dose.stato === "saltata" ||
+      dose.stato === "in_attesa" ||
+      dose.stato === "non_segnata" ||
+      dose.stato === "forse"
+    ) {
       libere.push(dose);
     }
   }

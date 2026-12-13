@@ -82,7 +82,7 @@ type Proprieta = {
 export default function Farmaci({ demo }: Proprieta) {
   const unita = useUnita();
   const { periodo, personalizzazione, giorno, setGiorno, errore } = useCasa(demo);
-  const { report, errore: erroreReport } = useReportDelGiorno(demo, giorno);
+  const { report, errore: erroreReport, ricarica } = useReportDelGiorno(demo, giorno);
   const [settimana, setSettimana] = useState<ReportPeriodo | null>(null);
   const { inserimenti, aggiungi, cancella } = useInserimenti(demo);
   let ultimo = "";
@@ -118,7 +118,13 @@ export default function Farmaci({ demo }: Proprieta) {
       <div className="griglia">
         <Scheda titolo="Doses" icona="orologio" classe="area-farmaci scheda-doppia">
           <div className="pila-larga">
-            <Portapillole dosi={dosi} giorno={giorno} onAggiungi={aggiungi} onCancella={cancella} />
+            <Portapillole
+              dosi={dosi}
+              giorno={giorno}
+              onAggiungi={aggiungi}
+              onCancella={cancella}
+              onRisposta={ricarica}
+            />
             <SegnaDose dosi={dosi} giorno={giorno} onAggiungi={aggiungi} testo="Log a dose" />
           </div>
         </Scheda>

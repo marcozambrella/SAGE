@@ -262,6 +262,12 @@
   background: var(--neutro-fondo);
 }
 
+/* La dose "forse" (Marco, 13/12): pillola possibile da confermare con la clip */
+.stato-forse {
+  color: #3d2f8f;
+  background: #e6e2fa;
+}
+
 /* "Simulated": lo storico simulato della casa demo va sempre segnalato (D22) */
 .simulato {
   display: inline-flex;
@@ -667,4 +673,11 @@
   grid-template-columns: auto 1fr;
   align-items: center;
   gap: var(--spazio-3);
+}
+
+/* La clip di conferma della pillola possibile: le foto scorrono come un video */
+.clip-conferma {
+  width: 100%;
+  max-width: 360px;
+  border-radius: 12px;
 }

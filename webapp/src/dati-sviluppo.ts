@@ -95,6 +95,8 @@ function base(
     fonti: [{ telecamera_id: telecameraId, analizzatore: analizzatore, confidenza: confidenza }],
     foto_prova: null,
     ha_foto: false,
+    clip_conferma: null,
+    ha_clip: false,
     simulato: simulato,
   };
 }
@@ -369,6 +371,7 @@ function eventiGiornoVero(): Evento[] {
       mano_alla_bocca: true,
       bevuta_dopo: false,
       dal_portapillole: true,
+      confermato: null,
     },
   });
   eventi.push({
@@ -386,6 +389,7 @@ function eventiGiornoVero(): Evento[] {
       mano_alla_bocca: true,
       bevuta_dopo: false,
       dal_portapillole: true,
+      confermato: null,
     },
   });
   eventi.push(
@@ -438,6 +442,7 @@ function eventiGiornoVero(): Evento[] {
       mano_alla_bocca: true,
       bevuta_dopo: false,
       dal_portapillole: true,
+      confermato: null,
     },
   });
   eventi.push({
@@ -480,6 +485,7 @@ const REPORT_GIORNO_VERO: ReportGiornaliero = {
       ora_presa: ora(G, "08:07"),
       minuti_ritardo: null,
       farmaco_riconosciuto: true,
+      id_evento: null,
     },
     {
       farmaco_id: "f-ramipril",
@@ -489,6 +495,7 @@ const REPORT_GIORNO_VERO: ReportGiornaliero = {
       ora_presa: ora(G, "08:52"),
       minuti_ritardo: 52,
       farmaco_riconosciuto: true,
+      id_evento: null,
     },
     {
       farmaco_id: "f-memantina",
@@ -498,6 +505,7 @@ const REPORT_GIORNO_VERO: ReportGiornaliero = {
       ora_presa: ora(G, "20:12"),
       minuti_ritardo: null,
       farmaco_riconosciuto: true,
+      id_evento: null,
     },
     {
       farmaco_id: "f-donepezil",
@@ -507,6 +515,7 @@ const REPORT_GIORNO_VERO: ReportGiornaliero = {
       ora_presa: null,
       minuti_ritardo: null,
       farmaco_riconosciuto: null,
+      id_evento: null,
     },
   ],
   pasti: [
@@ -727,6 +736,7 @@ function reportSimulato(riassunto: RiassuntoGiorno): ReportGiornaliero {
       ora_presa: oraPresa,
       minuti_ritardo: minutiRitardo,
       farmaco_riconosciuto: riconosciuto,
+      id_evento: null,
     });
   }
   // Colazione tutta; pranzo a metà, oppure non misurato un giorno su cinque; cena con meno di metà nei giorni
@@ -846,6 +856,7 @@ function eventiSimulati(report: ReportGiornaliero): Evento[] {
         mano_alla_bocca: true,
         bevuta_dopo: false,
         dal_portapillole: true,
+        confermato: null,
       },
     });
   }

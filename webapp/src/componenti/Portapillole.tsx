@@ -13,6 +13,7 @@ import { useUnita } from "../unita";
 import EtichettaAMano from "./EtichettaAMano";
 import EtichettaDose from "./EtichettaDose";
 import Icona from "./Icona";
+import ConfermaPillola from "./ConfermaPillola";
 import SegnaDose from "./SegnaDose";
 
 // Il colore del coperchio per ogni stato (traslucido: la pillola si vede attraverso).
@@ -20,6 +21,8 @@ const COPERCHI: Record<string, string> = {
   in_orario: "#3f9a5a",
   in_ritardo: "#e0a419",
   saltata: "#c4252d",
+  // Marco, 13/12: la pillola possibile senza risposta, un colore tutto suo
+  forse: "#6a5acd",
   in_attesa: "#93a0ad",
   non_segnata: "#93a0ad",
 };
@@ -49,6 +52,9 @@ function etichettaCasella(dose: DoseDelGiorno, unita: Unita): string {
   }
   if (dose.stato === "non_segnata") {
     stato = "not logged";
+  }
+  if (dose.stato === "forse") {
+    stato = "maybe taken, check the clip";
   }
   let testo = orario(dose.orario_previsto, unita) + ", " + dose.nome + ": " + stato;
   if (dose.ora_presa !== null) {
@@ -125,9 +131,10 @@ type Proprieta = {
   giorno: string;
   onAggiungi: (dose: DoseAMano) => void;
   onCancella: (id: string) => void;
+  onRisposta: () => void;
 };
 
-export default function Portapillole({ dosi, giorno, onAggiungi, onCancella }: Proprieta) {
+export default function Portapillole({ dosi, giorno, onAggiungi, onCancella, onRisposta }: Proprieta) {
   const idDettaglio = useId();
   const [scelta, setScelta] = useState("");
   if (dosi.length === 0) {
@@ -202,6 +209,7 @@ export default function Portapillole({ dosi, giorno, onAggiungi, onCancella }: P
           giorno={giorno}
           onAggiungi={onAggiungi}
           onCancella={onCancella}
+          onRisposta={onRisposta}
           onChiudi={() => setScelta("")}
         />
       )}
@@ -225,11 +233,12 @@ type ProprietaDettaglio = {
   giorno: string;
   onAggiungi: (dose: DoseAMano) => void;
   onCancella: (id: string) => void;
+  onRisposta: () => void;
   onChiudi: () => void;
 };
 
 // Il dettaglio di una dose: stato, orari, la finestra in cui conta e, se non è ancora presa, "Log this dose".
-function DettaglioDose({ id, dose, giorno, onAggiungi, onCancella, onChiudi }: ProprietaDettaglio) {
+function DettaglioDose({ id, dose, giorno, onAggiungi, onCancella, onRisposta, onChiudi }: ProprietaDettaglio) {
   const unita = useUnita();
   const dalle = orario(oraSpostata(dose.orario_previsto, -MINUTI_PRIMA), unita);
   const alle = orario(oraSpostata(dose.orario_previsto, MINUTI_DOPO), unita);
@@ -263,6 +272,9 @@ function DettaglioDose({ id, dose, giorno, onAggiungi, onCancella, onChiudi }: P
             <Icona nome="cestino" /> Delete
           </button>
         </div>
+      )}
+      {dose.stato === "forse" && dose.id_evento !== "" && (
+        <ConfermaPillola idEvento={dose.id_evento} onRisposta={onRisposta} />
       )}
       {!presa(dose) && <SegnaDose dosi={[dose]} giorno={giorno} onAggiungi={onAggiungi} testo="Log this dose" />}
     </section>

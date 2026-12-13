@@ -183,6 +183,18 @@ export function indirizzoFotoEvento(demo: boolean, evento: Evento): string | nul
   return INDIRIZZO_API + prefisso(demo) + "/eventi/" + evento.id + "/foto";
 }
 
+// La clip di conferma della pillola possibile (Marco, 13/12): le foto JPEG in base64, in ordine.
+export async function leggiClip(idEvento: string): Promise<string[]> {
+  const risposta = await chiedi("GET", "/casa/eventi/" + idEvento + "/clip", null, true);
+  const clip = (await risposta.json()) as { foto: string[] };
+  return clip.foto;
+}
+
+// La risposta della famiglia: true "sì, una pillola" (conta come dose), false "no" (l'evento si toglie).
+export async function confermaPillola(idEvento: string, pillola: boolean): Promise<void> {
+  await chiedi("POST", "/casa/eventi/" + idEvento + "/conferma", { pillola: pillola }, true);
+}
+
 // La foto di prova della casa del cliente come Blob (con il token della sessione).
 export async function leggiFotoEvento(idEvento: string): Promise<Blob> {
   const risposta = await chiedi("GET", "/casa/eventi/" + idEvento + "/foto", null, true);

@@ -54,6 +54,8 @@ export function useCasa(demo: boolean) {
 export function useReportDelGiorno(demo: boolean, giorno: string) {
   const [report, setReport] = useState<ReportGiornaliero | null>(null);
   const [errore, setErrore] = useState("");
+  // cambia quando la famiglia risponde alla clip di una pillola possibile: il report si rilegge
+  const [versione, setVersione] = useState(0);
 
   useEffect(() => {
     async function carica() {
@@ -69,7 +71,11 @@ export function useReportDelGiorno(demo: boolean, giorno: string) {
       }
     }
     carica();
-  }, [demo, giorno]);
+  }, [demo, giorno, versione]);
 
-  return { report: report, errore: errore };
+  function ricarica() {
+    setVersione(versione + 1);
+  }
+
+  return { report: report, errore: errore, ricarica: ricarica };
 }

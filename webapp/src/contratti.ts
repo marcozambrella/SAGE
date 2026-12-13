@@ -43,6 +43,10 @@ export interface EventoBase {
   foto_prova: string | null;
   // Lo mette il backend: true se l'evento ha una foto di prova (/demo/eventi/{id}/foto).
   ha_foto: boolean;
+  // Clip di conferma della pillola possibile (Marco, 13/12): nelle liste sempre null; ha_clip dice se c'era
+  // (/casa/eventi/{id}/clip, cancellata dopo 24 ore).
+  clip_conferma: string[] | null;
+  ha_clip: boolean;
   // True solo per lo storico simulato della casa demo (D22): va segnalato nell'interfaccia.
   simulato: boolean;
 }
@@ -82,8 +86,10 @@ export interface ValoriFarmaco {
   mano_alla_bocca: boolean;
   // true se subito dopo ha bevuto: la pillola si prende quasi sempre con l'acqua.
   bevuta_dopo: boolean;
-  // false se il portapillole non c'era: solo mano alla bocca e poi una bevuta, pillola "possibile".
+  // false se il portapillole non c'era: la pillola l'ha vista il modello dei gesti, pillola "possibile".
   dal_portapillole: boolean;
+  // La risposta della famiglia alla clip (Marco, 13/12): null senza risposta, true "sì" (conta come dose).
+  confermato: boolean | null;
 }
 
 export interface ValoriPasto {
@@ -287,7 +293,8 @@ export interface Avviso {
   evento_id: string | null;
 }
 
-export type StatoDose = "in_orario" | "in_ritardo" | "saltata" | "in_attesa";
+// "forse" (Marco, 13/12): una pillola possibile senza risposta della famiglia, da confermare con la clip.
+export type StatoDose = "in_orario" | "in_ritardo" | "saltata" | "in_attesa" | "forse";
 
 export interface DoseFarmaco {
   farmaco_id: string;
@@ -298,6 +305,8 @@ export interface DoseFarmaco {
   minuti_ritardo: number | null;
   // false: gesto visto ma farmaco non riconosciuto dalle foto. null: dose non presa.
   farmaco_riconosciuto: boolean | null;
+  // Solo per "forse": l'evento della pillola possibile (clip e conferma).
+  id_evento: string | null;
 }
 
 // Cosa è cambiato nel periodo rispetto al solito (le 4 settimane prima), per il report.

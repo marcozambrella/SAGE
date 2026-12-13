@@ -28,6 +28,14 @@ export default function EtichettaDose({ dose }: Proprieta) {
       </span>
     );
   }
+  // Marco, 13/12: una pillola possibile che la famiglia non ha ancora confermato
+  if (dose.stato === "forse") {
+    return (
+      <span className="stato stato-forse">
+        <Icona nome="pillola" dimensione={18} /> Maybe taken
+      </span>
+    );
+  }
   // Casa propria senza telecamere: nessuno sa se l'ha presa finché la famiglia non la segna.
   if (dose.stato === "non_segnata") {
     return (
