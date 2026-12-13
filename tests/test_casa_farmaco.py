@@ -327,12 +327,12 @@ def test_confidenza_del_farmaco_la_piu_alta_intorno_al_gesto():
     assert eventi[0].confidenza == pytest.approx(0.515)
 
 
-def eventi_coi_secondi(persone: list, oggetti: dict | None = None) -> list:
+def eventi_coi_secondi(persone: list, oggetti: dict | None = None, modello_gesti=None) -> list:
     """Un passo al secondo, portapillole chiuso: persone[i] = la persona al secondo i. oggetti: secondo → oggetti.
     (secondo, evento), con secondo None per quelli partiti a fine video."""
     if oggetti is None:
         oggetti = {}
-    analizzatore = AnalizzatoreFarmaco(CUCINA, None)
+    analizzatore = AnalizzatoreFarmaco(CUCINA, None, None, modello_gesti)
     risultato = []
     for secondo in range(len(persone)):
         ora = INIZIO + datetime.timedelta(seconds=secondo)
@@ -479,34 +479,51 @@ def test_modello_vero_dei_farmaci():
 BOTTIGLIA_ALLA_BOCCA = [Oggetto("bottle", np.array([105, 30, 120, 90], np.float32), 0.7)]
 
 
+class ModelloGestiFinto:
+    """Dice sempre la stessa classe: le prove guardano la regola intorno al modello, non il modello."""
+
+    def __init__(self, classe: str):
+        self.risposta = classe
+
+    def classe(self, misure: np.ndarray) -> str:
+        return self.risposta
+
+
 def test_pillola_senza_portapillole_poi_la_bevuta():
-    # Marco, 10/12: il portapillole spesso non c'è. Mano alla bocca senza contenitore ai secondi 3-4, poi un sorso ai
-    # secondi 12-13: pillola solo possibile (confidenza 0,5, non dal portapillole)
+    # Marco, 13/12: il modello dei gesti dice pillola per la mano alla bocca ai secondi 3-4, poi un sorso ai secondi
+    # 12-13: pillola possibile con la bevuta dopo e la clip per la famiglia
     sequenza = [persona("giu")] * 3 + [persona("bocca")] * 2 + [persona("giu")] * 7 + [persona("bocca")] * 2
     sequenza = sequenza + [persona("giu")] * 5
-    eventi = eventi_coi_secondi(sequenza, {12: BOTTIGLIA_ALLA_BOCCA, 13: BOTTIGLIA_ALLA_BOCCA})
+    oggetti = {12: BOTTIGLIA_ALLA_BOCCA, 13: BOTTIGLIA_ALLA_BOCCA}
+    eventi = eventi_coi_secondi(sequenza, oggetti, ModelloGestiFinto("pillola"))
     assert len(eventi) == 1
     evento = eventi[0][1]
     assert not evento.valori.dal_portapillole
     assert evento.valori.bevuta_dopo
     assert evento.valori.farmaco_id is None
-    assert evento.confidenza == pytest.approx(0.5)
+    assert evento.valori.confermato is None
     assert evento.inizio == INIZIO + datetime.timedelta(seconds=3)
+    # clip da 1,5 s prima del gesto: a un passo al secondo i secondi 2-6
+    assert len(evento.clip_conferma) == 5
 
 
-def test_senza_portapillole_e_senza_bevuta_non_e_una_pillola():
+def test_pillola_senza_portapillole_e_senza_bevuta_parte_dopo_90_secondi():
     sequenza = [persona("giu")] * 3 + [persona("bocca")] * 2 + [persona("giu")] * 100
-    assert eventi_coi_secondi(sequenza) == []
+    eventi = eventi_coi_secondi(sequenza, None, ModelloGestiFinto("pillola"))
+    assert len(eventi) == 1
+    assert eventi[0][0] == 95
+    assert not eventi[0][1].valori.bevuta_dopo
+    assert eventi[0][1].confidenza < 0.5 + 0.01
 
 
-def test_senza_portapillole_due_bocconi_prima_della_bevuta_sono_un_pasto():
-    boccone = [persona("bocca")] * 2 + [persona("giu")] * 6
-    sequenza = [persona("giu")] * 3 + boccone + boccone + [persona("bocca")] * 2 + [persona("giu")] * 5
-    assert eventi_coi_secondi(sequenza, {19: BOTTIGLIA_ALLA_BOCCA, 20: BOTTIGLIA_ALLA_BOCCA}) == []
+def test_il_boccone_per_il_modello_non_e_una_pillola():
+    sequenza = [persona("giu")] * 3 + [persona("bocca")] * 2 + [persona("giu")] * 7 + [persona("bocca")] * 2
+    sequenza = sequenza + [persona("giu")] * 5
+    oggetti = {12: BOTTIGLIA_ALLA_BOCCA, 13: BOTTIGLIA_ALLA_BOCCA}
+    assert eventi_coi_secondi(sequenza, oggetti, ModelloGestiFinto("boccone")) == []
 
 
-def test_senza_portapillole_un_boccone_nel_minuto_prima_non_e_una_pillola():
-    # boccone, poi dopo 30 s mano alla bocca e bevuta: è ancora il pasto
-    sequenza = [persona("giu")] * 3 + [persona("bocca")] * 2 + [persona("giu")] * 30 + [persona("bocca")] * 2
-    sequenza = sequenza + [persona("giu")] * 7 + [persona("bocca")] * 2 + [persona("giu")] * 5
-    assert eventi_coi_secondi(sequenza, {44: BOTTIGLIA_ALLA_BOCCA, 45: BOTTIGLIA_ALLA_BOCCA}) == []
+def test_senza_il_modello_dei_gesti_niente_pillole_senza_portapillole():
+    sequenza = [persona("giu")] * 3 + [persona("bocca")] * 2 + [persona("giu")] * 7 + [persona("bocca")] * 2
+    sequenza = sequenza + [persona("giu")] * 5
+    assert eventi_coi_secondi(sequenza, {12: BOTTIGLIA_ALLA_BOCCA, 13: BOTTIGLIA_ALLA_BOCCA}) == []

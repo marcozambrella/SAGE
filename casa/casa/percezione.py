@@ -231,13 +231,13 @@ def persone_rilevate(risultato) -> list[Persona]:
     return persone
 
 
-def foto_prova(immagine: np.ndarray) -> str:
-    """JPEG piccolo in base64 per il campo foto_prova degli eventi."""
+def foto_prova(immagine: np.ndarray, lato_massimo: int = LATO_MASSIMO_FOTO) -> str:
+    """JPEG piccolo in base64 per il campo foto_prova degli eventi (e, più piccolo, per le foto della clip)."""
     altezza = immagine.shape[0]
     larghezza = immagine.shape[1]
     lato = max(altezza, larghezza)
-    if lato > LATO_MASSIMO_FOTO:
-        scala = LATO_MASSIMO_FOTO / lato
+    if lato > lato_massimo:
+        scala = lato_massimo / lato
         nuova_dimensione = (round(larghezza * scala), round(altezza * scala))
         immagine = cv2.resize(immagine, nuova_dimensione, interpolation=cv2.INTER_AREA)
     riuscito, dati_jpeg = cv2.imencode(".jpg", immagine, [cv2.IMWRITE_JPEG_QUALITY, QUALITA_FOTO])

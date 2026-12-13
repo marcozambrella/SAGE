@@ -43,6 +43,10 @@ class EventoBase(BaseModel):
     foto_prova: str | None = None
     # Lo mette il backend: True se l'evento ha una foto di prova (nelle liste foto_prova è sempre None).
     ha_foto: bool = False
+    # Clip di conferma (Marco, 13/12): 25 JPEG piccoli in base64, 5 s, solo per la pillola senza portapillole. Il
+    # backend la tiene 24 ore; nelle liste è sempre None e ha_clip dice se c'è ancora.
+    clip_conferma: list[str] | None = None
+    ha_clip: bool = False
     # True solo per lo storico simulato della casa demo (D22): la web app lo segnala come simulato.
     simulato: bool = False
 
@@ -94,9 +98,12 @@ class ValoriFarmaco(BaseModel):
     mano_alla_bocca: bool
     # True se subito dopo ha bevuto (Marco, 08/12: la pillola si prende quasi sempre con l'acqua): alza la confidenza.
     bevuta_dopo: bool = False
-    # False se il portapillole non c'era (Marco, 10/12: si sposta o non si usa): solo mano alla bocca senza contenitore,
-    # fuori dal pasto, e poi una bevuta. È una pillola "possibile": non conta come dose presa.
+    # False se il portapillole non c'era (Marco, 10/12: si sposta o non si usa): la pillola l'ha vista il modello dei
+    # gesti (13/12). È una pillola "possibile": conta come dose presa solo se la famiglia la conferma.
     dal_portapillole: bool = True
+    # La risposta della famiglia alla clip (Marco, 13/12): None senza risposta, True "sì, una pillola" (conta come
+    # dose). Il "no" toglie l'evento.
+    confermato: bool | None = None
 
 
 class ValoriPasto(BaseModel):

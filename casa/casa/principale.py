@@ -48,6 +48,7 @@ from casa.collega import (aspetta_il_salvataggio, avvia_pagina, chi_ha_la_pagina
                           mostra_la_pagina)
 from casa.configurazione import aggiungi_zone, dentro_fascia, leggi_configurazione
 from casa.farmaco import AnalizzatoreFarmaco, ModelloFarmaci
+from casa.gesti import PESI_GESTI, ModelloGesti
 from casa.ferme import PersoneFerme
 from casa.impostazioni import (CARTELLA_FOTO_SCARICATE, ControlloImpostazioni, aspetta_personalizzazione,
                                scarica_foto_farmaci)
@@ -164,6 +165,7 @@ class Specialisti:
     piatto: ModelloPiatto | None = None
     cadute: ClassificatoreCadute | None = None
     farmaci: ModelloFarmaci | None = None
+    gesti: ModelloGesti | None = None
     letti: RilevatoreLetti | None = None
 
 
@@ -192,6 +194,11 @@ def carica_specialisti(configurazione: ConfigurazioneCasa, posa: str, gia_carica
             specialisti.farmaci = ModelloFarmaci(PESI_FARMACI)
         else:
             print("medication weights missing (" + PESI_FARMACI + "): crops around the hand for recognition")
+        # il modello dei gesti per la pillola senza portapillole (Marco, 13/12): pochi numeri, si ricarica sempre
+        if Path(PESI_GESTI).exists():
+            specialisti.gesti = ModelloGesti(PESI_GESTI)
+        else:
+            print("gesture weights missing (" + PESI_GESTI + "): no pills without a pill box")
     if "uscita" in nomi:
         if gia_caricati.porta is not None:
             specialisti.porta = gia_caricati.porta
@@ -422,7 +429,8 @@ def crea_analizzatori(telecamera: TelecameraLocale, personalizzazione: Personali
         elif nome == "bevuta":
             analizzatori.append(AnalizzatoreBevuta(telecamera, personalizzazione))
         elif nome == "farmaco":
-            analizzatori.append(AnalizzatoreFarmaco(telecamera, specialisti.riconoscitore, specialisti.farmaci))
+            analizzatori.append(AnalizzatoreFarmaco(telecamera, specialisti.riconoscitore, specialisti.farmaci,
+                                                    specialisti.gesti))
         elif nome == "pasto":
             analizzatori.append(AnalizzatorePasto(telecamera, specialisti.piatto))
         elif nome == "alzata_notturna":

@@ -14,7 +14,7 @@ set -euo pipefail
 # 09/12: i .pt non servono più a casa), i classificatori delle cadute restano torch. Le altre varianti servono solo
 # alle prove.
 PESI=(yolo26s-pose.onnx yolo26n-pose.onnx yolo26n.onnx cadute_s_5fps_2s.pt cadute_n_5fps_2s.pt porta_yolo26n.onnx
-      cibo_yolo26n.onnx farmaci_yolo26n.onnx)
+      cibo_yolo26n.onnx farmaci_yolo26n.onnx gesti_casa.json)
 # Nella cartella sage-home (Marco, 07/12: semplice per la famiglia) ci sono solo i due doppi clic, il README e la
 # licenza; il resto sta in program/ (codice, pesi, librerie e, dopo la prima volta, uv e Python).
 DOPPI_CLIC=("Start SAGE Home" "Connect cameras")
