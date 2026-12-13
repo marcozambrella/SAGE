@@ -361,6 +361,8 @@ export interface RiassuntoGiorno {
   dosi_in_orario: number;
   dosi_in_ritardo: number;
   dosi_saltate: number;
+  // Pillole possibili senza risposta della famiglia (Marco, 13/12): un colore a parte nel grafico.
+  dosi_forse: number;
   pasti: number;
   // Pasti con meno di metà del piatto mangiato: il segnale che conta per la famiglia.
   pasti_meno_di_meta: number;

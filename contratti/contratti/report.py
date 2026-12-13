@@ -101,6 +101,8 @@ class RiassuntoGiorno(BaseModel):
     dosi_in_orario: int
     dosi_in_ritardo: int
     dosi_saltate: int
+    # Pillole possibili senza risposta della famiglia (Marco, 13/12): un colore a parte nel grafico delle dosi.
+    dosi_forse: int = 0
     pasti: int
     # Pasti con meno di metà del piatto mangiato: il segnale che conta per la famiglia (Marco, 25/11).
     pasti_meno_di_meta: int

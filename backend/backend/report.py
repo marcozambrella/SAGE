@@ -193,6 +193,7 @@ def riassunto_del_giorno(report: ReportGiornaliero) -> RiassuntoGiorno:
     in_orario = 0
     in_ritardo = 0
     saltate = 0
+    forse = 0
     for dose in report.dosi:
         if dose.stato == "in_orario":
             in_orario = in_orario + 1
@@ -200,6 +201,8 @@ def riassunto_del_giorno(report: ReportGiornaliero) -> RiassuntoGiorno:
             in_ritardo = in_ritardo + 1
         elif dose.stato == "saltata":
             saltate = saltate + 1
+        elif dose.stato == "forse":
+            forse = forse + 1
 
     # il segnale che conta per la famiglia: i pasti lasciati quasi interi (API.md, "Quanto ha mangiato")
     pasti_meno_di_meta = 0
@@ -215,6 +218,7 @@ def riassunto_del_giorno(report: ReportGiornaliero) -> RiassuntoGiorno:
         dosi_in_orario=in_orario,
         dosi_in_ritardo=in_ritardo,
         dosi_saltate=saltate,
+        dosi_forse=forse,
         pasti=len(report.pasti),
         pasti_meno_di_meta=pasti_meno_di_meta,
         alzate_notturne=report.alzate_notturne,

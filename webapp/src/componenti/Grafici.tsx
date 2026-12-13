@@ -41,6 +41,8 @@ const TESTO_SECONDARIO = "#4b5663";
 const DOSE_IN_ORARIO = "#c9d3dc";
 const DOSE_IN_RITARDO = "#d99a1c";
 const DOSE_SALTATA = "#b23a2b";
+// Marco, 13/12: la pillola possibile senza risposta della famiglia, lo stesso viola del portapillole
+const DOSE_FORSE = "#6a5acd";
 
 const ALTEZZA = 220;
 const TESTO_ASSI = { fill: TESTO_SECONDARIO, fontSize: 13, fontFamily: "Nunito" };
@@ -159,7 +161,7 @@ export function GraficoAcqua({ giorni, obiettivoMl }: ProprietaAcqua) {
   );
 }
 
-// Dosi di ogni giorno, una sopra l'altra: in orario, in ritardo, saltate.
+// Dosi di ogni giorno, una sopra l'altra: in orario, in ritardo, saltate e forse prese.
 export function GraficoDosi({ giorni }: { giorni: RiassuntoGiorno[] }) {
   const unita = useUnita();
 
@@ -168,7 +170,7 @@ export function GraficoDosi({ giorni }: { giorni: RiassuntoGiorno[] }) {
   }
 
   return (
-    <figure className="grafico" aria-label="Doses each day: on time, late and missed">
+    <figure className="grafico" aria-label="Doses each day: on time, late, missed and maybe taken">
       <ResponsiveContainer width="100%" height={ALTEZZA}>
         <BarChart data={giorni} margin={{ top: 16, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={GRIGLIA} />
@@ -188,7 +190,7 @@ export function GraficoDosi({ giorni }: { giorni: RiassuntoGiorno[] }) {
             labelFormatter={titolo}
             itemSorter="dataKey"
           />
-          {/* In ordine di dataKey: in orario, in ritardo, saltate */}
+          {/* In ordine di dataKey: forse, in orario, in ritardo, saltate */}
           <Legend iconType="circle" formatter={testoLegenda} itemSorter="dataKey" />
           {/* Il bordo del colore della scheda fa da spazio di 2 px tra un pezzo e l'altro */}
           <Bar
@@ -218,6 +220,17 @@ export function GraficoDosi({ giorni }: { giorni: RiassuntoGiorno[] }) {
             name="Missed"
             stackId="dosi"
             fill={DOSE_SALTATA}
+            stroke={SUPERFICIE}
+            strokeWidth={2}
+            radius={[4, 4, 0, 0]}
+            maxBarSize={24}
+            isAnimationActive={false}
+          />
+          <Bar
+            dataKey="dosi_forse"
+            name="Maybe taken"
+            stackId="dosi"
+            fill={DOSE_FORSE}
             stroke={SUPERFICIE}
             strokeWidth={2}
             radius={[4, 4, 0, 0]}
