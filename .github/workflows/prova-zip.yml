@@ -1,0 +1,26 @@
+# Prova degli zip di SAGE Home su Windows e Mac veri (Marco, 17/12): solo sul ramo prova-zip, non tocca main né Render.
+name: prova zip SAGE Home
+
+on:
+  push:
+    branches: [prova-zip]
+
+jobs:
+  prova:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-15: Apple Silicon con macOS 15, come chiede lo zip per Mac
+        sistema: [windows-latest, macos-15]
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: prova dello zip
+        run: python .github/prova_zip.py
+        env:
+          PYTHONIOENCODING: utf-8
