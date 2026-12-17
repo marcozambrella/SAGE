@@ -9,6 +9,10 @@ dependencies = ["casa"]
 
 [tool.uv]
 package = false
+# le librerie degli zip provati su Windows e Mac veri (home-v0.2.0, 13/12): crea_zip.sh rifà il lock e senza data
+# prenderebbe le versioni uscite dopo (17/12: torch 2.16 e ultralytics senza matplotlib, tzdata sparito). Per
+# aggiornarle si sposta la data e si rifà la prova degli zip
+exclude-newer = "2026-12-13T00:00:00Z"
 
 [tool.uv.workspace]
 members = ["contratti", "casa"]

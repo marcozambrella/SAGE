@@ -16,6 +16,7 @@ dependencies = [
     "onnx",  # Ultralytics lo controlla quando carica un .onnx: se manca prova a installarlo da internet
     "python-dotenv",  # token e indirizzo del backend dal file .env (mai nel repo)
     "open_clip_torch",  # embedding CLIP congelati per riconoscere le scatole dei farmaci dalle foto (come ARGO)
+    "tzdata",  # i fusi orari di zoneinfo: Windows non li ha (prova 17/12: prima arrivava solo da matplotlib)
 ]
 
 # Sul PC di Marco torch per CPU (nessuna GPU), dall'indice di PyTorch come in ARGO.
