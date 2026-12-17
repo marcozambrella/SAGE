@@ -140,8 +140,12 @@ sistema = "windows"
 if not WINDOWS:
     sistema = "mac"
 percorso_zip = cartella_lavoro / ("sage-home-" + sistema + ".zip")
-urllib.request.urlretrieve("https://github.com/marcozambrella/SAGE/releases/latest/download/sage-home-" + sistema
-                           + ".zip", percorso_zip)
+# di base l'ultima Release; ETICHETTA prova una Release non ancora pubblicata come ultima (es. home-v0.2.2)
+indirizzo_release = "https://github.com/marcozambrella/SAGE/releases/latest/download/"
+if os.environ.get("ETICHETTA", "") != "":
+    indirizzo_release = "https://github.com/marcozambrella/SAGE/releases/download/" + os.environ["ETICHETTA"] + "/"
+print("zip da " + indirizzo_release, flush=True)
+urllib.request.urlretrieve(indirizzo_release + "sage-home-" + sistema + ".zip", percorso_zip)
 if WINDOWS:
     with zipfile.ZipFile(percorso_zip) as archivio:
         archivio.extractall(cartella_lavoro)

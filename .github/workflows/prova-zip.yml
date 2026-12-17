@@ -28,8 +28,10 @@ jobs:
         run: python .github/prova_zip.py
         env:
           PYTHONIOENCODING: utf-8
+          ETICHETTA: home-v0.2.2
       - name: prova dello zip (Mac)
         if: runner.os == 'macOS'
         run: python .github/prova_zip.py
         env:
           PYTHONIOENCODING: utf-8
+          ETICHETTA: home-v0.2.2
