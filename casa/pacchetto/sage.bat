@@ -18,6 +18,10 @@ set "HF_HUB_DISABLE_SYMLINKS_WARNING=1"
 set "YOLO_CONFIG_DIR=%~dp0uv\ultralytics"
 rem niente avvisi tecnici di Python nella finestra
 set "PYTHONWARNINGS=ignore"
+rem e di OpenCV e FFmpeg (prova su Windows 17/12: senza webcam scrivevano "dshow"): impostati qui, prima di
+rem Python, li vedono anche le sue librerie
+set "OPENCV_LOG_LEVEL=SILENT"
+set "OPENCV_FFMPEG_LOGLEVEL=-8"
 
 rem torch e torchvision ci sono solo per Windows a 64 bit su processori Intel o AMD
 set "ARCHITETTURA=%PROCESSOR_ARCHITECTURE%"

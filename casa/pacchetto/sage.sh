@@ -17,6 +17,9 @@ export HF_HOME="$PWD/uv/huggingface"
 export YOLO_CONFIG_DIR="$PWD/uv/ultralytics"
 # niente avvisi tecnici di Python nella finestra
 export PYTHONWARNINGS=ignore
+# e di OpenCV e FFmpeg: impostati qui, prima di Python, li vedono anche le sue librerie (aiuto.silenzia_avvisi)
+export OPENCV_LOG_LEVEL=SILENT
+export OPENCV_FFMPEG_LOGLEVEL=-8
 
 # torch c'è solo per i Mac con chip Apple e macOS 14+, OpenCV 5 chiede macOS 15+; su Linux PC a 64 bit
 if [ "$(uname -s)" = "Darwin" ]; then
