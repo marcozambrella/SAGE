@@ -366,9 +366,12 @@ class Stato:
             for anteprima in self.anteprime.values():
                 aperte.append(anteprima.sorgente)
         webcam = []
-        for numero in range(WEBCAM_DA_PROVARE):
-            if str(numero) in aperte or da_un_video(str(numero)):
-                webcam.append(str(numero))
+        # Su Mac niente webcam del PC (Marco, 17/12: contano le telecamere come le Tapo): macOS vuole il permesso
+        # chiesto dal processo principale, da qui OpenCV non lo ottiene e scrive avvisi tecnici nella finestra
+        if sys.platform != "darwin":
+            for numero in range(WEBCAM_DA_PROVARE):
+                if str(numero) in aperte or da_un_video(str(numero)):
+                    webcam.append(str(numero))
         trovate["webcam"] = webcam
         return trovate
 
