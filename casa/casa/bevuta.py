@@ -24,7 +24,7 @@ alla bocca e ritorno:
   Ogni gesto mentre il contenitore è via è un sorso;
 - rimesso giù: la stessa traccia di nuovo ferma, o una traccia nata dopo il gesto, ferma e a portata (spostato il
   contenitore il rilevatore lo vede come una traccia nuova); tra più candidati quella di altezza più simile;
-- se il livello non si misura, i ml si stimano dai sorsi (Marco, 08/12): 20 ml a sorso, al massimo 100 ml, con
+- se il livello non si misura, i ml si stimano dai sorsi (Marco, 08/12): 25 ml a sorso, al massimo 100 ml, con
   "stimato" (il backend non li ricalcola), senza dimezzare la confidenza (una stima bassa non è una bevuta meno sicura);
 - confidenza dalle prove pubbliche (CONFIDENZA_SORSO).
 """

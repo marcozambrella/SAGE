@@ -9,7 +9,7 @@ il rumore di una telecamera e il JPEG della cattura, posa n e s, 09/12): su un f
 (keypoint). Mossa = per almeno un secondo il box spostato o cambiato di più del 5%, o un keypoint sicuro spostato di
 più del 10%: cinque e tre volte il tremolio. Il gesto alla bocca sposta il polso di un terzo dell'altezza o più.
 
-Il tempo, 10 minuti, è una scelta del proprietario (BENCHMARKS.md): è dopo l'allarme della caduta (30 s) e la
+Il tempo, 10 minuti, è una scelta del proprietario (BENCHMARKS.md): è dopo l'allarme della caduta (15 s) e la
 finestra dei farmaci (2 minuti), e prima dei 15 minuti del vestito; il rischio è una persona vera che resta del
 tutto ferma per 10 minuti con una traccia nata mentre era già ferma (all'avvio di SAGE Home, o dopo che qualcuno le è
 passato davanti), per esempio addormentata sul divano.

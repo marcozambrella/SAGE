@@ -22,8 +22,9 @@ How to read the tables:
 | `yolo26s-pose` (COCO) | people, 17 keypoints, used for the demo | 181 |
 | `yolo26n` (COCO) | objects: cup, bottle, wine glass, bowl, dining table, foods (banana, pizza...) | 67 |
 
-On this PC the `.pt` files run faster than ONNX Runtime (pose n: 97.5 vs 124.4 ms in an earlier run with older
-versions), so the home program uses `.pt`.
+An early run found the `.pt` files faster than ONNX Runtime (pose n: 97.5 vs 124.4 ms, older versions and a square
+640×640 export). Since 9 December 2026 the home program runs every YOLO model with ONNX Runtime, about 40% faster
+with identical outputs (see below); the milliseconds in this table were measured with PyTorch.
 
 ## Falls
 
@@ -46,7 +47,7 @@ and people lying down.
 2. geometry: torso ≥ 60° from vertical, wide box, standing less than 3 s before, on the floor for 2 s;
 3. an ST-GCN skeleton classifier confirms (3 windows ≥ 0.94 and torso ≥ 70°);
 4. hysteresis on "on the floor";
-5. the alarm also fires after 30 s on the floor without confirmation, or from the classifier alone when it is very
+5. the alarm also fires after 15 s on the floor without confirmation (30 s when the results below were measured), or from the classifier alone when it is very
    confident (pose s: 6 windows ≥ 0.995; pose n: 2 windows ≥ 0.995).
 
 | Pose | Falls caught (test) | Caught, falls with ≥ 4 s of video after | False alarms per hour | F1 | Delay, median (max) |
@@ -143,7 +144,7 @@ Honest limits:
 
 There is no trained model here: skeleton classifiers (ST-GCN, 4 classes or binary) trained on Charades were no
 better than a simple rule, so the home program uses the rule. Hand to mouth: the minimum wrist-to-nose distance is
-below 0.25 of the person's box height for at least 1.0 s, at 5 fps. Which action it is comes from the object
+below 0.25 of the person's box height for at least 0.8 s, at 5 fps (5 frames in a row, counted from the first to the last). Which action it is comes from the object
 detected near the head: cup or bottle means drinking, pill or organizer means medication, food means eating.
 
 Charades (non-commercial license), official test split; thresholds chosen on 15% of the training subjects:
@@ -333,7 +334,7 @@ repeated for 30 s at 10 fps with camera noise (σ 4) and the capture JPEG (quali
 of the first box height (5× and 3× the held jitter). A wrist going to the mouth moves by a third of the box height
 or more.
 
-The 10 minutes are an **owner decision**: they come after the fall alarm (30 s) and the medication window (2 minutes)
+The 10 minutes are an **owner decision**: they come after the fall alarm (15 s) and the medication window (2 minutes)
 and before the 15 minutes of the dress. The risk is a real person who stays completely still for 10 minutes on a
 track that was born while they were already still (SAGE Home started while they slept on the sofa, or someone walked
 in front of them and the tracker lost them): from then on the five rules ignore them until they move, so for example
@@ -350,7 +351,7 @@ in a hand: the rows of the container before it was picked up and after it was pu
 aligned within ±4 rows, and the drop is the longest run of changed rows (Lab difference above 8, the same contrast
 that makes the liquid line visible); it is rejected if more than 3 rows outside the run changed, or if the run was
 not liquid before and air after. If that fails, the old per-frame liquid line is tried; if that fails too, the amount
-is estimated from the sips (20 ml per sip, at most 100 ml, `stimato`, full confidence instead of halved), and the
+is estimated from the sips (25 ml per sip, at most 100 ml, `stimato`, full confidence instead of halved), and the
 backend no longer recomputes estimated amounts with the container capacity. The hand-to-mouth rule now tolerates the
 pose losing the wrist for 0.6 s (two frames at 5 per second).
 
@@ -475,7 +476,7 @@ the person detector was. The weights never come from the home test.
 |---|---|---|
 | Fall, fast fall confirmed by the classifier | 0.91 | public validation, pose n and s together: 29 of 31 alarms of this kind were right, (29 + 1) / (31 + 2) |
 | Fall, classifier very sure on its own | 0.94 | same: 29 of 30, (29 + 1) / (30 + 2) |
-| Fall, 30 s on the floor without confirmation, or no classifier | 0.5 | no alarm of this kind in the public clips (too short): no evidence |
+| Fall, 15 s on the floor without confirmation, or no classifier | 0.5 | no alarm of this kind in the public clips (too short): no evidence |
 | Drink, level drop found by the before/after comparison | 0.96 | wrong only if both the gesture (63% wrong on Charades) and the drop (5 false drops in 85 still-bottle comparisons) are wrong |
 | Drink, level from the per-frame liquid line, or estimated from sips | 0.37 | precision of the drinking rule on the Charades test split |
 | Medication | 0.5 + evidence, up to 1 | weights chosen beforehand (no public medication-taking videos), unchanged |
