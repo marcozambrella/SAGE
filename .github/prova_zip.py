@@ -49,9 +49,11 @@ def chiama(metodo: str, indirizzo: str, dati: dict | None = None, token: str | N
         return errore.code, None
     except (urllib.error.URLError, ConnectionError, TimeoutError):
         return 0, None
-    if len(testo) == 0:
+    try:
+        return codice, json.loads(testo)
+    except ValueError:
+        # vuota o non JSON (la pagina del finto telefono)
         return codice, None
-    return codice, json.loads(testo)
 
 
 def aspetta(indirizzo: str, minuti: float, processo: subprocess.Popen | None = None) -> bool:
