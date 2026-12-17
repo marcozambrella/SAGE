@@ -1,593 +1,595 @@
-# SAGE — Workflow: dal video alla web app
+# SAGE — Workflow: from the video to the web app
 
-Come un fotogramma della telecamera diventa un evento, un avviso e un numero nei report della web app. Ogni soglia
-citata è quella **nel codice** al momento della scrittura (17/12/2026); dove un altro documento dice un numero diverso
-è segnalato in [Incoerenze trovate](#10-incoerenze-trovate). I numeri di accuratezza e velocità vengono da
-[BENCHMARKS.md](BENCHMARKS.md) (solo dataset pubblici, PC di riferimento AMD Ryzen 5 3500U, 4 core, niente GPU).
+How a camera frame becomes an event, an alert and a number in the web app reports. Every threshold quoted here is the
+one **in the code** at the time of writing (17 December 2026); where another document gave a different number it is
+listed in [Inconsistencies found](#10-inconsistencies-found). Accuracy and speed figures come from
+[BENCHMARKS.md](BENCHMARKS.md) (public datasets only, reference PC AMD Ryzen 5 3500U, 4 cores, no GPU).
 
-## Indice
+## Contents
 
-1. [Visione d'insieme](#1-visione-dinsieme)
-2. [Acquisizione: dalla telecamera al disco](#2-acquisizione-dalla-telecamera-al-disco)
-3. [Percezione condivisa](#3-percezione-condivisa)
-4. [Analizzatori: come si calcola ogni categoria](#4-analizzatori-come-si-calcola-ogni-categoria)
-5. [Registro locale e invio al server](#5-registro-locale-e-invio-al-server)
-6. [Backend: coordinamento, regole, avvisi, report](#6-backend-coordinamento-regole-avvisi-report)
+1. [Overview](#1-overview)
+2. [Capture: from the camera to the disk](#2-capture-from-the-camera-to-the-disk)
+3. [Shared perception](#3-shared-perception)
+4. [Analyzers: how each category is computed](#4-analyzers-how-each-category-is-computed)
+5. [Local log and upload to the server](#5-local-log-and-upload-to-the-server)
+6. [Backend: coordination, rules, alerts, reports](#6-backend-coordination-rules-alerts-reports)
 7. [Web app](#7-web-app)
-8. [Ottimizzazione per PC con poca CPU](#8-ottimizzazione-per-pc-con-poca-cpu)
-9. [Numeri complessivi di velocità](#9-numeri-complessivi-di-velocità)
-10. [Incoerenze trovate](#10-incoerenze-trovate)
-11. [Riferimenti](#11-riferimenti)
+8. [Optimization for low-CPU PCs](#8-optimization-for-low-cpu-pcs)
+9. [Overall speed figures](#9-overall-speed-figures)
+10. [Inconsistencies found](#10-inconsistencies-found)
+11. [References](#11-references)
 
 ---
 
-## 1. Visione d'insieme
+## 1. Overview
 
-Tre programmi, un contratto comune (`contratti/`, modelli Pydantic):
+Three programs, one shared contract (`contratti/`, Pydantic models):
 
-| Parte | Dove gira | Cosa fa | Codice |
+| Part | Where it runs | What it does | Code |
 |---|---|---|---|
-| **SAGE Home** | PC di casa, sempre acceso | legge le telecamere, fa girare i modelli, produce **eventi grezzi** | `casa/casa/` |
-| **Backend** | server (FastAPI, SQLite in sviluppo / PostgreSQL online) | salva i grezzi, li **coordina**, applica le regole, calcola avvisi e report | `backend/backend/` |
-| **Web app** | browser della famiglia (React + Vite) | mostra Today, History, Trends, Alerts, impostazioni | `webapp/src/` |
+| **SAGE Home** | home PC, always on | reads the cameras, runs the models, produces **raw events** | `casa/casa/` |
+| **Backend** | server (FastAPI, SQLite in development / PostgreSQL online) | stores raw events, **coordinates** them, applies the rules, computes alerts and reports | `backend/backend/` |
+| **Web app** | the family's browser (React + Vite) | shows Today, History, Trends, Alerts, settings | `webapp/src/` |
 
-**Il video non lascia mai la casa**: al server arrivano solo eventi JSON con una piccola foto di prova (JPEG ≤ 640 px,
-qualità 70) e, solo per la "pillola possibile", una clip di 25 foto da 320 px che il server cancella dopo 24 ore.
-Indirizzi delle telecamere e zone restano nei file locali (`configurazione.json`, `zone.json`).
+**The video never leaves the home**: the server only receives JSON events with a small evidence photo (JPEG ≤ 640 px,
+quality 70) and, only for a "possible pill", a clip of 25 photos at 320 px that the server deletes after 24 hours.
+Camera addresses and zones stay in local files (`configurazione.json`, `zone.json`).
 
 ```mermaid
 flowchart LR
-    subgraph CASA["PC di casa — SAGE Home"]
-        T["Telecamere<br/>RTSP / telefono / webcam / file"] --> C["Thread di cattura<br/>10 fps sulla griglia del tempo<br/>JPEG su disco + controllo pixel"]
-        C --> Q[("Coda su disco<br/>data/fotogrammi")]
-        Q --> L["Ciclo principale<br/>il fotogramma più vecchio<br/>tra tutte le telecamere"]
-        L --> M{"Modo<br/>standby / normale /<br/>veloce / notte lenta"}
-        M -->|analizza| P["Percezione condivisa<br/>YOLO26 pose s o n + tracker<br/>+ YOLO26n oggetti in parallelo"]
-        P --> A["10 analizzatori<br/>regole + modelli specialisti<br/>solo quando servono"]
-        A --> R[("Registro locale<br/>SQLite")]
+    subgraph CASA["Home PC — SAGE Home"]
+        T["Cameras<br/>RTSP / phone / webcam / file"] --> C["Capture thread<br/>10 fps on the time grid<br/>JPEG to disk + pixel check"]
+        C --> Q[("Disk queue<br/>data/fotogrammi")]
+        Q --> L["Main loop<br/>oldest frame<br/>across all cameras"]
+        L --> M{"Mode<br/>standby / normal /<br/>fast / slow night"}
+        M -->|analyze| P["Shared perception<br/>YOLO26 pose s or n + tracker<br/>+ YOLO26n objects in parallel"]
+        P --> A["10 analyzers<br/>rules + specialist models<br/>only when needed"]
+        A --> R[("Local log<br/>SQLite")]
     end
-    R -->|"urgenti subito<br/>altri a lotti ogni 60 s"| B["Backend<br/>POST /programma-casa/eventi"]
+    R -->|"urgent at once<br/>others in batches every 60 s"| B["Backend<br/>POST /programma-casa/eventi"]
     subgraph SERVER["Server"]
-        B --> G[("Eventi grezzi<br/>idempotenti sull'id")]
-        G --> K["Coordinatore<br/>stesso tipo, entro 10 s"]
-        K --> RG["Regole<br/>dosi, uscita vietata, ml,<br/>bottiglia 21-21, sonno"]
-        RG --> AV["Avvisi + report<br/>giornaliero / settimanale / mensile"]
+        B --> G[("Raw events<br/>idempotent on id")]
+        G --> K["Coordinator<br/>same type, within 10 s"]
+        K --> RG["Rules<br/>doses, forbidden exit, ml,<br/>9 pm bottle, sleep"]
+        RG --> AV["Alerts + reports<br/>daily / weekly / monthly"]
     end
-    AV -->|"GET ogni 10 s (avvisi)<br/>ogni 30 s (Today)"| W["Web app<br/>famiglia"]
-    W -->|"impostazioni, foto farmaci,<br/>conferma pillola, inserimenti a mano"| SERVER
-    SERVER -->|"GET personalizzazione<br/>ogni 5 minuti"| CASA
+    AV -->|"GET every 10 s (alerts)<br/>every 30 s (Today)"| W["Web app<br/>family"]
+    W -->|"settings, medication photos,<br/>pill confirmation, manual entries"| SERVER
+    SERVER -->|"GET settings<br/>every 5 minutes"| CASA
 ```
 
 ---
 
-## 2. Acquisizione: dalla telecamera al disco
+## 2. Capture: from the camera to the disk
 
-Codice: `casa/casa/sorgenti.py`.
+Code: `casa/casa/sorgenti.py`.
 
-### Telecamere dal vivo (`FlussoDalVivo`)
+### Live cameras (`FlussoDalVivo`)
 
-Un thread per telecamera:
+One thread per camera:
 
-1. legge **tutti** i fotogrammi con `grab()` (economico: non decodifica);
-2. **decodifica solo** quelli che cadono sulla griglia di 1/10 s dell'ora di cattura (`retrieve()`): 10 fotogrammi al
-   secondo, qualunque sia la frequenza della telecamera;
-3. su ognuno fa il **controllo dei pixel dello standby** (§8.2) e salva il risultato (`cambiata`) insieme al fotogramma;
-4. lo salva in JPEG qualità 85 (~7 ms per un 1080p, 100-250 KB, circa 7 GB/ora a 10 fps) in
-   `data/fotogrammi/<telecamera>/` e lo mette in una **coda senza limiti**.
+1. reads **every** frame with `grab()` (cheap: no decoding);
+2. **decodes only** the frames that fall on the 1/10 s grid of the capture time (`retrieve()`): 10 frames per second,
+   whatever the camera's frame rate;
+3. runs the **standby pixel check** (§8.2) on each one and stores the result (`cambiata`) with the frame;
+4. saves it as JPEG quality 85 (~7 ms for 1080p, 100-250 KB, about 7 GB/hour at 10 fps) in
+   `data/fotogrammi/<camera>/` and puts it in an **unbounded queue**.
 
-L'analisi prende sempre il fotogramma più vecchio: nei momenti affollati resta indietro ma **non perde niente**. Il file
-si cancella quando il fotogramma esce dalla memoria dell'analisi (1 s di giorno, 4 s di notte).
+The analysis always takes the oldest frame: at busy moments it falls behind but **loses nothing**. The file is deleted
+when the frame leaves the analysis memory (1 s by day, 4 s at night).
 
-Ora di cattura: dal PTS dello stream finché segue l'orologio (fino a 30 s indietro o 5 s avanti); ogni 10 s la mediana
-dei passi del PTS si confronta con il tempo medio tra arrivi, e se differiscono di più del 30% vale l'orologio del PC
-fino alla prossima riconnessione. Gli stream `http://` (app che trasformano il telefono in telecamera) usano sempre
-l'orologio. Motivo: con una Tapo reale il PTS sbagliato faceva salvare 6 fotogrammi al secondo invece di 10.
+Capture time: from the stream PTS while it follows the clock (up to 30 s behind or 5 s ahead); every 10 s the median
+PTS step is compared with the mean time between arrivals, and if they differ by more than 30% the PC clock is used
+until the next reconnection. `http://` streams (apps that turn a phone into a camera) always use the clock. Reason:
+with a real Tapo camera the wrong PTS made it save 6 frames per second instead of 10.
 
-Protezioni:
+Safeguards:
 
-| Situazione | Comportamento |
+| Situation | Behavior |
 |---|---|
-| Telecamera caduta | riconnessione con attese 1, 2, 4 … fino a 60 s; tre soli messaggi (collegata, persa, tornata) |
-| Nessun fotogramma da 30 s | la telecamera è "senza video": il backend lo riceve con lo stato e la web app lo mostra |
-| Disco < 10 GB liberi o arretrato > 30 GB | smette di salvare (un buco nel video, detto una volta) finché lo spazio torna |
+| Camera drops | reconnects with waits of 1, 2, 4 … up to 60 s; only three messages (connected, lost, back) |
+| No frame for 30 s | the camera is "without video": the backend receives it with the status and the web app shows it |
+| Disk < 10 GB free or backlog > 30 GB | stops saving (a gap in the video, reported once) until there is room again |
 
-### File registrati (demo)
+### Recorded files (demo)
 
-`VideoRegistrato` legge il file a 10 fps in un thread che prepara al massimo 2 fotogrammi in anticipo, decodifica con
-**un filo solo** (vedi §8.6). `VideoConCopiaPiccola` alterna il file grande e una sua copia a 640 px per lo standby.
+`VideoRegistrato` reads the file at 10 fps in a thread that prepares at most 2 frames ahead and decodes with **a single
+thread** (see §8.6). `VideoConCopiaPiccola` alternates the large file and a 640 px copy of it for standby.
 
 ---
 
-## 3. Percezione condivisa
+## 3. Shared perception
 
-Codice: `casa/casa/percezione.py`. Per ogni fotogramma analizzato **un solo passaggio** dei modelli, condiviso da tutti
-gli analizzatori di quella telecamera. I modelli sono caricati una volta sola e servono tutte le telecamere (ognuna ha
-il suo tracker).
+Code: `casa/casa/percezione.py`. For each analyzed frame **a single pass** of the models, shared by all the analyzers of
+that camera. The models are loaded once and serve every camera (each one has its own tracker).
 
-| Passo | Modello | Uscita | Soglie |
+| Step | Model | Output | Thresholds |
 |---|---|---|---|
-| Posa | **YOLO26s-pose** (predefinito) o **YOLO26n-pose** (quando si è indietro, §8.4), ONNX Runtime, `imgsz=640` | box delle persone + 17 keypoint COCO | persone da 0,1 per il tracker; "persona vista" senza traccia da 0,6 |
-| Tracking | TrackTrack di Ultralytics (`tracker_casa.yaml`), compensazione del movimento della telecamera **spenta** (telecamere fisse) | id stabile per persona | — |
-| Oggetti | **YOLO26n** COCO, in un **secondo thread in parallelo** alla posa, solo se un analizzatore della telecamera lo chiede (bevuta, farmaco, pasto) | bottiglia, bicchiere, tazza, ciotola, tavolo, 10 cibi | 0,25; contenitori incerti 0,05-0,25 solo per il gesto |
+| Pose | **YOLO26s-pose** (default) or **YOLO26n-pose** (when behind, §8.4), ONNX Runtime, `imgsz=640` | person boxes + 17 COCO keypoints | people from 0.1 for the tracker; "person seen" without a track from 0.6 |
+| Tracking | Ultralytics TrackTrack (`tracker_casa.yaml`), camera motion compensation **off** (fixed cameras) | stable id per person | — |
+| Objects | **YOLO26n** COCO, in a **second thread in parallel** with the pose, only if an analyzer of the camera asks for it (drink, medication, meal) | bottle, glass, cup, bowl, table, 10 foods | 0.25; uncertain containers 0.05-0.25 only for the gesture |
 
-Il risultato è un'`Osservazione` (persone tracciate, persone viste, oggetti, contenitori incerti, immagine, ora vera).
+The result is an `Osservazione` (tracked people, people seen, objects, uncertain containers, image, real time).
 
-Due filtri prima degli analizzatori:
+Two filters before the analyzers:
 
-- **Persone mai mosse** (`ferme.py`): una traccia che dalla nascita non si è mai mossa per 10 minuti (box spostato o
-  cambiato > 5% o un keypoint sicuro > 10% dell'altezza, per almeno 1 s) è ignorata da cadute, farmaci, pasti e bevute
-  finché non si muove. Nasce da un caso reale: un vestito appeso visto come persona al 75% per 15 minuti.
-- **Telecamera spostata** (`spostamento.py`): all'avvio, ogni minuto e all'uscita dallo standby la scena si confronta
-  con la foto salvata insieme alle zone (punti ORB, rapporto di Lowe 0,75, omografia RANSAC, ≥ 40 punti). Spostamento
-  ≤ 1%: niente; ≤ 10%: **le zone seguono la telecamera**; di più: gli analizzatori che vivono di zone (farmaco, pasto,
-  bagno, uscita, alzata notturna) si fermano e la finestra chiede di ridisegnare le zone. Su 153 controlli di
-  telecamere fisse pubbliche: 0 azioni sbagliate.
+- **People who never moved** (`ferme.py`): a track that has never moved since it appeared for 10 minutes (box moved or
+  changed > 5% or a confident keypoint > 10% of the height, for at least 1 s) is ignored by falls, medication, meals
+  and drinks until it moves. It comes from a real case: a hanging dress seen as a person at 75% for 15 minutes.
+- **Camera moved** (`spostamento.py`): at startup, every minute and when leaving standby the scene is compared with the
+  photo saved with the zones (ORB keypoints, Lowe's ratio 0.75, RANSAC homography, ≥ 40 points). Shift ≤ 1%: nothing;
+  ≤ 10%: **the zones follow the camera**; more: the analyzers that depend on zones (medication, meal, bathroom, exit,
+  night wandering) stop and the window asks to redraw the zones. On 153 checks of fixed public cameras: 0 wrong
+  actions.
 
 ---
 
-## 4. Analizzatori: come si calcola ogni categoria
+## 4. Analyzers: how each category is computed
 
-Ogni analizzatore riceve le osservazioni e restituisce **eventi grezzi** (`contratti/eventi.py`). Lo schema è sempre
-"rete ibrida": **regole geometriche sullo scheletro** che decidono, **modelli specialisti** che confermano o misurano.
+Each analyzer receives the observations and returns **raw events** (`contratti/eventi.py`). The pattern is always a
+"hybrid network": **geometric rules on the skeleton** decide, **specialist models** confirm or measure.
 
-### 4.0 La regola comune del gesto "mano alla bocca"
+### 4.0 The shared "hand to mouth" gesture rule
 
-Usata da bevuta, farmaco e pasto (`scheletro.py`). Un polso è "alla bocca" se dista dal naso meno di
-**0,25 altezze del box** della persona **oppure meno di 1 larghezza di spalle** (seduti dietro un tavolo il box è
-tagliato e alto la metà). Il gesto deve durare **0,8 s** (5 fotogrammi di fila a 5 fps), tollerando un buco di 0,6 s in
-cui la posa perde il polso. Cosa sta facendo lo decide l'**oggetto vicino alla testa** (entro 0,2 altezze del box, visto
-da 2 s prima a 2 s dopo): bicchiere/bottiglia = bevuta, pillola/blister/scatola = farmaco, cibo = boccone.
+Used by drink, medication and meal (`scheletro.py`). A wrist is "at the mouth" if it is closer to the nose than
+**0.25 box heights** of the person **or less than 1 shoulder width** (sitting behind a table the box is cut and half as
+tall). The gesture must last **0.8 s** (5 frames in a row at 5 fps), tolerating a 0.6 s gap in which the pose loses the
+wrist. What the person is doing is decided by the **object near the head** (within 0.2 box heights, seen from 2 s
+before to 2 s after): glass/bottle = drink, pill/blister/box = medication, food = bite.
 
-Tarato su Charades (test ufficiale): 87% dei gesti presi, precisione dei tratti 0,54. **Risultato debole**, dichiarato
-in BENCHMARKS: per 17 keypoint bere, mangiare e prendere una pillola sono quasi lo stesso movimento.
+Tuned on Charades (official test): 87% of gestures caught, segment precision 0.54. **A weak result**, stated in
+BENCHMARKS: for 17 keypoints drinking, eating and taking a pill are almost the same movement.
 
-### 4.1 Caduta — urgente
+### 4.1 Fall — urgent
 
-Codice: `caduta.py`, `classificatore_cadute.py`.
+Code: `caduta.py`, `classificatore_cadute.py`.
 
 ```mermaid
 flowchart TD
-    A["Persona tracciata"] --> B{"A terra?<br/>busto ≥ 60° dalla verticale<br/>e box largo ≥ alto<br/>fuori dalla zona letto"}
+    A["Tracked person"] --> B{"On the floor?<br/>torso ≥ 60° from vertical<br/>and box wider than tall<br/>outside the bed zone"}
     B -->|no| A
-    B -->|sì| C{"In piedi meno di 3 s prima?<br/>(caduta rapida)"}
-    C -->|sì| D{"A terra da ≥ 2 s<br/>e ST-GCN conferma?<br/>3 finestre di fila ≥ 0,94<br/>e busto ≥ 70°"}
-    D -->|sì| E["ALLARME<br/>confidenza 0,91"]
+    B -->|yes| C{"Standing less than 3 s before?<br/>(fast fall)"}
+    C -->|yes| D{"On the floor for ≥ 2 s<br/>and ST-GCN confirms?<br/>3 windows in a row ≥ 0.94<br/>and torso ≥ 70°"}
+    D -->|yes| E["ALARM<br/>confidence 0.91"]
     C -->|no| F
-    D -->|no| F{"A terra da ≥ 15 s?"}
-    F -->|sì| G["ALLARME<br/>confidenza 0,5"]
-    H["ST-GCN molto sicuro<br/>≥ 0,995 per 6 finestre (s) / 2 (n)"] --> I["ALLARME anche senza geometria<br/>confidenza 0,94"]
+    D -->|no| F{"On the floor for ≥ 15 s?"}
+    F -->|yes| G["ALARM<br/>confidence 0.5"]
+    H["ST-GCN very sure<br/>≥ 0.995 for 6 windows (s) / 2 (n)"] --> I["ALARM even without geometry<br/>confidence 0.94"]
 ```
 
-- **Geometria**: angolo del busto (spalle-anche) e proporzioni del box; se il corpo è tagliato dal bordo conta solo il
-  busto o, senza busto, la dispersione di ≥ 5 punti del corpo. Isteresi: si esce da "a terra" solo dopo 1 s chiaramente
-  in piedi (busto ≤ 30°). Se nella caduta il tracker cambia id, la traccia nuova eredita il momento "in piedi".
-- **Classificatore ST-GCN** (grafo spazio-temporale sullo scheletro): finestre di 2 s a 5 fps, una ogni 0,5 s per
-  persona, 3,5 ms ciascuna. Uscita softmax [normale, caduta, a terra]: si usa p(caduta) + p(a terra).
-- **Confidenze** dalla validazione pubblica con la regola di Laplace (giusti + 1)/(allarmi + 2): 29/31 → 0,91,
-  29/30 → 0,94; percorso senza conferma 0,5 (nessuna prova pubblica). Allarmi della stessa persona entro 10 s = uno solo.
-- Quando la persona si rialza parte un secondo evento grezzo con la durata a terra: il backend lo unisce al primo.
+- **Geometry**: torso angle (shoulders-hips) and box proportions; if the body is cut by the frame edge only the torso
+  counts or, without a torso, the spread of ≥ 5 body points. Hysteresis: "on the floor" ends only after 1 s clearly
+  standing (torso ≤ 30°). If the tracker changes id during the fall, the new track inherits the "standing" moment.
+- **ST-GCN classifier** (spatio-temporal graph on the skeleton): 2 s windows at 5 fps, one every 0.5 s per person,
+  3.5 ms each. Softmax output [normal, falling, on the floor]: p(falling) + p(on the floor) is used.
+- **Confidences** from the public validation with Laplace's rule (right + 1)/(alarms + 2): 29/31 → 0.91,
+  29/30 → 0.94; path without confirmation 0.5 (no public evidence). Alarms for the same person within 10 s = one.
+- When the person gets up a second raw event is sent with the time on the floor: the backend merges it with the first.
 
-Risultati sul test pubblico (98 video, 39 cadute): posa s 23/39 prese, 8 falsi allarmi/ora, F1 0,72; posa n 22/39,
-F1 0,70. Con almeno 4 s di video dopo la caduta: 17/20 e 18/20. I falsi allarmi per ora sono pessimistici (clip brevi
-piene di cadute).
+Results on the public test (98 videos, 39 falls): pose s 23/39 caught, 8 false alarms/hour, F1 0.72; pose n 22/39,
+F1 0.70. With at least 4 s of video after the fall: 17/20 and 18/20. The false alarms per hour are pessimistic (short
+clips full of falls).
 
-### 4.2 Uscita dal portone — urgente
+### 4.2 Leaving through the front door — urgent
 
-Codice: `uscita.py`. Solo la zona porta scelta nell'app come portone.
+Code: `uscita.py`. Only the door zone chosen in the app as the front door.
 
-1. persona con i piedi nella zona porta allargata di 1,5×;
-2. quando sparisce il portone è **aperto** (controllato mentre era lì o nell'attesa dopo);
-3. non si vede più per **8 s**.
+1. a person with their feet in the door zone enlarged 1.5×;
+2. when they disappear the door is **open** (checked while they were there or in the wait after);
+3. they are not seen for **8 s**.
 
-"Porta aperta" la dice il detector **YOLO26n `porta_det` v2** (door_open / door_closed, confidenza 0,5) sul ritaglio
-della zona, **solo quando qualcuno è alla porta o è appena sparito** e al massimo ogni 0,5 s. mAP50 0,969 sulla
-validazione, 0,838 sulle viste dall'alto/infrarosso; 63 ms. Senza pesi: regola provvisoria "la zona ha cambiato
-aspetto" (`aspetto_zona.py`). Se l'uscita è in orario vietato o in pausa lo decide il backend.
+"Door open" is decided by the **YOLO26n `porta_det` v2** detector (door_open / door_closed, confidence 0.5) on the
+crop of the zone, **only when someone is at the door or has just disappeared**, at most every 0.5 s. mAP50 0.969 on
+validation, 0.838 on top-down/infrared views; 63 ms. Without weights: a provisional "the zone changed appearance" rule
+(`aspetto_zona.py`). Whether the exit is at a forbidden time or paused is decided by the backend.
 
-### 4.3 Bevuta (acqua, ml)
+### 4.3 Drink (water, ml)
 
-Codice: `bevuta.py`.
+Code: `bevuta.py`.
 
 ```
-ml = livello_sceso_px / altezza_contenitore_px × capienza_ml
+ml = level_drop_px / container_height_px × capacity_ml
 ```
 
-La percentuale si misura sul contenitore nello stesso fotogramma: non conta se è lontano o vicino. **Il livello si
-legge solo con un controllo sui pixel**, nessun modello del liquido.
+The percentage is measured on the container in the same frame: distance from the camera does not matter. **The level is
+read only with a pixel check**, no liquid model.
 
-1. **Tracce dei contenitori**: ogni bottiglia/bicchiere ha una traccia (IoU ≥ 0,3; nasce da ≥ 0,25, resta da ≥ 0,1).
-   Una "cup" alta almeno il doppio della larghezza è una bottiglia.
-2. **Sorso**: gesto mano alla bocca + contenitore vicino alla testa, **oppure** contenitore preso dal suo posto (polso
-   entro 0,3 larghezze di spalle) e ancora via durante il gesto. Ogni gesto mentre è via = un sorso.
-3. **Livello prima/dopo**: righe del contenitore fermo prima che venga preso e dopo che è rimesso giù (mediana di 5
-   fotogrammi), allineate entro ±4 righe; il calo è la fascia di righe cambiate (differenza Lab > 8), valida solo se era
-   liquido prima e aria dopo e se fuori dalla fascia sono cambiate ≤ 3 righe.
-4. Se fallisce: riga del liquido fotogramma per fotogramma; se fallisce anche quella, **stima dai sorsi: 25 ml a
-   sorso, massimo 100 ml** (`stimato`, il backend non ricalcola).
+1. **Container tracks**: every bottle/glass has a track (IoU ≥ 0.3; born from ≥ 0.25, kept from ≥ 0.1). A "cup" at
+   least twice as tall as it is wide is a bottle.
+2. **Sip**: hand-to-mouth gesture + container near the head, **or** container taken from its place (wrist within 0.3
+   shoulder widths) and still away during the gesture. Every gesture while it is away = one sip.
+3. **Level before/after**: rows of the still container before it is picked up and after it is put down (median of 5
+   frames), aligned within ±4 rows; the drop is the band of changed rows (Lab difference > 8), valid only if it was
+   liquid before and air after and if ≤ 3 rows changed outside the band.
+4. If that fails: the liquid line frame by frame; if that fails too, **estimate from the sips: 25 ml per sip, at most
+   100 ml** (`stimato`, the backend does not recompute it).
 
-Confidenza: **0,96** con il confronto prima/dopo (sbaglia solo se sbagliano sia il gesto sia il calo: 5 cali falsi su
-85 confronti), **0,37** con riga del liquido o stima (precisione della regola su Charades). Contenitori dentro la zona
-portapillole ignorati.
+Confidence: **0.96** with the before/after comparison (wrong only if both the gesture and the drop are wrong: 5 false
+drops in 85 comparisons), **0.37** with the liquid line or the estimate (precision of the rule on Charades). Containers
+inside the pill organizer zone are ignored.
 
-**Bottiglia dalle 21 alle 21** (`bottiglia_giorno.py`): alle 21 si legge il livello della bottiglia appoggiata (entro
-21:30). Il backend, se nelle 24 ore c'era una sola persona e la bottiglia non è stata riempita, calcola i ml come
-**60% calo del livello + 40% somma delle bevute** dalla bottiglia.
+**9 pm to 9 pm bottle** (`bottiglia_giorno.py`): at 9 pm the level of the bottle standing on the table is read (by
+9:30 pm). If only one person was there in the 24 hours and the bottle was not refilled, the backend computes the ml as
+**60% level drop + 40% sum of the drinks** from the bottle.
 
-### 4.4 Farmaco
+### 4.4 Medication
 
-Codice: `farmaco.py`, `riconoscimento_farmaci.py`, `gesti.py`. Tre parti:
+Code: `farmaco.py`, `riconoscimento_farmaci.py`, `gesti.py`. Three parts:
 
-| Parte | Regola | Modello (solo quando serve) |
+| Part | Rule | Model (only when needed) |
 |---|---|---|
-| **1. Presa** | punto della mano (polso + 0,4 avambraccio) o punto delle dita (polso + 0,42 larghezze di spalle, proporzioni di Drillis & Contini) nella zona portapillole allargata 1,5×, **per almeno 1 s** (un over-60 impiega ~2 s per prendere un oggetto piccolo, Purdue Pegboard) | `farmaci_det` YOLO26n v3 (pillola, blister, scatola, portapillole, scomparto) **solo durante una presa**, al massimo ogni 0,2 s, sulla zona e intorno al naso |
-| **2. Gesto** | mano alla bocca entro 2 minuti dalla presa; un contenitore alla bocca senza farmaco visto è una bevuta | — |
-| **3. Quale farmaco** | ritagli di scatola/blister (max 8) confrontati con le foto caricate nell'app, somiglianza del coseno ≥ 0,75 | **CLIP ViT-B/16 congelato**, solo **una volta alla fine dell'evento** |
+| **1. Taking it** | hand point (wrist + 0.4 forearm) or finger point (wrist + 0.42 shoulder widths, Drillis & Contini proportions) in the pill organizer zone enlarged 1.5×, **for at least 1 s** (a person over 60 takes ~2 s to pick up a small object, Purdue Pegboard) | `farmaci_det` YOLO26n v3 (pill, blister, box, pill organizer, compartment) **only while taking**, at most every 0.2 s, on the zone and around the nose |
+| **2. Gesture** | hand to mouth within 2 minutes of taking it; a container at the mouth without a medication seen is a drink | — |
+| **3. Which medication** | crops of box/blister (max 8) compared with the photos uploaded in the app, cosine similarity ≥ 0.75 | **frozen CLIP ViT-B/16**, only **once at the end of the event** |
 
-Dopo il gesto l'evento aspetta fino a 90 s una bevuta della stessa persona. Confidenza: **0,5** base + 0,1 portapillole
-aperto + fino a 0,15 farmaco visto (0,15 × confidenza del rilevatore) + 0,1 riconosciuto + 0,15 ha bevuto dopo (massimo 1). Pesi scelti a priori: non esistono
-video pubblici di persone che prendono farmaci.
+After the gesture the event waits up to 90 s for a drink by the same person. Confidence: **0.5** base + 0.1 organizer
+open + up to 0.15 medication seen (0.15 × detector confidence) + 0.1 recognized + 0.15 drank afterwards (max 1).
+Weights chosen a priori: there are no public videos of people taking medication.
 
-**Pillola senza portapillole**: un gesto alla bocca con un contenitore per meno di metà del gesto che il **modello dei
-gesti** (regressione logistica su 10 misure dello scheletro, pochi numeri in JSON) chiama "pillola". Diventa solo
-"pillola possibile" con una clip di 5 s (25 foto): **conta come dose solo se la famiglia risponde sì** nella web app.
+**Pill without a pill organizer**: a gesture to the mouth with a container for less than half of the gesture that the
+**gesture model** (logistic regression on 10 skeleton measurements, a few numbers in JSON) calls "pill". It only becomes
+a "possible pill" with a 5 s clip (25 photos): **it counts as a dose only if the family answers yes** in the web app.
 
-### 4.5 Pasto
+### 4.5 Meal
 
-Codice: `pasto.py`.
+Code: `pasto.py`.
 
-1. **A tavola**: punto della mano o anca nella zona tavolo (fuori dal portapillole allargato).
-2. **Si apre** dopo **3 gesti alla bocca in 3 minuti**. Motivo: nel Clemson Cafeteria Study un boccone ogni
-   14,7 ± 5,6 s; al ritmo più lento plausibile (~2/min) e con il 79% dei gesti presi, 3 in 3 minuti apre un pasto lento
-   circa 8 volte su 10 (Poisson).
-3. **Conta** se dura almeno **2 minuti** e c'è **cibo nuovo** rispetto alla foto del tavolo vuoto (scattata quando
-   nessuno è a tavola da 60 s, massimo ogni 10 minuti) **oppure** il cibo già presente scende almeno del 35%.
-4. **Quanto ha mangiato**: segmentazione **YOLO26n-seg `cibo`** sul ritaglio del tavolo, **solo all'inizio e alla
-   fine** del pasto (3 misure, mediana), coprendo il piatto solo con braccia, busto e testa dello scheletro:
-   `mangiato % = 100 × (1 − area dopo / area prima)` → **< 35% "meno di metà", 35-75% "metà", > 75% "tutto"**.
+1. **At the table**: hand point or hip in the table zone (outside the enlarged pill organizer).
+2. **Opens** after **3 hand-to-mouth gestures in 3 minutes**. Reason: in the Clemson Cafeteria Study one bite every
+   14.7 ± 5.6 s; at the slowest plausible pace (~2/min) and with 79% of gestures caught, 3 in 3 minutes opens a slow
+   meal about 8 times out of 10 (Poisson).
+3. **Counts** if it lasts at least **2 minutes** and there is **new food** compared with the photo of the empty table
+   (taken when nobody has been at the table for 60 s, at most every 10 minutes) **or** the food already there goes down
+   by at least 35%.
+4. **How much was eaten**: **YOLO26n-seg `cibo`** segmentation on the table crop, **only at the start and the end** of
+   the meal (3 measurements, median), covering the plate only with the arms, torso and head of the skeleton:
+   `eaten % = 100 × (1 − area after / area before)` → **< 35% "less than half", 35-75% "half", > 75% "all"**.
 
-Confidenza: 0,5 + 0,2 se anche il detector COCO ha visto il cibo nuovo + 0,3 se il cibo è sceso di un terzo. Limite
-dichiarato: la percentuale mangiata non è mai stata misurata su piatti reali prima/dopo, solo le maschere (mAP50 0,667).
+Confidence: 0.5 + 0.2 if the COCO detector also saw the new food + 0.3 if the food went down by a third. Stated limit:
+the eaten percentage has never been measured on real before/after plates, only the masks (mAP50 0.667).
 
-### 4.6 Alzata notturna
+### 4.6 Night wandering
 
-Codice: `alzata_notturna.py`. Solo negli `orari_notte` (predefinito 22:00-07:00).
+Code: `alzata_notturna.py`. Only within `orari_notte` (default 22:00-07:00).
 
-- Con zona letto: un'alzata comincia quando a letto ci sono meno persone del solito (numero stabile per 5 s) **e**
-  qualcuno è visto fuori dal letto per **≥ 30 s**; finisce quando torna a letto per 5 s. Chi sparisce sotto le coperte
-  non è un'alzata.
-- Senza zona letto: una presenza di ≥ 3 s nella stanza diventa un'alzata in quella stanza; il backend unisce le stanze.
+- With a bed zone: a wandering episode starts when there are fewer people in bed than usual (stable count for 5 s)
+  **and** someone is seen out of bed for **≥ 30 s**; it ends when they are back in bed for 5 s. Someone disappearing
+  under the covers is not getting up.
+- Without a bed zone: a presence of ≥ 3 s in the room becomes a wandering episode in that room; the backend merges the
+  rooms.
 
-### 4.7 Ore a letto ("in bed", mai "sleep")
+### 4.7 Hours in bed ("in bed", never "sleep")
 
-Codice: `sonno.py`. Dalle telecamere non si può sapere se dorme: si misura il tempo a letto.
+Code: `sonno.py`. The cameras cannot tell whether the person is asleep: the time in bed is measured.
 
-- Letto trovato dal detector COCO (classe `bed` ≥ 0,4) **al primo fotogramma e poi ogni 10 minuti**; se c'è una zona
-  letto vale solo un letto che la tocca; senza detector vale la zona.
-- Box interno: lati × 0,75, poi allargato in alto di metà altezza del letto. Dentro = punto medio delle anche nel box.
-- "A letto" a maggioranza sugli ultimi 2 s; **entra dopo 3 minuti** di fila dentro, **esce dopo 3 minuti** fuori.
-- Il backend somma i pezzi che iniziano tra 2 h prima e 4 h dopo la notte; le alzate sono i buchi tra un pezzo e l'altro.
+- Bed found by the COCO detector (class `bed` ≥ 0.4) **on the first frame and then every 10 minutes**; with a bed zone
+  only a bed touching it counts; without the detector the zone is used.
+- Inner box: sides × 0.75, then extended upwards by half the bed height. Inside = midpoint of the hips in the box.
+- "In bed" by majority over the last 2 s; **enters after 3 minutes** in a row inside, **leaves after 3 minutes**
+  outside.
+- The backend adds up the pieces that start between 2 h before and 4 h after the night; the wandering episodes are the
+  gaps between pieces.
 
-### 4.8 Agitazione (pacing)
+### 4.8 Agitation (pacing)
 
-Codice: `agitazione.py`. Un campione al secondo della posizione dei piedi. In movimento se ≥ 0,2 altezze del box al
-secondo; inversione = girata > 120°. Episodio interrotto da 20 s fermo o 20 s a tavola/letto. **Agitazione se dura
-≥ 3 minuti con ≥ 6 inversioni**. Regole provvisorie: nessuna misura pubblica.
+Code: `agitazione.py`. One sample per second of the feet position. Moving if ≥ 0.2 box heights per second; turn = a
+change of direction > 120°. An episode ends after 20 s still or 20 s at the table/in bed. **Agitation if it lasts
+≥ 3 minutes with ≥ 6 turns**. Provisional rules: no public measurement.
 
-### 4.9 Inattività — urgente
+### 4.9 Inactivity — urgent
 
-Codice: `inattivita.py`. Una sola per tutta la casa. Di giorno, **nessuna persona vista da nessuna telecamera per
-`ore_inattivita` ore** (predefinito 3). Le ore contano solo fuori dalla notte e non mentre è aperto un pezzo di sonno.
-Prima dell'allarme fa una **posa di controllo** sull'ultimo fotogramma delle telecamere in standby (chi dorme fermo sul
-divano non cambia i pixel). L'avviso urgente nasce solo se, quando arriva, la persona non si è già rivista.
+Code: `inattivita.py`. One for the whole home. By day, **nobody seen by any camera for `ore_inattivita` hours**
+(default 3). The hours only count outside the night and not while a sleep piece is open. Before the alarm a **check
+pose** runs on the last frame of the cameras in standby (someone asleep and still on the sofa does not change the
+pixels). The urgent alert is created only if, when it arrives, the person has not been seen again.
 
-### 4.10 Visite al bagno (spente di base)
+### 4.10 Bathroom visits (off by default)
 
-Codice: `bagno.py`. La zona è la porta del bagno vista da fuori: una persona alla porta sparisce per 8 s (entra) e una
-traccia nuova compare alla stessa porta nei suoi primi 2 s (esce). Conta se dura **30 s - 2 ore**.
+Code: `bagno.py`. The zone is the bathroom door seen from outside: a person at the door disappears for 8 s (goes in)
+and a new track appears at the same door within its first 2 s (comes out). It counts if it lasts **30 s - 2 hours**.
 
-### Riepilogo per categoria
+### Summary by category
 
-| Categoria | Urgente | Regola principale | Modello specialista | Quando gira lo specialista |
+| Category | Urgent | Main rule | Specialist model | When the specialist runs |
 |---|---|---|---|---|
-| Caduta | sì | busto ≥ 60°, box largo, caduta in < 3 s, 2 s a terra | ST-GCN (PyTorch) | ogni 0,5 s per persona tracciata (3,5 ms) |
-| Uscita | sì | piedi al portone, sparito 8 s con porta aperta | YOLO26n `porta_det` | solo con qualcuno alla porta, max ogni 0,5 s |
-| Bevuta | no | gesto + contenitore, livello in pixel | — (solo COCO condiviso) | — |
-| Farmaco | no | presa ≥ 1 s + gesto entro 2 min | `farmaci_det`, CLIP, modello gesti | farmaci_det durante la presa; CLIP a fine evento; gesti solo su un gesto senza portapillole |
-| Pasto | no | 3 gesti in 3 min, ≥ 2 min, cibo nuovo | YOLO26n-seg `cibo` | inizio e fine pasto + foto del tavolo vuoto max ogni 10 min |
-| Alzata notturna | no | fuori dal letto ≥ 30 s di notte | — | — |
-| A letto | no | anche nel box interno 3 min | detector COCO `bed` | primo fotogramma e ogni 10 min |
-| Agitazione | no | ≥ 3 min, ≥ 6 inversioni | — | — |
-| Inattività | sì | nessuno per 3 h di giorno | posa di controllo | solo allo scadere delle ore |
-| Bagno | no | sparito alla porta 30 s - 2 h | — | — |
+| Fall | yes | torso ≥ 60°, wide box, fall in < 3 s, 2 s on the floor | ST-GCN (PyTorch) | every 0.5 s per tracked person (3.5 ms) |
+| Exit | yes | feet at the front door, gone for 8 s with the door open | YOLO26n `porta_det` | only with someone at the door, max every 0.5 s |
+| Drink | no | gesture + container, level in pixels | — (shared COCO only) | — |
+| Medication | no | taking ≥ 1 s + gesture within 2 min | `farmaci_det`, CLIP, gesture model | farmaci_det while taking; CLIP at the end of the event; gestures only on a gesture without pill organizer |
+| Meal | no | 3 gestures in 3 min, ≥ 2 min, new food | YOLO26n-seg `cibo` | start and end of the meal + empty table photo max every 10 min |
+| Night wandering | no | out of bed ≥ 30 s at night | — | — |
+| In bed | no | hips in the inner box 3 min | COCO `bed` detector | first frame and every 10 min |
+| Agitation | no | ≥ 3 min, ≥ 6 turns | — | — |
+| Inactivity | yes | nobody for 3 h by day | check pose | only when the hours run out |
+| Bathroom | no | gone at the door 30 s - 2 h | — | — |
 
 ---
 
-## 5. Registro locale e invio al server
+## 5. Local log and upload to the server
 
-Codice: `registro.py`, `invio.py`.
+Code: `registro.py`, `invio.py`.
 
-1. Ogni evento si salva prima nel **registro SQLite locale** (sopravvive a rete assente e riavvii).
-2. **Urgenti** (caduta, uscita, inattività): inviati **subito**. Gli altri a **lotti ogni 60 s**, 50 per richiesta,
-   timeout 15 s. Gli eventi dell'ultimo secondo partono solo quando non si può più tornare indietro (§8.1).
-3. Errori: rete o 5xx → si ritenta al giro dopo; 400/422 → "rifiutato", esce dalla coda; altri 4xx → si ritenta.
-   Rimandare non crea doppioni: il backend ignora un `id` già visto.
-4. Ogni minuto `POST /programma-casa/stato` con il **ritardo dell'analisi** e le telecamere senza video.
-5. Ogni 5 minuti `GET /programma-casa/personalizzazione`: se la famiglia ha cambiato farmaci, notte, portone…, le
-   impostazioni nuove valgono dal primo fotogramma catturato dopo il salvataggio, **senza riavvio e senza perdere la
-   coda**.
+1. Every event is first saved in the **local SQLite log** (it survives network outages and restarts).
+2. **Urgent** (fall, exit, inactivity): sent **at once**. The others in **batches every 60 s**, 50 per request,
+   15 s timeout. Events from the last second are sent only when the program can no longer go back (§8.1).
+3. Errors: network or 5xx → retried on the next round; 400/422 → "rejected", leaves the queue; other 4xx → retried.
+   Resending creates no duplicates: the backend ignores an `id` it has already seen.
+4. Every minute `POST /programma-casa/stato` with the **analysis delay** and the cameras without video.
+5. Every 5 minutes `GET /programma-casa/personalizzazione`: if the family changed medications, night hours, front
+   door…, the new settings apply from the first frame captured after saving, **without a restart and without losing
+   the queue**.
 
 ---
 
-## 6. Backend: coordinamento, regole, avvisi, report
+## 6. Backend: coordination, rules, alerts, reports
 
-Codice: `backend/backend/` — dettagli dell'API in [contratti/API.md](contratti/API.md).
+Code: `backend/backend/` — API details in [contratti/API.md](contratti/API.md).
 
-**Archivio**: ogni evento grezzo si salva così com'è (niente si perde, tutto si può ricalcolare).
+**Archive**: every raw event is stored as it is (nothing is lost, everything can be recomputed).
 
-**Coordinatore** (`coordinatore.py`): a ogni lettura raggruppa i grezzi dello **stesso tipo** che si sovrappongono o
-distano **≤ 10 s**, da qualunque telecamera, in un evento coordinato: inizio il più presto, fine la più tardi,
-confidenza la più alta, valori e foto dal grezzo più sicuro (i ml di una bevuta vista da due telecamere non si
-sommano). Eccezioni: due farmaci riconosciuti diversi restano due eventi; simulato e vero mai insieme.
+**Coordinator** (`coordinatore.py`): on every read it groups the raw events of the **same type** that overlap or are
+**≤ 10 s** apart, from any camera, into one coordinated event: earliest start, latest end, highest confidence, values
+and photo from the most confident raw event (the ml of a drink seen by two cameras are not added up). Exceptions: two
+different recognized medications stay two events; simulated and real are never merged.
 
-**Regole** (`regole.py`), solo sugli eventi coordinati:
+**Rules** (`regole.py`), only on coordinated events:
 
-| Regola | Calcolo |
+| Rule | Computation |
 |---|---|
-| Stato della dose | prima presa da 60 min prima a `tolleranza_minuti` (30) dopo → `in_orario`; fino a 120 min dopo → `in_ritardo`; finestra finita → `saltata` (+ promemoria); pillola possibile non confermata → `forse` |
-| Uscita vietata | inizio dell'uscita dentro una fascia di `orari_uscita_vietati` |
-| ml della bevuta | se il contenitore è nella personalizzazione: `percentuale / 100 × capienza_ml` |
-| Bottiglia 21-21 | 60% calo del livello + 40% bevute, solo con una persona e nessun riempimento |
-| Notte e letto | alzate negli `orari_notte`; pezzi di "a letto" da 2 h prima a 4 h dopo la notte |
+| Dose status | first intake from 60 min before to `tolleranza_minuti` (30) after → `in_orario`; up to 120 min after → `in_ritardo`; window over → `saltata` (+ reminder); possible pill not confirmed → `forse` |
+| Forbidden exit | the exit starts inside a range of `orari_uscita_vietati` |
+| Drink ml | if the container is in the settings: `percentage / 100 × capienza_ml` |
+| 9 pm bottle | 60% level drop + 40% drinks, only with one person and no refill |
+| Night and bed | wandering within `orari_notte`; "in bed" pieces from 2 h before to 4 h after the night |
 
-**Avvisi** (`allarmi.py`): urgente per **caduta** (sempre), **uscita** (in orario vietato, allarme attivo e non in
-pausa), **inattività** (se la persona non si è già rivista). Promemoria: **farmaco saltato**; **acqua poca** al massimo
-uno al giorno tra le 16 e le 17 se ha bevuto meno di metà dell'obiettivo (predefinito 1500 ml) e la casa ha mandato
-eventi nelle ultime 24 h.
+**Alerts** (`allarmi.py`): urgent for a **fall** (always), an **exit** (at a forbidden time, alarm on and not paused),
+**inactivity** (if the person has not been seen again). Reminders: **missed medication**; **low water** at most once
+a day between 4 and 5 pm if they drank less than half the goal (default 1500 ml) and the home sent events in the last
+24 h.
 
-**Report** (`report.py`): giornaliero, settimanale, mensile. I **cambi di routine** confrontano il periodo con le 4
-settimane prima (servono ≥ 14 giorni prima e ≥ 3 nel periodo) e segnalano solo differenze tra le medie oltre soglia:
-sveglia 60 min, a letto 40 min, acqua 300 ml e 25%, pasti 0,7/giorno, agitazione 10 min e 50%, bagno 1,75/giorno e
-0,9/notte, uscite 1,25/giorno. Soglie **proposte**: poco sopra la differenza massima di 99 settimane normali su 100
-nello storico simulato.
+**Reports** (`report.py`): daily, weekly, monthly. The **routine changes** compare the period with the 4 weeks before
+(they need ≥ 14 days before and ≥ 3 in the period) and only report differences between averages above a threshold:
+wake-up 60 min, in bed 40 min, water 300 ml and 25%, meals 0.7/day, agitation 10 min and 50%, bathroom 1.75/day and
+0.9/night, exits 1.25/day. **Proposed** thresholds: just above the largest difference of 99 normal weeks out of 100 in
+the simulated history.
 
 ---
 
 ## 7. Web app
 
-Codice: `webapp/src/`. Legge solo **eventi coordinati**, avvisi e report già calcolati: nessuna elaborazione video.
+Code: `webapp/src/`. It only reads **coordinated events**, alerts and reports already computed: no video processing.
 
-- **Avvisi** riletti ogni **10 s**; Today e Cameras ogni **30 s**. Gli urgenti compaiono in rosso e, se permesso,
-  generano una notifica del browser anche con la scheda in secondo piano (non a browser chiuso).
-- **Conferma della pillola possibile**: la clip di 25 foto scorre a 5 al secondo; sì → conta come dose, no → l'evento
-  si toglie.
-- **Inserimenti a mano** dei familiari (bevute, pasti, dosi) si sommano ai dati delle telecamere con l'etichetta
+- **Alerts** reloaded every **10 s**; Today and Cameras every **30 s**. Urgent ones appear in red and, if allowed,
+  trigger a browser notification even with the tab in the background (not with the browser closed).
+- **Possible pill confirmation**: the 25-photo clip plays at 5 per second; yes → counts as a dose, no → the event is
+  removed.
+- **Manual entries** by family members (drinks, meals, doses) are added to the camera data with the label
   "logged by family".
-- Mostra il ritardo di SAGE Home e le telecamere senza video (dallo stato inviato ogni minuto).
-- Unità metriche o USA: i dati restano in ml, si converte solo a video.
-- Casa demo pubblica in sola lettura (`/demo/...`), case dei clienti con login (`/casa/...`).
+- Shows the SAGE Home delay and the cameras without video (from the status sent every minute).
+- Metric or US units: data stays in ml, it is converted only on screen.
+- Public read-only demo home (`/demo/...`), customer homes with login (`/casa/...`).
 
 ---
 
-## 8. Ottimizzazione per PC con poca CPU
+## 8. Optimization for low-CPU PCs
 
-Il PC di riferimento (Ryzen 5 3500U, nessuna GPU) **non regge** posa s + oggetti su ogni fotogramma a 10 fps
-(~175-186 ms a fotogramma con ONNX = ~1,8 s di calcolo per secondo di video). SAGE Home lo gestisce con cinque
-meccanismi che si combinano.
+The reference PC (Ryzen 5 3500U, no GPU) **cannot keep up** with pose s + objects on every frame at 10 fps
+(~175-186 ms per frame with ONNX = ~1.8 s of computation per second of video). SAGE Home handles it with five
+mechanisms that combine.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Normale
-    Normale: Normale — 5 fps analizzati su 10 letti
-    Veloce: Veloce — 10 fps per 5 s dopo l'ultimo segno
-    Standby: Standby — solo controllo pixel, 0 modelli
-    NotteLenta: Notte lenta — 1 fotogramma ogni 3 s
-    NottePiena: Notte a ritmo pieno — 5 fps per 5 s
+    [*] --> Normal
+    Normal: Normal — 5 fps analyzed out of 10 read
+    Fast: Fast — 10 fps for 5 s after the last cue
+    Standby: Standby — pixel check only, 0 models
+    SlowNight: Slow night — 1 frame every 3 s
+    FullNight: Night at full pace — 5 fps for 5 s
 
-    Normale --> Veloce: primo segno (mano al portapillole,<br/>contenitore in mano, persona al portone)<br/>+ ritorno indietro di 1 s
-    Veloce --> Normale: 5 s senza segni
-    Normale --> Standby: pixel fermi da 3 s<br/>e nessun analizzatore in attesa
-    Standby --> Normale: pixel cambiati<br/>+ rianalisi dell'ultimo secondo
-    Normale --> NotteLenta: orari_notte
-    NotteLenta --> NottePiena: qualcuno compare / sparisce / cade<br/>+ rianalisi dell'intervallo
-    NottePiena --> NotteLenta: 5 s senza cambiamenti
-    NotteLenta --> Standby: pixel fermi da 3 s
+    Normal --> Fast: first cue (hand on the pill organizer,<br/>container in hand, person at the front door)<br/>+ go back 1 s
+    Fast --> Normal: 5 s without cues
+    Normal --> Standby: pixels still for 3 s<br/>and no analyzer waiting
+    Standby --> Normal: pixels changed<br/>+ reanalysis of the last second
+    Normal --> SlowNight: orari_notte
+    SlowNight --> FullNight: someone appears / disappears / falls<br/>+ reanalysis of the interval
+    FullNight --> SlowNight: 5 s without changes
+    SlowNight --> Standby: pixels still for 3 s
 ```
 
-### 8.1 Ritmo variabile: 10 letti, 5 analizzati, 10 dopo un segno
+### 8.1 Variable pace: 10 read, 5 analyzed, 10 after a cue
 
-Codice: `principale.py` (`FPS_LETTURA`, `FPS_NORMALI`, `SECONDI_DOPO_IL_SEGNO`), `segni.py`.
+Code: `principale.py` (`FPS_LETTURA`, `FPS_NORMALI`, `SECONDI_DOPO_IL_SEGNO`), `segni.py`.
 
-- Si **leggono 10** fotogrammi al secondo ma se ne **analizzano 5** (uno su due): metà del calcolo.
-- Al **primo segno** di un evento veloce si passa a **tutti e 10** per 5 s dopo l'ultimo segno. I segni sono solo tre:
-  mano nella zona portapillole (farmaco), contenitore in mano (bevuta), persona vicino al portone (uscita).
-  Cadute, pasti, sonno e alzate **non** accelerano: chi è caduto resta a terra, pasti e alzate durano minuti.
-- **Ritorno indietro senza perdere l'inizio**: si tengono in memoria gli ultimi 11 fotogrammi letti e, per gli ultimi 5
-  analizzati, una copia dello stato (tracker + analizzatori). Al segno si rimette lo stato di 1 s fa e si rianalizzano
-  in ordine tutti i fotogrammi da lì: il gesto ha 10 fps dall'inizio. Gli eventi partono solo quando il passo esce
-  dall'ultimo secondo, perché un ritorno indietro li rifà.
-- La copia dello stato non copia i modelli né le tracce già rimosse dal tracker: dopo ore di lavoro erano 1000 e la
-  copia costava **26 ms** a fotogramma, ora **1 ms**.
+- **10** frames per second are **read** but only **5 are analyzed** (one in two): half the computation.
+- At the **first cue** of a fast event it switches to **all 10** until 5 s after the last cue. There are only three
+  cues: hand in the pill organizer zone (medication), container in hand (drink), person near the front door (exit).
+  Falls, meals, sleep and night wandering do **not** speed up: someone who fell stays on the floor, meals and night
+  wandering last minutes.
+- **Going back without losing the start**: the last 11 frames read are kept in memory and, for the last 5 analyzed,
+  a copy of the state (tracker + analyzers). At a cue the state from 1 s earlier is restored and every frame from there
+  is reanalyzed in order: the gesture has 10 fps from the start. Events are sent only when the step leaves the last
+  second, because going back redoes them.
+- The state copy does not copy the models or the tracks already removed by the tracker: after hours of work there were
+  1000 and the copy cost **26 ms** per frame, now **1 ms**.
 
-### 8.2 Standby a scena ferma
+### 8.2 Standby when the scene is still
 
-Codice: `standby.py`, `principale.py` (`puo_andare_in_standby`, `fotogramma_in_standby`). Attivo sempre, disattivabile
-con `--senza-risparmio`.
+Code: `standby.py`, `principale.py` (`puo_andare_in_standby`, `fotogramma_in_standby`). Always on, can be turned off
+with `--senza-risparmio`.
 
-**Controllo dei pixel** su ogni fotogramma letto (a ritmo pieno, 10 fps):
+**Pixel check** on every frame read (at full pace, 10 fps):
 
-1. riduzione a **64 px di larghezza** con `INTER_AREA` (fa la media dei blocchi e smorza il rumore) e conversione in grigi;
-2. un pixel è cambiato se differisce di più di **15 livelli**;
-3. il fotogramma è cambiato se lo sono più dello **0,3%** dei pixel;
-4. il confronto è con **l'ultimo fotogramma cambiato**, non con quello subito prima: un movimento lento (chi si alza
-   piano dal letto) cambia poco tra due fotogrammi ma si somma.
+1. resize to **64 px wide** with `INTER_AREA` (averages the blocks and smooths the noise) and convert to grayscale;
+2. a pixel has changed if it differs by more than **15 levels**;
+3. the frame has changed if more than **0.3%** of the pixels have;
+4. the comparison is with **the last changed frame**, not the one just before: a slow movement (someone getting out of
+   bed slowly) changes little between two frames but adds up.
 
-Costo: **~2,5 ms** per un 1080p, quasi tutto la riduzione. Dal vivo lo fa il thread di cattura, non il ciclo principale.
+Cost: **~2.5 ms** for 1080p, almost all of it the resize. Live, the capture thread does it, not the main loop.
 
-**Si entra in standby** se tutte le condizioni sono vere:
+**Standby starts** if all the conditions are true:
 
-| Condizione | Perché |
+| Condition | Why |
 |---|---|
-| nessun pixel cambiato da **3 s** | la scena è ferma |
-| gli analizzatori hanno già visto la scena ferma | non si perde l'ultimo stato |
-| non si è in modalità veloce | un gesto è in corso |
-| **nessun analizzatore `in_corso()`** (mai con una persona a terra, un pasto aperto, un farmaco in attesa…) | gli analizzatori che aspettano che passi il tempo devono continuare a vederlo |
-| non si aspetta la lettura della bottiglia delle 21 | in standby non si misura niente |
+| no pixel changed for **3 s** | the scene is still |
+| the analyzers have already seen the still scene | the last state is not lost |
+| not in fast mode | a gesture is in progress |
+| **no analyzer `in_corso()`** (never with a person on the floor, a meal open, a medication waiting…) | analyzers waiting for time to pass must keep seeing it |
+| not waiting for the 9 pm bottle reading | nothing is measured in standby |
 
-In standby **zero modelli**: si fa solo il controllo dei pixel. Gli analizzatori restano come erano (chi non si vede
-non è "sparito"). Per i file della demo si legge la copia piccola a 640 px.
+In standby **zero models**: only the pixel check runs. The analyzers stay as they were (someone not seen has not
+"disappeared"). For the demo files the small copy at 640 px is read.
 
-**Al risveglio** (pixel cambiati): controllo di spostamento della telecamera, poi **rianalisi dell'ultimo secondo in
-memoria**, così l'inizio del movimento non si perde. Eccezioni che svegliano o guardano comunque: posa di controllo
-dell'inattività, lettura della bottiglia alle 21.
+**On waking** (pixels changed): camera-moved check, then **reanalysis of the last second in memory**, so the start of
+the movement is not lost. Exceptions that wake up or look anyway: the inactivity check pose, the 9 pm bottle reading.
 
-Soglie scelte su video pubblici (86 video di cadute e 6 Intel sample videos, scheletri della posa come verità):
-**nessun movimento perso** in standby (solo 0,1 s in cui la posa già perdeva una persona ferma). Soglie più larghe
-(25 livelli o 1% dei pixel) davano più standby ma perdevano movimenti veri.
+Thresholds chosen on public videos (86 fall videos and 6 Intel sample videos, pose skeletons as ground truth):
+**no movement lost** in standby (only 0.1 s in which the pose was already losing a still person). Looser thresholds
+(25 levels or 1% of the pixels) gave more standby but lost real movements.
 
-| Video | Sempre acceso | Con standby | |
+| Video | Always on | With standby | |
 |---|---|---|---|
-| Stanza ferma 1080p30 con rumore, 180 s | — | **0,10 s / 0,16 s di CPU** per secondo di video | stanza vuota: ~2% di un core invece di ~8 core-secondi |
-| Giornata simulata 768×432, 379 s | 1,26 / 8,28 | **0,65 / 4,22** | metà dei fotogrammi analizzati |
+| Still room 1080p30 with noise, 180 s | — | **0.10 s / 0.16 s of CPU** per second of video | empty room: ~2% of a core instead of ~8 core-seconds |
+| Simulated day 768×432, 379 s | 1.26 / 8.28 | **0.65 / 4.22** | half the frames analyzed |
 
-Limite: una TV accesa, foglie al vento o una luce che lampeggia tengono la telecamera sveglia (non ci sono zone da
-ignorare).
+Limit: a TV on, leaves in the wind or a blinking light keep the camera awake (there are no zones to ignore).
 
-### 8.3 Notte lenta: un fotogramma ogni 3 s
+### 8.3 Slow night: one frame every 3 s
 
-Codice: `principale.py` (`notte_lenta`, `controlla_la_notte`, `momento_del_cambiamento`).
+Code: `principale.py` (`notte_lenta`, `controlla_la_notte`, `momento_del_cambiamento`).
 
-Negli `orari_notte`, a scena non ferma, si analizza **1 fotogramma ogni 3 s** e se ne tengono in memoria 41 (i 3 s
-più il secondo prima). Dopo ogni analisi:
+Within `orari_notte`, when the scene is not still, **1 frame every 3 s** is analyzed and 41 are kept in memory (the
+3 s plus the second before). After each analysis:
 
-- **qualcuno compare o sparisce**: il momento esatto si trova per **bisezione** tra i fotogrammi in memoria (3-4 pose
-  senza tracker invece di 15) e si rianalizza a ritmo pieno da 1 s prima;
-- **qualcuno è appena a terra fuori dal letto, o ci sono meno persone in piedi di prima**: si rianalizza **tutto
-  l'intervallo** a ritmo pieno, perché il classificatore delle cadute vuole la sequenza intera. Con il solo "a terra",
-  sul test pubblico la posa s perdeva 6 cadute su 23;
-- poi si resta a ritmo pieno 5 s dopo l'ultimo cambiamento.
+- **someone appears or disappears**: the exact moment is found by **bisection** among the frames in memory (3-4 poses
+  without the tracker instead of 15) and analysis restarts at full pace from 1 s before;
+- **someone has just ended up on the floor outside the bed, or fewer people are standing than before**: **the whole
+  interval** is reanalyzed at full pace, because the fall classifier needs the whole sequence. With "on the floor"
+  alone, pose s missed 6 falls out of 23 on the public test;
+- then it stays at full pace until 5 s after the last change.
 
-Giornata simulata: **0,29 / 1,88** (404 fotogrammi analizzati) contro 1,26 / 8,28 sempre acceso.
+Simulated day: **0.29 / 1.88** (404 frames analyzed) against 1.26 / 8.28 always on.
 
-### 8.4 Regola del ritardo: cambio della taglia di YOLO pose
+### 8.4 Delay rule: switching the YOLO pose size
 
-Codice: `principale.py` (`CambioPosa`, `controlla_la_posa`, `AvvisoRitardo`).
+Code: `principale.py` (`CambioPosa`, `controlla_la_posa`, `AvvisoRitardo`).
 
-**Ritardo** = adesso − ora di cattura del fotogramma più vecchio in coda. Siccome i fotogrammi aspettano su disco, il
-ritardo misura quanto l'analisi è indietro rispetto alla realtà.
+**Delay** = now − capture time of the oldest frame in the queue. Since frames wait on disk, the delay measures how far
+the analysis is behind reality.
 
 ```mermaid
 flowchart LR
-    S["Posa s<br/>più accurata<br/>~120 ms"] -->|"ritardo > 30 s<br/>e nessuna caduta in corso"| N["Posa n<br/>~45 ms<br/>quasi metà del tempo"]
-    N -->|"tutte le code vuote<br/>(ritardo = 0)<br/>e nessuna caduta in corso"| S
+    S["Pose s<br/>more accurate<br/>~120 ms"] -->|"delay > 30 s<br/>and no fall in progress"| N["Pose n<br/>~45 ms<br/>almost half the time"]
+    N -->|"all queues empty<br/>(delay = 0)<br/>and no fall in progress"| S
 ```
 
-- **s → n** sopra **30 s** di ritardo; **n → s** solo quando **tutte le code sono vuote**. L'isteresi (30 s per
-  scendere, 0 per risalire) evita di oscillare tra le due.
-- **Mai a metà di una caduta**: il cambio aspetta che nessun analizzatore delle cadute sia in corso.
-- Al cambio: partono gli eventi dell'ultimo secondo (non si torna indietro a prima del cambio), ogni analizzatore
-  delle cadute passa al **classificatore ST-GCN allenato sugli scheletri della posa nuova** (soglia 0,94 per entrambe;
-  "molto sicuro" 6 finestre con la s, 2 con la n). Tracker e stato "a terra / in piedi" restano.
-- Le due pose e i due classificatori si **caricano all'avvio**: il cambio è immediato.
-- Solo dal vivo e con `--posa auto`; i video registrati usano sempre la s.
-- Messaggi alla famiglia, senza numeri tecnici: "X minutes behind" oltre **2 minuti** (ripetuto ogni 10 minuti),
-  "caught up" sotto 10 s.
+- **s → n** above **30 s** of delay; **n → s** only when **all the queues are empty**. The hysteresis (30 s to go
+  down, 0 to go back up) avoids flipping between the two.
+- **Never in the middle of a fall**: the switch waits until no fall analyzer is in progress.
+- On the switch: the events of the last second are sent (no going back to before the switch), every fall analyzer
+  moves to the **ST-GCN classifier trained on the skeletons of the new pose** (threshold 0.94 for both; "very sure"
+  6 windows with s, 2 with n). Tracker and "on the floor / standing" state stay.
+- Both poses and both classifiers are **loaded at startup**: the switch is immediate.
+- Live only and with `--posa auto`; recorded videos always use s.
+- Messages to the family, without technical numbers: "X minutes behind" beyond **2 minutes** (repeated every
+  10 minutes), "caught up" below 10 s.
 
-Costo dell'accuratezza persa: sul test pubblico delle cadute la n prende 22/39 contro 23/39 della s, con gli stessi
-falsi allarmi per ora (F1 0,70 contro 0,72). Ultimo freno: oltre **30 GB di arretrato** su disco il thread di cattura
-smette di salvare finché l'analisi non recupera.
+Cost in lost accuracy: on the public fall test n catches 22/39 against 23/39 for s, with the same false alarms per
+hour (F1 0.70 against 0.72). Last brake: beyond **30 GB of backlog** on disk the capture thread stops saving until the
+analysis catches up.
 
-### 8.5 Modelli specialisti solo quando servono
+### 8.5 Specialist models only when needed
 
-Codice: `principale.py` (`Specialisti`, `carica_specialisti`) e i singoli analizzatori.
+Code: `principale.py` (`Specialisti`, `carica_specialisti`) and the individual analyzers.
 
-Due livelli di risparmio:
+Two levels of saving:
 
-1. **Caricamento**: un modello si carica solo se almeno una telecamera ha l'analizzatore che lo usa. Il detector degli
-   oggetti COCO si carica solo se una telecamera ha bevuta, farmaco o pasto. Senza pesi, l'analizzatore ripiega su una
-   regola (porta: "la zona ha cambiato aspetto"; cadute: solo geometria; pasto: quanto ha mangiato non misurato).
-   Quando cambiano le impostazioni i modelli già caricati restano.
-2. **Esecuzione**: anche caricati, girano solo quando il loro momento arriva.
+1. **Loading**: a model is loaded only if at least one camera has the analyzer that uses it. The COCO object detector
+   is loaded only if a camera has drink, medication or meal. Without weights, the analyzer falls back on a rule (door:
+   "the zone changed appearance"; falls: geometry only; meal: amount eaten not measured). When the settings change the
+   models already loaded stay.
+2. **Running**: even when loaded, they run only when their moment comes.
 
-| Modello | ms (Ryzen 5 3500U) | Gira su ogni fotogramma? | Quando gira davvero |
+| Model | ms (Ryzen 5 3500U) | Runs on every frame? | When it actually runs |
 |---|---|---|---|
-| YOLO26s-pose / n-pose | ~120 / ~45 (ONNX) | sì, se il fotogramma è da analizzare | mai in standby; 1 ogni 3 s nella notte lenta |
-| YOLO26n oggetti (COCO) | ~36 (ONNX), in parallelo alla posa | solo su telecamere con bevuta/farmaco/pasto | come la posa |
-| ST-GCN cadute | 3,5 per finestra | no | 1 finestra ogni 0,5 s per persona tracciata |
-| `porta_det` | 63 (PyTorch; ora ONNX) | no | solo con qualcuno alla porta o appena sparito, max ogni 0,5 s |
-| `farmaci_det` | 67 (PyTorch; ora ONNX) | no | solo durante una presa (mano sul portapillole), max ogni 0,2 s, max 8 ritagli |
-| CLIP ViT-B/16 | — (non misurato in BENCHMARKS) | no | una volta per evento farmaco, sui ritagli raccolti |
-| Modello gesti | trascurabile (regressione logistica, numpy) | no | solo su un gesto alla bocca senza portapillole |
-| `cibo` YOLO26n-seg | 89 su 1080p intero (PyTorch), solo sul ritaglio del tavolo | no | inizio e fine pasto (3 misure), foto del tavolo vuoto max ogni 10 min, ogni 10 s a tavola senza cibo |
-| COCO `bed` | come il detector oggetti | no | primo fotogramma e ogni 10 min |
-| Posa di controllo | come la posa | no | solo quando l'inattività sta per scadere |
+| YOLO26s-pose / n-pose | ~120 / ~45 (ONNX) | yes, if the frame is to be analyzed | never in standby; 1 every 3 s in the slow night |
+| YOLO26n objects (COCO) | ~36 (ONNX), in parallel with the pose | only on cameras with drink/medication/meal | like the pose |
+| ST-GCN falls | 3.5 per window | no | 1 window every 0.5 s per tracked person |
+| `porta_det` | 63 (PyTorch; now ONNX) | no | only with someone at the door or just gone, max every 0.5 s |
+| `farmaci_det` | 67 (PyTorch; now ONNX) | no | only while taking (hand on the pill organizer), max every 0.2 s, max 8 crops |
+| CLIP ViT-B/16 | — (not measured in BENCHMARKS) | no | once per medication event, on the collected crops |
+| Gesture model | negligible (logistic regression, numpy) | no | only on a hand-to-mouth gesture without pill organizer |
+| `cibo` YOLO26n-seg | 89 on a full 1080p frame (PyTorch), only on the table crop | no | start and end of the meal (3 measurements), empty table photo max every 10 min, every 10 s at the table without food |
+| COCO `bed` | like the object detector | no | first frame and every 10 min |
+| Check pose | like the pose | no | only when inactivity is about to run out |
 
-Nota: i millisecondi PyTorch di BENCHMARKS sono precedenti al passaggio a ONNX Runtime, che ha reso i detector YOLO
-circa il 40% più veloci con uscite identiche (differenze < 0,001 px).
+Note: the PyTorch milliseconds in BENCHMARKS predate the move to ONNX Runtime, which made the YOLO detectors about 40%
+faster with identical outputs (differences < 0.001 px).
 
-### 8.6 Altri accorgimenti
+### 8.6 Other measures
 
-| Accorgimento | Guadagno misurato |
+| Measure | Measured gain |
 |---|---|
-| **ONNX Runtime** invece di PyTorch per tutti i YOLO (`dynamic=True`, stesso ridimensionamento) | posa n 77-81 → 44-49 ms, posa s 165-184 → 117-125 ms, oggetti 64-68 → 35-37 ms; uscite e eventi identici |
-| Oggetti in un **secondo thread** mentre gira la posa (ONNX Runtime rilascia il GIL) | posa n + oggetti 106-117 → 99-102 ms |
-| Decodifica video con **un filo solo** | standby su 1080p30: da 0,26 a 0,10 s di CPU per secondo di video |
-| `grab()` senza decodifica per i fotogrammi fuori griglia | si decodificano solo i 10 al secondo che servono |
-| Compensazione del movimento del tracker spenta | ~11 ms a fotogramma risparmiati (misura del progetto ARGO) |
-| Copia dello stato senza tracce rimosse | 26 → 1 ms a fotogramma dopo ore di lavoro |
-| Thread di Torch = core fisici (4) | 162 ms contro 199 con 8 (provato 2-8) |
+| **ONNX Runtime** instead of PyTorch for every YOLO (`dynamic=True`, same resizing) | pose n 77-81 → 44-49 ms, pose s 165-184 → 117-125 ms, objects 64-68 → 35-37 ms; identical outputs and events |
+| Objects in a **second thread** while the pose runs (ONNX Runtime releases the GIL) | pose n + objects 106-117 → 99-102 ms |
+| Video decoding with **a single thread** | standby on 1080p30: from 0.26 to 0.10 s of CPU per second of video |
+| `grab()` without decoding for frames off the grid | only the 10 per second that are needed are decoded |
+| Tracker motion compensation off | ~11 ms per frame saved (measured in the ARGO project) |
+| State copy without removed tracks | 26 → 1 ms per frame after hours of work |
+| Torch threads = physical cores (4) | 162 ms against 199 with 8 (tried 2-8) |
 
 ---
 
-## 9. Numeri complessivi di velocità
+## 9. Overall speed figures
 
-Programma intero, una telecamera, tutti gli analizzatori, quattro zone, posa s, Ryzen 5 3500U, PyTorch (prima di ONNX).
-Unità: **secondi di orologio / secondi di CPU (somma dei core) per secondo di video**. Sotto 1,0 di orologio tiene il
-passo con il tempo reale.
+Whole program, one camera, every analyzer, four zones, pose s, Ryzen 5 3500U, PyTorch (before ONNX).
+Unit: **wall-clock seconds / CPU seconds (sum of the cores) per second of video**. Below 1.0 of wall clock it keeps up
+with real time.
 
-| Video | Sempre acceso | Standby (giorno) | Notte lenta |
+| Video | Always on | Standby (day) | Slow night |
 |---|---|---|---|
-| Giornata simulata 768×432, 379 s | 1,26 / 8,28 | **0,65 / 4,22** | **0,29 / 1,88** |
-| Movimento continuo 1080p60, 76 s | 1,44 / 9,57 | 1,46 / 9,49 (lo standby non scatta mai) | 1,13 / 7,01 |
-| Stanza ferma 1080p30, 180 s | — | **0,10 / 0,16** | — |
+| Simulated day 768×432, 379 s | 1.26 / 8.28 | **0.65 / 4.22** | **0.29 / 1.88** |
+| Continuous movement 1080p60, 76 s | 1.44 / 9.57 | 1.46 / 9.49 (standby never kicks in) | 1.13 / 7.01 |
+| Still room 1080p30, 180 s | — | **0.10 / 0.16** | — |
 
-Lettura onesta: con **movimento continuo** lo standby non aiuta e la posa s **non tiene il passo** su questo PC; è lì
-che interviene il cambio a posa n (§8.4) e, se non basta, l'arretrato su disco, che si smaltisce quando la scena torna
-ferma. Con ONNX (pose n) il programma intero su tre video pubblici è passato da 85,8 a 64,8 s.
+Honest reading: with **continuous movement** standby does not help and pose s **does not keep up** on this PC; that is
+where the switch to pose n (§8.4) steps in and, if that is not enough, the backlog on disk, which is cleared when the
+scene goes still again. With ONNX (pose n) the whole program on three public videos went from 85.8 to 64.8 s.
 
 ---
 
-## 10. Incoerenze trovate
+## 10. Inconsistencies found
 
-Scrivendo questo documento ho confrontato codice e documenti; la regola è che **vale sempre il codice**. Sono state
-corrette in BENCHMARKS.md e nei commenti del codice (17/12):
+While writing this document code and documents were compared; the rule is that **the code always wins**. They were
+corrected in BENCHMARKS.md and in the code comments (17 December):
 
-| Punto | Prima nei documenti | Codice (ora anche nei documenti) |
+| Point | Before, in the documents | Code (now also in the documents) |
 |---|---|---|
-| Allarme caduta senza conferma | 30 s a terra (BENCHMARKS.md, commento di `ferme.py`) | `SECONDI_A_TERRA_SENZA_CONFERMA = 15.0`; i risultati delle cadute erano misurati con 30 s e non sono stati rimisurati |
-| Acqua stimata per sorso | 20 ml (BENCHMARKS.md, commento di `bevuta.py`) | `ML_A_SORSO = 25` |
-| Durata del gesto | "almeno 1,0 s" | `SECONDI_GESTO = 0.8`: sono gli stessi 5 fotogrammi a 5 fps contati dal primo all'ultimo, non una regola diversa |
-| Modelli YOLO | "`.pt` più veloci di ONNX, il programma usa `.pt`" | tutti i YOLO girano in ONNX Runtime; le tabelle di velocità misurate con PyTorch sono segnate come tali e vanno rimisurate |
+| Fall alarm without confirmation | 30 s on the floor (BENCHMARKS.md, comment in `ferme.py`) | `SECONDI_A_TERRA_SENZA_CONFERMA = 15.0`; the fall results were measured with 30 s and have not been measured again |
+| Water estimated per sip | 20 ml (BENCHMARKS.md, comment in `bevuta.py`) | `ML_A_SORSO = 25` |
+| Gesture duration | "at least 1.0 s" | `SECONDI_GESTO = 0.8`: the same 5 frames at 5 fps counted from the first to the last, not a different rule |
+| YOLO models | "`.pt` faster than ONNX, the program uses `.pt`" | every YOLO runs in ONNX Runtime; the speed tables measured with PyTorch are marked as such and should be measured again |
 
-## 11. Riferimenti
+## 11. References
 
-Metodi e studi usati nelle regole (le misure del progetto sono in [BENCHMARKS.md](BENCHMARKS.md)):
+Methods and studies used in the rules (the project's measurements are in [BENCHMARKS.md](BENCHMARKS.md)):
 
 - ST-GCN — Yan, Xiong, Lin, *Spatial Temporal Graph Convolutional Networks for Skeleton-Based Action Recognition*,
   AAAI 2018. [arXiv:1801.07455](https://arxiv.org/abs/1801.07455)
 - CLIP — Radford et al., *Learning Transferable Visual Models From Natural Language Supervision*, ICML 2021.
   [arXiv:2103.00020](https://arxiv.org/abs/2103.00020)
-- YOLO26 e tracker — documentazione Ultralytics. [docs.ultralytics.com](https://docs.ultralytics.com/)
-- Keypoint COCO a 17 punti — Lin et al., *Microsoft COCO: Common Objects in Context*, ECCV 2014.
+- YOLO26 and tracker — Ultralytics documentation. [docs.ultralytics.com](https://docs.ultralytics.com/)
+- 17-point COCO keypoints — Lin et al., *Microsoft COCO: Common Objects in Context*, ECCV 2014.
   [arXiv:1405.0312](https://arxiv.org/abs/1405.0312)
 - ORB — Rublee et al., *ORB: an efficient alternative to SIFT or SURF*, ICCV 2011.
   [doi:10.1109/ICCV.2011.6126544](https://doi.org/10.1109/ICCV.2011.6126544)
-- Rapporto di Lowe — Lowe, *Distinctive Image Features from Scale-Invariant Keypoints*, IJCV 2004.
+- Lowe's ratio — Lowe, *Distinctive Image Features from Scale-Invariant Keypoints*, IJCV 2004.
   [doi:10.1023/B:VISI.0000029664.99615.94](https://doi.org/10.1023/B:VISI.0000029664.99615.94)
 - RANSAC — Fischler, Bolles, *Random Sample Consensus*, Communications of the ACM 1981.
   [doi:10.1145/358669.358692](https://doi.org/10.1145/358669.358692)
-- Proporzioni del corpo (mano 0,108, spalle 0,259 dell'altezza) — Drillis, Contini, *Body Segment Parameters*,
+- Body proportions (hand 0.108, shoulders 0.259 of the height) — Drillis, Contini, *Body Segment Parameters*,
   New York University, 1966.
-- Tempo di presa negli over 60 (Purdue Pegboard) — Desrosiers et al., 1995.
-- Ritmo dei bocconi (Clemson Cafeteria Study, 271 persone, 24.088 bocconi) — Shen et al., IEEE Journal of Biomedical
-  and Health Informatics, 2017.
-- Dataset delle cadute: CAUCAFall, GMDCSA-24, UR Fall, Le2i; dei gesti: Charades. Licenze e split in BENCHMARKS.md.
+- Time to pick up objects in people over 60 (Purdue Pegboard) — Desrosiers et al., 1995.
+- Bite rate (Clemson Cafeteria Study, 271 people, 24,088 bites) — Shen et al., IEEE Journal of Biomedical and Health
+  Informatics, 2017.
+- Fall datasets: CAUCAFall, GMDCSA-24, UR Fall, Le2i; gestures: Charades. Licenses and splits in BENCHMARKS.md.
