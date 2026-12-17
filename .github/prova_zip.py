@@ -54,12 +54,15 @@ def chiama(metodo: str, indirizzo: str, dati: dict | None = None, token: str | N
     return codice, json.loads(testo)
 
 
-def aspetta(indirizzo: str, minuti: float) -> bool:
+def aspetta(indirizzo: str, minuti: float, processo: subprocess.Popen | None = None) -> bool:
+    """Finché l'indirizzo risponde 200; False se passa il tempo o se il processo che lo deve accendere si chiude."""
     fine = time.time() + minuti * 60
     while time.time() < fine:
         codice, _ = chiama("GET", indirizzo)
         if codice == 200:
             return True
+        if processo is not None and processo.poll() is not None:
+            return False
         time.sleep(5)
     return False
 
@@ -113,6 +116,7 @@ telefono = avvia_in_fondo(["uv", "run", "--no-project", "--with", "opencv-python
 server = avvia_in_fondo(["uv", "run", "--package", "backend", "uvicorn", "backend.app:app", "--port", "8765"],
                         radice_repo, cartella_lavoro / "server.txt")
 controlla(aspetta(SERVER + "/demo/periodo", 10), "server locale acceso")
+controlla(aspetta("http://127.0.0.1:8090/", 10), "finto telefono acceso")
 
 # 2. la famiglia: account, casa, impostazioni (quelle della casa demo, con la sola cucina) e chiave del programma
 _, sessione = chiama("POST", SERVER + "/account/registrati",
@@ -150,12 +154,14 @@ ambiente = {}
 for nome in os.environ:
     if not nome.startswith("UV_") and nome != "VIRTUAL_ENV":
         ambiente[nome] = os.environ[nome]
+# solo per la prova: senza, Python tiene i messaggi in memoria e spegnendo SAGE Home si perdono
+ambiente["PYTHONUNBUFFERED"] = "1"
 
 # 4. primo doppio clic su "Start SAGE Home": prepara tutto e apre la pagina per collegare le telecamere
 registro_sage = cartella_lavoro / "sage-home.txt"
 sage = avvia_in_fondo(doppio_clic("Start SAGE Home"), sage_home, registro_sage, ambiente)
 inizio = time.time()
-pagina_accesa = aspetta(PAGINA + "/api/telecamere", MINUTI_PER_LA_PAGINA)
+pagina_accesa = aspetta(PAGINA + "/api/telecamere", MINUTI_PER_LA_PAGINA, sage)
 print("pagina dopo " + str(round((time.time() - inizio) / 60, 1)) + " minuti", flush=True)
 controlla(pagina_accesa, "pagina per collegare le telecamere accesa")
 
@@ -199,6 +205,9 @@ if pagina_accesa:
 spegni(sage)
 spegni(server)
 spegni(telefono)
+for nome in ["telefono.txt", "server.txt"]:
+    print("\n----- " + nome + " -----")
+    print((cartella_lavoro / nome).read_text(encoding="utf-8", errors="replace")[-3000:])
 print("\n----- finestra di SAGE Home -----")
 print(registro_sage.read_text(encoding="utf-8", errors="replace")[-15000:])
 errori = sage_home / "program" / "sage-home-errors.txt"
