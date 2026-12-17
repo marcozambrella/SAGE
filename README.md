@@ -1,8 +1,9 @@
 # SAGE — Safety Alert Guardian Engine
 
-Local home camera monitoring that helps families monitor the elderly affected with Alzheimer's or Dementia.
+Local home camera monitoring that helps families look after an elderly person with Alzheimer's or dementia:
 medication intake, hydration, meals, falls, night activity and unauthorized exits, collected in a
-single event log and shown in a family web app with daily, weekly and monthly reports.The events are processed by a set of specialized neural network and a collection of aimed algorithms. 
+single event log and shown in a family web app with daily, weekly and monthly reports. The events are
+processed by a set of specialized neural networks and purpose-built algorithms.
 
 ## Use it at home
 
