@@ -220,6 +220,11 @@ controlla(not errori.exists(), "nessun errore inatteso (sage-home-errors.txt)")
 testo_finestra = registro_sage.read_text(encoding="utf-8", errors="replace")
 controlla("Traceback" not in testo_finestra, "nessun Traceback nella finestra")
 controlla("Kitchen: connected." in testo_finestra, "la finestra dice che la cucina è collegata")
+avvisi_tecnici = []
+for segno in ["OpenCV:", "[ WARN", "dshow @", "[h264 @", "[mjpeg @"]:
+    if segno in testo_finestra:
+        avvisi_tecnici.append(segno)
+controlla(len(avvisi_tecnici) == 0, "nessun avviso tecnico nella finestra " + str(avvisi_tecnici))
 
 if len(problemi) > 0:
     print("\nPROBLEMI: " + "; ".join(problemi))
